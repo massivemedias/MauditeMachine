@@ -12,8 +12,8 @@ namespace {
 constexpr double PI = 3.14159265358979323846;
 constexpr double TAU = PI * 2;
 
-// synth.ts
-constexpr double VOLUME_K = 0.66;
+// synth.ts (0.56 depuis le 2026-12-11 : le site a baisse le MM-ARP de 1.4 dB, le VST3 suit, Mika : "Oui baisse le VST3")
+constexpr double VOLUME_K = 0.56;
 constexpr double MAKEUP_DELAY = 0.35, MAKEUP_REVERB = 0.5;
 constexpr float REVERB_BOOST = 1.25f;
 constexpr double PP_FB_MIN = 0.35, PP_FB_MAX = 0.68, PP_MAX_S = 2, PP_RETIME_S = 0.2, PP_RETIME_RATE = 0.25;

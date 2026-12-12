@@ -47,6 +47,9 @@ import { fileURLToPath } from 'node:url';
 import { loudness, thirdBands, THIRDS } from './arp-quality/ana.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// VOLUME_K de audio/synth.ts, lu dans son texte (0.66, puis 0.56 le 2026-12-11)
+const VOLUME_K = Number(/^const VOLUME_K = ([0-9.]+);$/m.exec(await readFile(path.join(ROOT, 'src/v4/audio/synth.ts'), 'utf8'))?.[1]);
+if (!(VOLUME_K > 0)) throw new Error('synth.ts : VOLUME_K introuvable');
 const OUT = path.join(ROOT, 'scripts/output/arp-bench');
 const GOLDEN = path.join(ROOT, 'scripts/arp-bench.golden.json');
 // 2026-10-23 : --worklet <fichier> rend un autre moteur (une version d'avant), WAV compris
@@ -447,9 +450,9 @@ function engineOpts(M, p, extra = {}) {
   const kt = (p.knobTimeline ?? []).map(([bar, k]) => ({ at: 0.05 + (bar * 16 * 60) / bpm / 4 - 0.001, msg: { type: 'params', params: M.params.engineParams({ ...p.knobs, ...k }) } }));
   if (kt.length) Object.assign(extra, { timeline: kt });
   // outLevel : le gain de VOLUME apres le moteur, pour son ecreteur de sortie (audio/synth.ts volGain : VOLUME au carre x
-  // 0.66, DELAY et REVERB repris)
+  // VOLUME_K, DELAY et REVERB repris)
   const k = p.knobs;
-  const outLevel = (k.volume * k.volume * 0.66) / (1 + 0.35 * k.delay + 0.5 * k.reverb);
+  const outLevel = (k.volume * k.volume * VOLUME_K) / (1 + 0.35 * k.delay + 0.5 * k.reverb);
   const params = { ...M.params.engineParams(p.knobs), bpm, outLevel, ...SET };
   return { opts: { params, notes, beats, ...(held ? { timeline: held.timeline } : {}), os: OS, maxVoices: VOICES, maxStack: STACK_MAX, wideVoices: WIDE_VOICES, seed: SEED, ...extra }, seconds };
 }
@@ -594,7 +597,7 @@ async function proposals(M, Proc) {
     const [bpm, swing] = bpmSwing ?? STYLE[name] ?? STYLE.INIT;
     const { notes, beats, seconds } = arpNotes(M, knobs, prog, BARS, bpm, swing, SEED);
     const k = knobs;
-    const outLevel = (k.volume * k.volume * 0.66) / (1 + 0.35 * k.delay + 0.5 * k.reverb);
+    const outLevel = (k.volume * k.volume * VOLUME_K) / (1 + 0.35 * k.delay + 0.5 * k.reverb);
     const opts = { params: { ...M.params.engineParams(knobs), bpm, outLevel }, notes, beats, os: OS, maxVoices: VOICES, maxStack: STACK_MAX, wideVoices: WIDE_VOICES, seed: SEED };
     void p;
     return render(Proc, opts, seconds);

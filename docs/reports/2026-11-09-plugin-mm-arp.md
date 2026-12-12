@@ -1165,3 +1165,16 @@ Mika : « retourne à la version de base avant que nous décidions de rajouter p
   plugin:arp:web ; face en Chromium muet : __mmProbe present, vivid B, console sans erreur.
 - Branche d'essai claude/arp-3-lfo (7 dec, trois LFO, SF Pro sur les ecrans) : non fusionnee, sans les v54 a v56 ;
   elle avait ecrit mm-arp-latest le 7 dec, le build de main la remplace.
+
+## 2026-12-12 : le VST3 suit le -1.43 dB du site (VOLUME_K 0.56)
+
+- 1d48f4df (autre session, 11 dec) : VOLUME_K 0.66 -> 0.56 dans src/v4/audio/synth.ts ; le C++ restait a 0.66, le banc
+  "DSP identique au site" cassait (params_test 3138 ecarts) et mm-arp-latest ne se publiait plus depuis main (la v56
+  bloquee). Mika : "Oui baisse le VST3".
+- dsp/ArpFx.cpp : VOLUME_K 0.56 ; tests/voyager-ref.mjs et scripts/arp-bench.mjs lisent VOLUME_K dans synth.ts (plus
+  de 0.66 recopie) ; tests/echo_test.cpp : les 11 empreintes de l'ancienne chaine reprises a 0.56 (avec 0.66, le meme
+  code redonne les anciennes au bit pres : seul le gain change) ; src/v4/plugin/webLevel.ts : ARP 5.7 -> 7.13 dB,
+  /mm-arp/play/ garde son niveau.
+- Banc DSP complet rejoue ici (sauf le job hote JUCE, laisse a la CI) : arp, voyager_compare 85/85 au bit pres et
+  blocs, params 0 ecart, hq / hq2 / hq3, hell / hell2, sky, decap, echo 20/20, pro, latency, modview, banque 80,
+  fx. tsc 105, firmware:check OK.

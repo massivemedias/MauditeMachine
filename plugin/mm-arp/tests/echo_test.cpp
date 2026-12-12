@@ -192,18 +192,20 @@ int main(int argc, char** argv) {
             void (*f)(ArpFxSettings&);
             uint64_t h;
         };
+        // 2026-12-11 : empreintes reprises a VOLUME_K 0.56 (ArpFx.cpp, le site a baisse le MM-ARP de 1.43 dB) ; a 0.66, le
+        // meme code redonne les 11 empreintes d'avant au bit pres (verifie avant de les remplacer) : seul le gain change.
         const G gold[] = {
-            {"tape-def", [](ArpFxSettings& s) { s.delay = 0.25; s.tape = 0.3; s.delaySeconds = 0.375; s.chorus = 1; }, 0x35458945feb40e64ull},
-            {"pp", [](ArpFxSettings& s) { s.delay = 0.45; s.tape = 0; s.delaySeconds = 0.25; }, 0x5d2d4e9dd6ead9a4ull},
-            {"stereo", [](ArpFxSettings& s) { s.delay = 0.55; s.tape = 0; s.dlyMode = 1; s.delaySeconds = 0.5; s.chorus = 2; }, 0x0f0927b66f76d042ull},
-            {"wide", [](ArpFxSettings& s) { s.delay = 0.3; s.tape = 0; s.dlyMode = 2; s.delaySeconds = 0.375; }, 0x4738981b944d9e7bull},
-            {"tape-full", [](ArpFxSettings& s) { s.delay = 0.6; s.tape = 1; s.delaySeconds = 0.75; s.reverb = 0.3; }, 0x32adadc2bec03ea3ull},
-            {"phaser", [](ArpFxSettings& s) { s.phMix = 0.7; s.phRate = 0.4; s.phDepth = 0.8; s.phFb = 0.6; }, 0x9313154fd8c22b25ull},
-            {"flanger", [](ArpFxSettings& s) { s.flMix = 0.6; s.flRate = 0.3; s.flDepth = 0.7; s.flFb = 0.5; }, 0x3ca2927b9390c4ebull},
-            {"crush", [](ArpFxSettings& s) { s.crushBits = 0.5; s.crushRate = 0.4; }, 0x5c07d7fa24be51b8ull},
-            {"pump", [](ArpFxSettings& s) { s.pumpDepth = 0.8; s.pumpRate = 1; s.pumpShape = 0.3; }, 0xb1721d489f8b7afeull},
-            {"chorus2", [](ArpFxSettings& s) { s.chorus = 2; s.delay = 0; }, 0xe71a9364afd5c421ull},
-            {"all", [](ArpFxSettings& s) { s.chorus = 1; s.delay = 0.4; s.tape = 0.5; s.reverb = 0.2; s.phMix = 0.4; s.flMix = 0.3; s.flFb = -0.4; s.crushBits = 0.2; s.pumpDepth = 0.5; s.eqLow = 0.7; s.eqAir = 0.6; }, 0xb2d2bbecae346769ull},
+            {"tape-def", [](ArpFxSettings& s) { s.delay = 0.25; s.tape = 0.3; s.delaySeconds = 0.375; s.chorus = 1; }, 0x1696e2db545b5853ull},
+            {"pp", [](ArpFxSettings& s) { s.delay = 0.45; s.tape = 0; s.delaySeconds = 0.25; }, 0xa2c30feb049470b4ull},
+            {"stereo", [](ArpFxSettings& s) { s.delay = 0.55; s.tape = 0; s.dlyMode = 1; s.delaySeconds = 0.5; s.chorus = 2; }, 0x48c1f61cd18d24dfull},
+            {"wide", [](ArpFxSettings& s) { s.delay = 0.3; s.tape = 0; s.dlyMode = 2; s.delaySeconds = 0.375; }, 0x2e1df4221c8ee738ull},
+            {"tape-full", [](ArpFxSettings& s) { s.delay = 0.6; s.tape = 1; s.delaySeconds = 0.75; s.reverb = 0.3; }, 0x65ae3000b723e1cfull},
+            {"phaser", [](ArpFxSettings& s) { s.phMix = 0.7; s.phRate = 0.4; s.phDepth = 0.8; s.phFb = 0.6; }, 0x227082452097cda6ull},
+            {"flanger", [](ArpFxSettings& s) { s.flMix = 0.6; s.flRate = 0.3; s.flDepth = 0.7; s.flFb = 0.5; }, 0x6f6859ddf223b602ull},
+            {"crush", [](ArpFxSettings& s) { s.crushBits = 0.5; s.crushRate = 0.4; }, 0x889a433abc032a12ull},
+            {"pump", [](ArpFxSettings& s) { s.pumpDepth = 0.8; s.pumpRate = 1; s.pumpShape = 0.3; }, 0xd473f8b1c438a1f9ull},
+            {"chorus2", [](ArpFxSettings& s) { s.chorus = 2; s.delay = 0; }, 0x04ef91e661371196ull},
+            {"all", [](ArpFxSettings& s) { s.chorus = 1; s.delay = 0.4; s.tape = 0.5; s.reverb = 0.2; s.phMix = 0.4; s.flMix = 0.3; s.flFb = -0.4; s.crushBits = 0.2; s.pumpDepth = 0.5; s.eqLow = 0.7; s.eqAir = 0.6; }, 0xd4672aa2adde1d42ull},
         };
         int same = 0;
         std::string bad;

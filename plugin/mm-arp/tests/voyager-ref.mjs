@@ -21,6 +21,9 @@ const onlyArg = process.argv.indexOf('--only');
 const only = onlyArg > 0 ? process.argv[onlyArg + 1] : '';
 const src = join(out, 'src');
 mkdirSync(src, { recursive: true });
+// VOLUME_K de audio/synth.ts, lu dans son texte : le banc suit le site (0.66, puis 0.56 le 2026-12-11)
+const VOLUME_K = Number(/^const VOLUME_K = ([0-9.]+);$/m.exec(readFileSync(join(repo, 'src/v4/audio/synth.ts'), 'utf8'))?.[1]);
+if (!(VOLUME_K > 0)) throw new Error('synth.ts : VOLUME_K introuvable');
 
 // chords.ts lit PLUGIN_ARP (v43 : la banque d'accords du plugin) : ici les accords du site, ceux des presets d'usine du
 // site que jouent ces cas (le moteur seul est compare : les 85 cas ne changent pas)
@@ -163,7 +166,7 @@ for (const c of spec.cases) {
 }
 if (only) { const set = only.split(',').map((s) => s.trim().toUpperCase()); list = list.filter((c) => set.includes(c.name.toUpperCase())); }
 
-const outLevelOf = (k) => (k.volume * k.volume * 0.66) / (1 + 0.35 * k.delay + 0.5 * k.reverb);
+const outLevelOf = (k) => (k.volume * k.volume * ${VOLUME_K}) / (1 + 0.35 * k.delay + 0.5 * k.reverb);
 const manifest = [];
 const txt = [];
 const fmt = (x) => String(x);
