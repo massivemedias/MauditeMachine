@@ -25,7 +25,7 @@
 //   pres, ConvolverNode normalize = false (canal gauche par la reponse gauche, droit par la droite, sans latence).
 //   La convolution : FFT a partitions non uniformes, sans latence (2026-11-10, voir LES EXTENSIONS DU PLUGIN plus
 //   bas ; avant : les blocs de 256 de plugin/mm-rytm/dsp/Fx.cpp seuls, memes echantillons a -128 dB).
-// - VOLUME : volGain = volume^2 x 0.66 / (1 + 0.35 delay + 0.5 reverb), le meme sur le bas de BASS MONO.
+// - VOLUME : volGain = volume^2 x 0.56 (VOLUME_K de synth.ts) / (1 + 0.35 delay + 0.5 reverb), le meme sur le bas de BASS MONO.
 // - AudioParam : valeurs en float, rampes lineaires (glide.ts : 20 ms depuis la valeur du dernier echantillon rendu),
 //   retime (au moins 0.2 s, au plus 0.25 s de retard par seconde), coefficients des biquads recalcules a chaque
 //   echantillon pendant une rampe de frequence (a-rate, comme Chromium).
