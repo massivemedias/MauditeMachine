@@ -1,8 +1,8 @@
 {
   "mm808": {
     "name": "MM-RYTM",
-    "version": "7.4",
-    "fingerprint": "sha256:7a4124fabe724c4c53702d6af67db961ec98d63a98b7b4745b4d80dc8e700881",
+    "version": "7.5",
+    "fingerprint": "sha256:4daff3cac28fa5c127f9f41802466f7cd1a2439db2f2cc27fa2c0dbfa5818b2b",
     "history": [
       { "version": "3.0", "date": "2026-10-08", "note": "machine Elektron, pages, P-LOCK" },
       { "version": "4.0", "date": "2026-10-27", "note": "face V.4.0 256 x 156 mm, ecran 4.3 pouces, 8 potards, 12 touches, sans pads" },
@@ -28,7 +28,8 @@
       { "version": "7.1", "date": "2026-11-10", "note": "DIST refaite facon gros hardcore (gain jusqu'a 40 dB, ecretage dur, mordant a 2.5 kHz) et COMP qui pousse (plus dense, il pompe, plafonne a 0 dB)", "sha": "5ef8e6a" },
       { "version": "7.2", "date": "2026-11-13", "note": "telephone : knobs GLOBAL FX plus gros, numeros sur les pas et noms sur les pads, plus de crochets", "sha": "e5ac5e9" },
       { "version": "7.3", "date": "2026-11-16", "note": "telephone : moins de charge pendant la lecture avec MM-ARP (la machine cachee ne fait plus rendre d'images, les reglages tournes au doigt sont regroupes)", "sha": "c603f74" },
-      { "version": "7.4", "date": "2026-12-06", "note": "plugin MM-RYTM : face B, OPEN facon MM-ARP, knobs Moog, PAGE 64 pas, COND simple", "sha": "73a2c695" }
+      { "version": "7.4", "date": "2026-12-06", "note": "plugin MM-RYTM : face B, OPEN facon MM-ARP, knobs Moog, PAGE 64 pas, COND simple", "sha": "73a2c695" },
+      { "version": "7.5", "date": "2026-12-14", "note": "Retour a l'accueil : l'animation d'arrivee ne se rejoue plus dans la session", "sha": "1855989" }
     ]
   },
   "voy": {
