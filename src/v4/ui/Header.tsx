@@ -25,7 +25,7 @@ import { UNDO_MACHINE_NAME, undo } from '../state/undo';
 import { shareBeat } from '../state/share';
 import { COARSE_QUERY, MOBILE_QUERY, PRESSKIT_ROUTE, type PageId } from '../theme';
 import { MenuSheet } from './MenuSheet';
-import { arrival } from '../state/arrival';
+import { arrival, homeReturn } from '../state/arrival';
 import { FaIcon } from './uiIcons';
 
 export type HoodId = 'goodies' | 'merch' | 'studio';
@@ -66,6 +66,8 @@ export function goMachine(m: MachineId): void {
  */
 export function initialMenuOpen(): boolean {
   if (typeof window === 'undefined') return false;
+  // Retour a l'accueil apres l'arrivee (2026-12-14) : la machine directement, comme a la fin de l'arrivee
+  if (homeReturn) return false;
   if (sectionFromPath(window.location.pathname) !== null) return false;
   if (PRESSKIT_ROUTE.re.test(window.location.pathname)) return false;
   const q = new URLSearchParams(window.location.search);

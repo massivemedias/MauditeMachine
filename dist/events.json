@@ -1,109 +1,184 @@
 [
- {
-  "date": "2026-10-31",
-  "title": "Cirque de Boudoir · B2B with Omni",
-  "location": "Théâtre Paradoxe - Mtl",
-  "color": "#ff6d9e"
- },
- {
-  "date": "2026-10-30",
-  "title": "Cirque de Boudoir",
-  "location": "Théâtre du Lion d'Or - Mtl",
-  "color": "#ff4500"
- },
- {
-  "date": "2026-10-16",
-  "title": "Soirée Versatile",
-  "url": "https://www.facebook.com/events/1013294418404343",
-  "location": "Montréal, QC",
-  "color": "#ff4d6d"
- },
- {
-  "date": "2026-07-23",
-  "title": "GROOVE&BASS 2026",
-  "url": "https://www.facebook.com/events/512730984622038",
-  "location": "Bryson, QC",
-  "color": "#1aff88",
-  "image": "events/grooveandbass2026.jpg"
- },
- {
-  "date": "2026-06-01",
-  "title": "OKAMI FESTIVAL",
-  "url": "https://www.facebook.com/events/1355236219489934",
-  "location": "St Cristaud (France)",
-  "color": "#1fff2e",
-  "image": "images/uploaded-1770540368754.jpg"
- },
- {
-  "date": "2026-02-27",
-  "title": "LUMIERE NOIRE",
-  "url": "https://www.facebook.com/events/1119445916830223",
-  "location": "Sainte Catherine Hall",
-  "color": "#9d4edd",
-  "image": "events/lumierenoire2026.webp"
- },
- {
-  "date": "2025-12-31",
-  "title": "Cirque de Boudoir Carnavalesque",
-  "url": "https://www.facebook.com/share/1ByYRFc5UJ/",
-  "location": "Theatre Paradoxe",
-  "color": "#ff6d9e",
-  "image": "images/uploaded-1763522916734.webp"
- },
- {
-  "date": "2025-11-06",
-  "title": "SALON DAOME",
-  "url": "https://www.facebook.com/lesalondaome/posts/pfbid0PD8b9sZg6zbdwMMJN2UV5K98YkT8r9DQDxuFt1Y7NFxcHUXmWwsRisdvYdWzHLcsl",
-  "location": "Salon Daomé - Mtl",
-  "color": "#ff6b6b",
-  "image": "events/SalonDaome2025.webp"
- },
- {
-  "date": "2025-10-31",
-  "title": "Cirque de Boudoir - Cabaret du Diable",
-  "url": "https://www.facebook.com/events/2143032699520452",
-  "location": "Théâtre du Lion d'Or - Mtl",
-  "color": "#ff4500",
-  "image": "events/boudoir2025.webp"
- },
- {
-  "date": "2025-09-26",
-  "title": "ONE FESTIVAL",
-  "url": "https://www.facebook.com/events/599031379562108",
-  "location": "Stoneham",
-  "color": "#00ff66",
-  "image": "events/One.webp"
- },
- {
-  "date": "2025-09-13",
-  "title": "VRSTL RECORDS LAUNCH EVENT",
-  "url": "https://www.facebook.com/Mikamauditemachine/posts/pfbid0fXBh21JKEyHd8ZHuecWJn74yQyUBthPLE92AKughL16vwmY2jdCVGhm5FYsb5ghJl?__cft__[0]=AZVeWJcyrkXd7iQpRdsNjrEnJqztlrMi7wh0fT2emQ_hpPuhoMBjKDHf6UMCgCQCaeeMq2gIx0pVaIM_DApgEcA0Y9pEjDwoUHN4NmLyl1Y9yZp7ZOZE--pC_g-rLVVKGnZOa_KSKTLb85zz8rR5h4XFwODpYx2HOm2tu36Hnkxr9w&__tn__=%2CO%2CP-R",
-  "location": "Montreal, QC",
-  "color": "#ffcc00",
-  "image": "events/lancement.webp"
- },
- {
-  "date": "2025-08-29",
-  "title": "FÊTE FORAINE",
-  "url": "https://www.facebook.com/events/1199857025105824",
-  "location": "Louiseville, QC",
-  "color": "#ff8c00",
-  "image": "events/feteforaine.png"
- },
- {
-  "date": "2025-08-15",
-  "title": "KHUMEIA FESTIVAL",
-  "url": "https://www.facebook.com/events/877316894214690",
-  "location": "Lac des îles, QC",
-  "color": "#00d4ff",
-  "image": "events/Khumeia.webp"
- },
- {
-  "date": "2025-08-01",
-  "title": "OPEN MIND FESTIVAL",
-  "url": "https://www.facebook.com/events/2640097579523246",
-  "location": "St Fortunat",
-  "color": "#ff6d9e",
-  "image": "events/OpenMind.webp"
- }
+  {
+    "date": "2027-02-27",
+    "title": "LUMINARIUM 03 · Live set",
+    "venue": "Bain Mathieu",
+    "city": "Montréal",
+    "region": "QC",
+    "country": "CA",
+    "street": "2915 Ontario Est",
+    "location": "Bain Mathieu - Mtl",
+    "startTime": "21:00-05:00",
+    "endDate": "2027-02-28T08:00-05:00",
+    "price": "55",
+    "currency": "CAD",
+    "color": "#ff9a1f",
+    "image": "events/luminarium2027.webp",
+    "url": "https://lepointdevente.com/billets/ln0270227001",
+    "ticketUrl": "https://lepointdevente.com/billets/ln0270227001",
+    "organizer": "Spirale Productions",
+    "availability": "InStock"
+  },
+  {
+    "date": "2027-01-16",
+    "title": "Cosmovision · Late Year's Eve",
+    "venue": "Livart",
+    "city": "Montréal",
+    "region": "QC",
+    "country": "CA",
+    "street": "3980 Rue Saint-Denis",
+    "location": "Livart - Mtl",
+    "startTime": "21:00-05:00",
+    "endDate": "2027-01-17T06:00-05:00",
+    "color": "#d4a537",
+    "image": "events/cosmovision2027.webp",
+    "url": "https://www.facebook.com/events/2396743441144741",
+    "organizer": "Cosmovision",
+    "availability": "InStock"
+  },
+  {
+    "date": "2026-12-31",
+    "title": "Cirque de Boudoir · Carnavalesque NYE",
+    "venue": "Théâtre Paradoxe",
+    "city": "Montréal",
+    "region": "QC",
+    "country": "CA",
+    "street": "5959 Boulevard Monk",
+    "location": "Théâtre Paradoxe - Mtl",
+    "startTime": "20:45-05:00",
+    "endDate": "2027-01-01T03:00-05:00",
+    "price": "73.50",
+    "currency": "CAD",
+    "color": "#ff2fa8",
+    "image": "events/carnavalesque2027.webp",
+    "url": "https://www.facebook.com/events/1150523780963164",
+    "ticketUrl": "https://www.eventbrite.ca/e/cirque-de-boudoir-carnavalesque-nye-2027-tickets-2004077506771",
+    "organizer": "Cirque De Boudoir",
+    "availability": "InStock"
+  },
+  {
+    "date": "2026-12-19",
+    "title": "PRISM · Édition 23",
+    "venue": "Le Centre: Hub Créatif",
+    "city": "Québec",
+    "region": "QC",
+    "country": "CA",
+    "street": "729 Côte d'Abraham",
+    "location": "Le Centre - Québec",
+    "startTime": "21:00-05:00",
+    "endDate": "2026-12-20T03:00-05:00",
+    "color": "#c21cff",
+    "image": "events/prism2026.webp",
+    "url": "https://www.facebook.com/events/2961413977552143/",
+    "ticketUrl": "https://lepointdevente.com/billets/prism23",
+    "organizer": "PRISM",
+    "availability": "InStock"
+  },
+  {
+    "date": "2026-10-31",
+    "title": "Cirque de Boudoir · B2B with Omni",
+    "location": "Théâtre Paradoxe - Mtl",
+    "color": "#ff6d9e"
+  },
+  {
+    "date": "2026-10-30",
+    "title": "Cirque de Boudoir",
+    "location": "Théâtre du Lion d'Or - Mtl",
+    "color": "#ff4500"
+  },
+  {
+    "date": "2026-10-16",
+    "title": "Soirée Versatile",
+    "url": "https://www.facebook.com/events/1013294418404343",
+    "location": "Montréal, QC",
+    "color": "#ff4d6d"
+  },
+  {
+    "date": "2026-07-23",
+    "title": "GROOVE&BASS 2026",
+    "url": "https://www.facebook.com/events/512730984622038",
+    "location": "Bryson, QC",
+    "color": "#1aff88",
+    "image": "events/grooveandbass2026.jpg"
+  },
+  {
+    "date": "2026-06-01",
+    "title": "OKAMI FESTIVAL",
+    "url": "https://www.facebook.com/events/1355236219489934",
+    "location": "St Cristaud (France)",
+    "color": "#1fff2e",
+    "image": "images/uploaded-1770540368754.jpg"
+  },
+  {
+    "date": "2026-02-27",
+    "title": "LUMIERE NOIRE",
+    "url": "https://www.facebook.com/events/1119445916830223",
+    "location": "Sainte Catherine Hall",
+    "color": "#9d4edd",
+    "image": "events/lumierenoire2026.webp"
+  },
+  {
+    "date": "2025-12-31",
+    "title": "Cirque de Boudoir Carnavalesque",
+    "url": "https://www.facebook.com/share/1ByYRFc5UJ/",
+    "location": "Theatre Paradoxe",
+    "color": "#ff6d9e",
+    "image": "images/uploaded-1763522916734.webp"
+  },
+  {
+    "date": "2025-11-06",
+    "title": "SALON DAOME",
+    "url": "https://www.facebook.com/lesalondaome/posts/pfbid0PD8b9sZg6zbdwMMJN2UV5K98YkT8r9DQDxuFt1Y7NFxcHUXmWwsRisdvYdWzHLcsl",
+    "location": "Salon Daomé - Mtl",
+    "color": "#ff6b6b",
+    "image": "events/SalonDaome2025.webp"
+  },
+  {
+    "date": "2025-10-31",
+    "title": "Cirque de Boudoir - Cabaret du Diable",
+    "url": "https://www.facebook.com/events/2143032699520452",
+    "location": "Théâtre du Lion d'Or - Mtl",
+    "color": "#ff4500",
+    "image": "events/boudoir2025.webp"
+  },
+  {
+    "date": "2025-09-26",
+    "title": "ONE FESTIVAL",
+    "url": "https://www.facebook.com/events/599031379562108",
+    "location": "Stoneham",
+    "color": "#00ff66",
+    "image": "events/One.webp"
+  },
+  {
+    "date": "2025-09-13",
+    "title": "VRSTL RECORDS LAUNCH EVENT",
+    "url": "https://www.facebook.com/Mikamauditemachine/posts/pfbid0fXBh21JKEyHd8ZHuecWJn74yQyUBthPLE92AKughL16vwmY2jdCVGhm5FYsb5ghJl?__cft__[0]=AZVeWJcyrkXd7iQpRdsNjrEnJqztlrMi7wh0fT2emQ_hpPuhoMBjKDHf6UMCgCQCaeeMq2gIx0pVaIM_DApgEcA0Y9pEjDwoUHN4NmLyl1Y9yZp7ZOZE--pC_g-rLVVKGnZOa_KSKTLb85zz8rR5h4XFwODpYx2HOm2tu36Hnkxr9w&__tn__=%2CO%2CP-R",
+    "location": "Montreal, QC",
+    "color": "#ffcc00",
+    "image": "events/lancement.webp"
+  },
+  {
+    "date": "2025-08-29",
+    "title": "FÊTE FORAINE",
+    "url": "https://www.facebook.com/events/1199857025105824",
+    "location": "Louiseville, QC",
+    "color": "#ff8c00",
+    "image": "events/feteforaine.png"
+  },
+  {
+    "date": "2025-08-15",
+    "title": "KHUMEIA FESTIVAL",
+    "url": "https://www.facebook.com/events/877316894214690",
+    "location": "Lac des îles, QC",
+    "color": "#00d4ff",
+    "image": "events/Khumeia.webp"
+  },
+  {
+    "date": "2025-08-01",
+    "title": "OPEN MIND FESTIVAL",
+    "url": "https://www.facebook.com/events/2640097579523246",
+    "location": "St Fortunat",
+    "color": "#ff6d9e",
+    "image": "events/OpenMind.webp"
+  }
 ]

@@ -58,7 +58,7 @@ import { VoyInfosKey } from './ui/VoyInfosKey';
 import { BASS, DJ, focus, VOYAGER } from './state/focus';
 import { FLAGS, syncFlags } from './state/flags';
 import { intro } from './state/intro';
-import { arrival as arrivalSeq } from './state/arrival';
+import { arrival as arrivalSeq, homeReturn } from './state/arrival';
 import { Arrival } from './arrival/Arrival';
 import { lcd } from './state/lcd';
 import { appearance } from './state/appearance';
@@ -576,7 +576,7 @@ const V4Shell: React.FC = () => {
         // Une reconstruction (changement d'apparence) ne rejoue pas l'intro
         skipIntro: builtOnce.current,
         // Arrivee par /tracks/, /shows/... (2026-10-11) : le premier Stage sans intro, le panneau tout de suite
-        noIntro: !builtOnce.current && arrival.current !== null,
+        noIntro: !builtOnce.current && (arrival.current !== null || homeReturn),
         // L'arrivee du site (2026-11-11, state/arrival.ts) : la scene attend, vue de tres pres, que l'arrivee mene sa camera
         arrival: arrivalSeq.active(),
         host,

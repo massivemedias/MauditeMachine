@@ -24,6 +24,32 @@ export type ArrivalPhase = 'off' | 'logo' | 'menu' | 'machine' | 'done';
  * ouvert a l'arrivee, ui/Header.tsx initialMenuOpen), jamais sous la reduction des animations ni dans le plugin.
  * ?arrival=1 la force (les sondes, avec ?debug=1), ?arrival=0 l'ecarte.
  */
+/**
+ * Une fois par session (2026-12-14, Mika : "quand j'ai passe l'anim du debut, que je navigue et que je reviens dans
+ * l'accueil par le bouton maudite machine (logo) je n'ai pas besoin de revoir l'animation") : l'arrivee finie ou passee,
+ * le retour a l'accueil (le logo des pages du site recharge la page) montre la machine tout de suite, sans arrivee ni intro.
+ */
+const SEEN_KEY = 'mm.arrival.seen';
+
+function readSeen(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.sessionStorage.getItem(SEEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeSeen(): void {
+  try {
+    window.sessionStorage.setItem(SEEN_KEY, '1');
+  } catch {
+    /* stockage refuse (navigation privee stricte) : l'arrivee se rejouera, rien de casse */
+  }
+}
+
+/** L'arrivee a deja ete vue ou passee dans cette session (lu au chargement). */
+export const arrivalSeen: boolean = readSeen();
+
 function wanted(): boolean {
   if (typeof window === 'undefined' || PLUGIN) return false;
   try {
@@ -32,6 +58,7 @@ function wanted(): boolean {
     if (force === '0') return false;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
     if (force === '1') return true;
+    if (arrivalSeen) return false;
     if (sectionFromPath(window.location.pathname) !== null) return false;
     if (PRESSKIT_ROUTE.re.test(window.location.pathname)) return false;
     if (window.location.pathname !== '/' && window.location.pathname !== '') return false;
@@ -43,6 +70,9 @@ function wanted(): boolean {
 }
 
 let phase: ArrivalPhase = wanted() ? 'logo' : 'off';
+
+/** Retour a l'accueil apres une arrivee vue (pas forcee par ?arrival=1) : ni arrivee, ni intro, ni menu ouvert. */
+export const homeReturn: boolean = phase === 'off' && arrivalSeen && !PLUGIN && typeof window !== 'undefined' && (window.location.pathname === '/' || window.location.pathname === '');
 const listeners = new Set<() => void>();
 
 export const arrival = {
@@ -54,6 +84,7 @@ export const arrival = {
   set(p: ArrivalPhase): void {
     if (p === phase || phase === 'off' || phase === 'done') return;
     phase = p;
+    if (p === 'done') writeSeen();
     listeners.forEach((fn) => fn());
   },
   subscribe(fn: () => void): () => void {
