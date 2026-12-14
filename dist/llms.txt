@@ -1,8 +1,8 @@
 # Maudite Machine
 
-> Indie dance and dark disco with a psychedelic edge. DJ, producer, founder of VRSTL Records. Fifteen years in the underground.
+> Indie dance and dark disco with a psychedelic edge. DJ, producer, founder of VRSTL Records. Fifteen years in the Montréal underground, now based in the south of France.
 
-Maudite Machine is an international DJ and producer. He plays indie dance and dark disco with a psychedelic edge: rolling basslines, dark synths and long tension that builds over the set, as a DJ on CDJs or as a hybrid live with synths and grooveboxes.
+Maudite Machine is a DJ and producer based in Montpellier, in the south of France, after fifteen years in the Montréal underground. He plays indie dance and dark disco with a psychedelic edge: rolling basslines, dark synths and long tension that builds over the set, as a DJ on CDJs or as a hybrid live with synths and grooveboxes.
 
 He has played Techno Parade Paris, Okami Festival in France and Groove and Bass in Québec, and Montréal rooms from the SAT to Piknic Électronik, on bills with Popof, Christian Smith, Perc, Nick Curly, Damon Jee, John 00 Fleming, D-Nox and Perfect Stranger.
 
@@ -16,9 +16,9 @@ MM-STUDIO by Maudite Machine is free in the browser, with no account and nothing
 
 - [MM-RYTM](https://mauditemachine.com/mm-studio/drum-machine/): drum machine, eight voices (BD, SD, CH, OH, CP, TOM, HT, CY), 16 steps, parameter locks, 16 patterns, a SYNTH or SAMPLE layer per voice, voice and global effects
 - [MM-ARP](https://mauditemachine.com/mm-studio/synth/): synth with two oscillators and a sub, a ladder filter, an arpeggiator and eight chord pads in F# minor
+- [MM-DECKS](https://mauditemachine.com/mm-studio/dj-decks/): two to four DJ decks and a mixer (GAIN -12 to +12 dB, three band EQ, VU meters) that also takes MM-RYTM and MM-ARP, with a sampler in each deck
 - MIDI: every parameter can be assigned with MIDI LEARN (Web MIDI: Chrome, Edge, Opera, Firefox); ready-made setups for a Melbourne Instruments Roto-Control, downloaded from the MIDI panel and imported in ROTO-SETUP, with no MIDI LEARN needed
 - UNDO and REDO, presets saved in the browser, Dark and Light appearances
-- Free VST3 plugins: [MM-RYTM and MM-ARP](https://mauditemachine.com/vst3/) (Mac and Windows; playable in the browser at https://mauditemachine.com/mm-rytm/play/ and https://mauditemachine.com/mm-arp/play/), download at https://mauditemachine.com/download/
 - SHARE: the MM-RYTM beat as a link (https://mauditemachine.com/?m=rytm&b=...) that opens it, steps, sounds and effects included
 - [Drum patterns](https://mauditemachine.com/mm-studio/drum-patterns/): ten styles (acid house, dark disco, indie dance, minimal, rolling techno, techno, house, electro, EBM, italo disco), each with its 16-step grid and velocities, a MIDI file and a link that plays it on MM-RYTM; also in [French](https://mauditemachine.com/fr/mm-studio/rythmes/) and [Spanish](https://mauditemachine.com/es/mm-studio/ritmos/)
   - [Acid house drum pattern](https://mauditemachine.com/mm-studio/drum-patterns/acid-house/) · [FR](https://mauditemachine.com/fr/mm-studio/rythmes/acid-house/) · [ES](https://mauditemachine.com/es/mm-studio/ritmos/acid-house/)
@@ -37,7 +37,7 @@ MM-STUDIO by Maudite Machine is free in the browser, with no account and nothing
 ## Main pages
 
 - [Home](https://mauditemachine.com/): bio, upcoming shows, listening links, booking
-- [MM-STUDIO](https://mauditemachine.com/mm-studio/): the drum machine and synth of the home page, playable in the browser
+- [MM-STUDIO](https://mauditemachine.com/mm-studio/): the drum machine, synth and DJ decks of the home page, playable in the browser
 - [Accueil en français](https://mauditemachine.com/fr/)
 - [Inicio en español](https://mauditemachine.com/es/)
 - [Tracks and releases](https://mauditemachine.com/tracks/): every original track and remix, one page each
@@ -89,21 +89,14 @@ MM-STUDIO by Maudite Machine is free in the browser, with no account and nothing
 - [Fuck That](https://mauditemachine.com/tracks/fuck-that/) (Single / EP) - 2012
 - [Strange Effect](https://mauditemachine.com/tracks/strange-effect/) (Single / EP) - 2012
 
-## Upcoming shows
-
-- 2026-12-19: PRISM · Édition 23 (Le Centre - Québec)
-- 2026-12-31: Cirque de Boudoir · Carnavalesque NYE (Théâtre Paradoxe - Mtl)
-- 2027-01-16: Cosmovision · Late Year's Eve (Livart - Mtl)
-- 2027-02-27: LUMINARIUM 03 · Live set (Bain Mathieu - Mtl)
-
 ## Facts
 
 - Genre: indie dance and dark disco with a psychedelic edge (short: Indie Dance, Dark Disco)
-- Territory: International (worldwide club and festival bookings; Canadian and French EU passports)
+- Based in: Montpellier, south of France, after fifteen years in the Montréal underground
 - Formats: DJ set (90 minutes to 4 hours) and hybrid live (60 to 75 minutes)
 - Label: VRSTL Records (founder and A&R)
-- Collective: member of 8day
-- Available for: club and festival dates worldwide
+- Collective: member of 8day, Montréal
+- Available for: club and festival dates across France, Spain and the rest of Europe, and still playing Canada
 - Latest album: Limbos, VRSTL Records, October 2025 (9 tracks)
 - Latest single: Voodoo, VRSTL Records, February 2026
 - Played: Techno Parade Paris, OKAMI Festival, Piknic Électronik, SAT, Igloofest afters, Groove and Bass

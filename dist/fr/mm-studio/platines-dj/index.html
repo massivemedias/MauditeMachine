@@ -1,13 +1,104 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <title>Maudite Machine</title>
-    <link rel="canonical" href="https://mauditemachine.com/fr/mm-studio/" />
-    <meta http-equiv="refresh" content="0; url=/fr/mm-studio/" />
-    <script>location.replace("/fr/mm-studio/" + location.search + location.hash);</script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Platines DJ et table de mixage en ligne gratuites | MM-DECKS</title>
+    <meta name="description" content="MM-DECKS, platines DJ et table de mixage gratuites dans le navigateur : mixez Maudite Machine, SoundCloud ou vos fichiers, avec sync, boucles, EQ et sampler." />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://mauditemachine.com/fr/mm-studio/platines-dj/" />
+    <link rel="alternate" hreflang="en" href="https://mauditemachine.com/mm-studio/dj-decks/" />
+    <link rel="alternate" hreflang="fr" href="https://mauditemachine.com/fr/mm-studio/platines-dj/" />
+    <link rel="alternate" hreflang="es" href="https://mauditemachine.com/es/mm-studio/platos-dj/" />
+    <link rel="alternate" hreflang="x-default" href="https://mauditemachine.com/mm-studio/dj-decks/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Maudite Machine" />
+    <meta property="og:title" content="Platines DJ et table de mixage en ligne gratuites | MM-DECKS" />
+    <meta property="og:description" content="MM-DECKS, platines DJ et table de mixage gratuites dans le navigateur : mixez Maudite Machine, SoundCloud ou vos fichiers, avec sync, boucles, EQ et sampler." />
+    <meta property="og:url" content="https://mauditemachine.com/fr/mm-studio/platines-dj/" />
+    <meta property="og:image" content="https://mauditemachine.com/press/mm-studio/og-mm-studio-card.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:alt" content="MM-STUDIO by Maudite Machine : une boîte à rythmes, un synthé et des platines DJ gratuits, à jouer dans le navigateur" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:locale:alternate" content="en_GB" />
+    <meta property="og:locale:alternate" content="es_ES" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@mauditemachine" />
+    <meta name="twitter:title" content="Platines DJ et table de mixage en ligne gratuites | MM-DECKS" />
+    <meta name="twitter:description" content="MM-DECKS, platines DJ et table de mixage gratuites dans le navigateur : mixez Maudite Machine, SoundCloud ou vos fichiers, avec sync, boucles, EQ et sampler." />
+    <meta name="twitter:image" content="https://mauditemachine.com/press/mm-studio/og-mm-studio-card.jpg" />
+    <meta name="twitter:image:alt" content="MM-STUDIO by Maudite Machine : une boîte à rythmes, un synthé et des platines DJ gratuits, à jouer dans le navigateur" />
+    <meta name="theme-color" content="#F6F1E7" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/SF-Pro-Display-Black.woff2" as="font" type="font/woff2" crossorigin />
+    <style>@font-face{font-family:'SF Pro Display';src:url('/fonts/SF-Pro-Display-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'SF Pro Display';src:url('/fonts/SF-Pro-Display-Semibold.woff2') format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:'SF Pro Display';src:url('/fonts/SF-Pro-Display-Black.woff2') format('woff2');font-weight:900;font-display:swap}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#F6F1E7;color:#191919;font:400 17px/1.6 'SF Pro Display',system-ui,-apple-system,'Segoe UI',sans-serif}
+.top{display:flex;justify-content:space-between;align-items:center;max-width:780px;margin:0 auto;padding:20px 20px 0}
+.top img{display:block;height:24px;width:auto}
+.langs{font-size:13px;font-weight:600;letter-spacing:.12em}.langs a{margin-left:12px}.langs [aria-current]{color:#B04508;text-decoration:none}
+main{max-width:780px;margin:0 auto;padding:12px 20px 72px}
+h1{font-weight:900;font-size:clamp(40px,9vw,72px);line-height:1;letter-spacing:.01em;text-transform:uppercase;margin:40px 0 14px}
+.lead{color:#B04508;font-weight:600;font-size:13px;letter-spacing:.14em;text-transform:uppercase;margin:0 0 28px}
+h2{font-size:13px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;margin:44px 0 12px;padding-top:18px;border-top:1px solid #DDD5C6}
+a{color:#191919;text-decoration-color:#FF6A13;text-underline-offset:3px}
+ul{padding-left:20px;margin:0}li{margin:6px 0}
+.cta{display:inline-block;margin-top:36px;background:#FF6A13;color:#191919;padding:15px 24px;border-radius:12px;font-weight:900;letter-spacing:.16em;text-transform:uppercase;text-decoration:none}
+footer{max-width:780px;margin:0 auto;padding:0 20px 48px;font-size:13px;color:#6B655B}
+ol{padding-left:22px;margin:0}
+.crumbs{font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;margin:32px 0 0}.crumbs+h1{margin-top:12px}
+figure{margin:28px 0 0}figure img{display:block;width:100%;height:auto;border-radius:12px}
+h3{font-size:17px;font-weight:600;margin:22px 0 4px}h3+p{margin-top:0}
+.grid-wrap{overflow-x:auto;margin:8px 0 6px;-webkit-overflow-scrolling:touch}
+.grid{border-collapse:separate;border-spacing:2px;font-size:12px;font-variant-numeric:tabular-nums;min-width:520px}
+.grid-note{font-size:14px;color:#6B655B;margin:0 0 6px}
+.grid th{font-weight:600;font-size:11px;padding:2px 4px;white-space:nowrap;text-align:left;color:#6B655B}
+.grid thead th{text-align:center}.grid td{width:24px;height:24px;text-align:center;border-radius:4px;background:#ECE5D8;color:#191919;font-weight:600}
+.grid .b{box-shadow:inset 2px 0 0 #DDD5C6}
+.grid td[data-v="1"],.grid td[data-v="2"],.grid td[data-v="3"]{background:#F3C9A9}
+.grid td[data-v="4"],.grid td[data-v="5"],.grid td[data-v="6"]{background:#F79A5E}
+.grid td[data-v="7"],.grid td[data-v="8"],.grid td[data-v="9"]{background:#FF6A13}</style>
+    <script type="application/ld+json" id="ld-artist">[{"@context":"https://schema.org","@type":"MusicGroup","@id":"https://mauditemachine.com/#artist","name":"Maudite Machine","genre":["Dark Disco","Indie Dance","Indie Electronic"],"location":{"@type":"Place","name":"Montpellier, France","address":{"@type":"PostalAddress","addressLocality":"Montpellier","addressRegion":"Occitanie","addressCountry":"FR"}},"foundingLocation":{"@type":"Place","name":"Montreal, Canada"},"areaServed":["France","Spain","Europe","Canada"],"album":[{"@type":"MusicAlbum","@id":"https://mauditemachine.com/tracks/#limbos-album","name":"Limbos"},{"@type":"MusicAlbum","name":"Voodoo","albumReleaseType":"https://schema.org/SingleRelease","url":"https://mauditemachine.com/tracks/voodoo/"}],"description":"Indie dance and dark disco with a psychedelic edge. DJ, producer, founder of VRSTL Records. Fifteen years in the Montréal underground, now based in the south of France.","url":"https://mauditemachine.com","sameAs":["https://soundcloud.com/mauditemachine","https://mauditemachine.bandcamp.com","https://instagram.com/mauditemachine","https://facebook.com/MauditeMachine","https://youtube.com/@mauditemachine-official","https://open.spotify.com/artist/2FHPGWPEBQbCsgkLP9uuI4","https://www.deezer.com/fr/artist/8651600","https://www.mixcloud.com/mauditemachine/","https://www.tiktok.com/@mauditemachine","https://x.com/mauditemachine","https://music.apple.com/us/artist/maudite-machine/1028417516","https://www.beatport.com/artist/maudite-machine/500537","https://www.songkick.com/artists/10363218-maudite-machine","https://linktr.ee/mauditemachine","https://ra.co/dj/mauditemachine","https://www.discogs.com/artist/5831599-Maudite-Machine"]},{"@context":"https://schema.org","@type":"Organization","@id":"https://vrstlrecords.com/#organization","name":"VRSTL Records","url":"https://vrstlrecords.com","description":"Independent electronic music label with 21 EPs and 2 albums from artists in Québec, Brazil, Argentina and Europe.","founder":{"@id":"https://mauditemachine.com/#artist"},"sameAs":["https://vrstlrecords.bandcamp.com","https://www.discogs.com/label/3752945-VRSTL-Records","https://soundcloud.com/vrstlrecords"],"email":"vrstlrecords@gmail.com","address":{"@type":"PostalAddress","addressLocality":"Montréal","addressRegion":"QC","addressCountry":"CA"}},{"@context":"https://schema.org","@type":"WebSite","@id":"https://mauditemachine.com/#website","name":"Maudite Machine","alternateName":"mauditemachine.com","url":"https://mauditemachine.com/","description":"Official website of Maudite Machine, DJ and producer","inLanguage":["en","fr","es"],"about":{"@id":"https://mauditemachine.com/#artist"},"publisher":{"@id":"https://mauditemachine.com/#artist"}}]</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","@id":"https://mauditemachine.com/fr/mm-studio/platines-dj/#page","url":"https://mauditemachine.com/fr/mm-studio/platines-dj/","name":"Platines DJ et table de mixage en ligne gratuites | MM-DECKS","description":"MM-DECKS, platines DJ et table de mixage gratuites dans le navigateur : mixez Maudite Machine, SoundCloud ou vos fichiers, avec sync, boucles, EQ et sampler.","inLanguage":"fr","isPartOf":{"@id":"https://mauditemachine.com/#website"},"author":{"@id":"https://mauditemachine.com/#artist"},"mainEntity":{"@type":"WebApplication","@id":"https://mauditemachine.com/mm-studio/dj-decks/#app","name":"MM-DECKS","url":"https://mauditemachine.com/?m=decks","description":"MM-DECKS: free DJ decks and mixer in your browser. Mix Maudite Machine tracks, SoundCloud or your own files, with sync, loops, EQ and a sampler in each deck.","applicationCategory":"MultimediaApplication","operatingSystem":"Web browser","browserRequirements":"Requires WebGL 2 and the Web Audio API","isAccessibleForFree":true,"offers":{"@type":"Offer","price":0,"priceCurrency":"EUR"},"creator":{"@id":"https://mauditemachine.com/#artist"},"author":{"@id":"https://mauditemachine.com/#artist"},"featureList":["Two to four DJ decks with CUE, PLAY, loops, pitch and SYNC","Track sources: MAUDITE, SOUNDCLOUD, MY SC, FILES, PLAYLISTS","Mixer with GAIN from -12 to +12 dB, three band EQ, filter, effects and VU meters","MM-RYTM and MM-ARP on the mixer, decks follow their tempo","A sampler in each deck: slices, grains, 16 step sequence, WAV export","MIDI LEARN and two ready-made Roto-Control setups"],"isPartOf":{"@id":"https://mauditemachine.com/mm-studio/#app"}}}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Maudite Machine","item":"https://mauditemachine.com/fr/"},{"@type":"ListItem","position":2,"name":"MM-STUDIO","item":"https://mauditemachine.com/fr/mm-studio/"},{"@type":"ListItem","position":3,"name":"MM-DECKS","item":"https://mauditemachine.com/fr/mm-studio/platines-dj/"}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","@id":"https://mauditemachine.com/fr/mm-studio/platines-dj/#faq","inLanguage":"fr","mainEntity":[{"@type":"Question","name":"MM-DECKS est-il gratuit ?","acceptedAnswer":{"@type":"Answer","text":"Oui. MM-DECKS est gratuit, sans compte et sans rien à installer : il tourne dans ton navigateur."}},{"@type":"Question","name":"Quels morceaux je peux jouer ?","acceptedAnswer":{"@type":"Answer","text":"Les morceaux de Maudite Machine (MAUDITE), des morceaux SoundCloud, ton propre SoundCloud (MY SC), tes fichiers audio (FILES) et tes playlists. Rien de ce que tu charges depuis ton ordinateur n'est envoyé en ligne."}},{"@type":"Question","name":"Il se cale sur la boîte à rythmes et le synthé ?","acceptedAnswer":{"@type":"Answer","text":"Oui. MM-RYTM et MM-ARP arrivent dans la table de mixage, et les platines suivent le tempo des machines qui jouent."}},{"@type":"Question","name":"Ça marche au téléphone ?","acceptedAnswer":{"@type":"Answer","text":"Au téléphone tenu droit, MM-DECKS devient MM-MIXER, la table des machines, sans les platines. Les platines sont pour un ordinateur ou un téléphone tourné en largeur."}},{"@type":"Question","name":"Je peux enregistrer mon mix ?","acceptedAnswer":{"@type":"Answer","text":"Chaque platine a un sampler qui enregistre sa platine ou le MIXER, découpe la boucle et la garde en fichier WAV."}}]}</script>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-HP92HGMNJT"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-HP92HGMNJT');</script>
   </head>
   <body>
-    <p><a href="/fr/mm-studio/">Maudite Machine</a></p>
+    <div class="top"><a href="https://mauditemachine.com/fr/"><img src="/logo/mauditemachine-logo-ink.svg" alt="Maudite Machine" width="140" height="24" /></a><nav class="langs" aria-label="Langue"><a href="https://mauditemachine.com/mm-studio/dj-decks/" hreflang="en">EN</a><a href="https://mauditemachine.com/fr/mm-studio/platines-dj/" hreflang="fr" aria-current="page">FR</a><a href="https://mauditemachine.com/es/mm-studio/platos-dj/" hreflang="es">ES</a></nav></div>
+    <main>
+      <nav class="crumbs" aria-label="Fil d&#39;Ariane"><a href="https://mauditemachine.com/fr/mm-studio/">MM-STUDIO</a> / MM-DECKS</nav>
+      <h1>MM-DECKS</h1>
+      <p class="lead">Platines DJ et table de mixage · MM-STUDIO by Maudite Machine</p>
+      <p>MM-DECKS est le poste DJ de MM-STUDIO by Maudite Machine, un studio en 3D gratuit qui se joue dans le navigateur, sans compte ni installation. Deux platines et une table de mixage sont posées à côté de la boîte à rythmes et du synthé ; ADD DECK monte jusqu'à quatre.</p>
+      <h2>Les morceaux</h2>
+      <p>L'écran de chaque platine a sa liste de morceaux. MAUDITE donne les morceaux du SoundCloud de Mika, que tout le monde peut mixer. SOUNDCLOUD trouve des morceaux Creative Commons qui autorisent le remix. MY SC connecte votre compte SoundCloud pour mixer vos morceaux publics. FILES joue les fichiers de votre appareil, gardés d'une visite à l'autre, jamais envoyés. PLAYLISTS garde vos listes.</p>
+      <h2>Platines et table de mixage</h2>
+      <p>Chaque platine a CUE, PLAY, des boucles, un pitch réglable au 0,05 BPM et SYNC. Les platines qui jouent suivent le tempo des machines. La table reçoit MM-RYTM et MM-ARP sur ses deux premières voies, puis une voie par platine, chacune avec un GAIN de -12 à +12 dB, un EQ trois bandes, un filtre, des effets et des vumètres.</p>
+      <h2>Un sampler dans chaque platine</h2>
+      <p>REC DECK enregistre les derniers temps d'une platine, ou sa boucle, et REC MIX les derniers temps de la table. SMPL l'affiche sur l'écran de la platine : tranches sur les pads, nuages de grains, séquence de 16 pas, et SAVE pour le garder en WAV.</p>
+      <h2>Comment jouer</h2>
+      <ol><li>Ouvrez <a href="https://mauditemachine.com/?m=decks">MM-DECKS</a>.</li><li>Choisissez un morceau sur la platine A, puis un autre sur la B.</li><li>PLAY sur A, puis SYNC et PLAY sur B.</li><li>Lancez MM-RYTM ou MM-ARP : ils rejoignent le mix sur les voies 1 et 2.</li></ol>
+      <h2>MIDI, navigateurs et accessibilité</h2>
+      <p>Les platines et la table s'assignent avec MIDI LEARN, et le panneau MIDI propose deux configurations Roto-Control à importer dans ROTO-SETUP, une pour les platines et une pour la table. MM-DECKS demande WebGL 2 et la Web Audio API ; le Web MIDI fonctionne dans Chrome, Edge, Opera et Firefox. Chaque commande a un jumeau HTML nommé, pour le clavier et les lecteurs d'écran.</p>
+      <h2>Questions fréquentes</h2>
+      <h3>MM-DECKS est-il gratuit ?</h3><p>Oui. MM-DECKS est gratuit, sans compte et sans rien à installer : il tourne dans ton navigateur.</p>
+      <h3>Quels morceaux je peux jouer ?</h3><p>Les morceaux de Maudite Machine (MAUDITE), des morceaux SoundCloud, ton propre SoundCloud (MY SC), tes fichiers audio (FILES) et tes playlists. Rien de ce que tu charges depuis ton ordinateur n'est envoyé en ligne.</p>
+      <h3>Il se cale sur la boîte à rythmes et le synthé ?</h3><p>Oui. MM-RYTM et MM-ARP arrivent dans la table de mixage, et les platines suivent le tempo des machines qui jouent.</p>
+      <h3>Ça marche au téléphone ?</h3><p>Au téléphone tenu droit, MM-DECKS devient MM-MIXER, la table des machines, sans les platines. Les platines sont pour un ordinateur ou un téléphone tourné en largeur.</p>
+      <h3>Je peux enregistrer mon mix ?</h3><p>Chaque platine a un sampler qui enregistre sa platine ou le MIXER, découpe la boucle et la garde en fichier WAV.</p>
+      <h2>Qui l'a fait</h2>
+      <p>Mika a dessiné et construit MM-DECKS et tout MM-STUDIO. Sous le nom de Maudite Machine, il est DJ et producteur à Montpellier, en DJ set sur CDJ ou en live hybride, et dirige VRSTL Records.</p>
+      <ul><li><a href="https://mauditemachine.com/fr/mm-studio/">MM-STUDIO, la vue d'ensemble</a></li><li><a href="https://mauditemachine.com/fr/mm-studio/boite-a-rythmes/">Boîte à rythmes MM-RYTM</a></li><li><a href="https://mauditemachine.com/fr/mm-studio/synthe/">Synthé MM-ARP</a></li><li><a href="https://mauditemachine.com/press/">Éléments presse</a></li><li><a href="https://mauditemachine.com/contact/">Contact</a></li><li><a href="https://mauditemachine.com/fr/mm-studio/rythmes/">Rythmes de batterie pour 10 styles, avec fichiers MIDI</a></li><li><a href="https://mauditemachine.com/tracks/">Écouter les morceaux de Maudite Machine</a></li></ul>
+      <a class="cta" href="https://mauditemachine.com/?m=decks">Jouer sur MM-DECKS</a>
+    </main>
+    <footer>MM-STUDIO by Maudite Machine · VRSTL Records</footer>
   </body>
 </html>
