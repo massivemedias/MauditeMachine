@@ -20,6 +20,23 @@
     "availability": "InStock"
   },
   {
+    "date": "2027-01-16",
+    "title": "Cosmovision · Late Year's Eve",
+    "venue": "Livart",
+    "city": "Montréal",
+    "region": "QC",
+    "country": "CA",
+    "street": "3980 Rue Saint-Denis",
+    "location": "Livart - Mtl",
+    "startTime": "21:00-05:00",
+    "endDate": "2027-01-17T06:00-05:00",
+    "color": "#d4a537",
+    "image": "events/cosmovision2027.webp",
+    "url": "https://www.facebook.com/events/2396743441144741",
+    "organizer": "Cosmovision",
+    "availability": "InStock"
+  },
+  {
     "date": "2026-12-31",
     "title": "Cirque de Boudoir · Carnavalesque NYE",
     "venue": "Théâtre Paradoxe",
