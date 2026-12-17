@@ -1,0 +1,31 @@
+name: tuner
+on:
+  push:
+    branches: [claude/tuner]
+    paths: ['apps/tuner/**', '.github/workflows/tuner.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache VLCKit
+        uses: actions/cache@v4
+        with:
+          path: apps/tuner/vendor
+          key: vlckit-3-v1
+      - name: VLCKit
+        run: '[ -d apps/tuner/vendor/VLCKit.framework ] || apps/tuner/fetch_vlckit.sh'
+      - name: Build
+        run: BUILD_NUMBER=${{ github.run_number }} apps/tuner/build.sh
+      - name: Zip
+        run: cd apps/tuner/build && ditto -c -k --keepParent Tuner.app Tuner.zip
+      - name: Release tuner-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view tuner-latest >/dev/null 2>&1 || gh release create tuner-latest --title "Tuner (essai)" --notes "Build auto" --prerelease --target ${{ github.sha }}
+          gh release upload tuner-latest apps/tuner/build/Tuner.zip apps/tuner/update.sh --clobber
+          gh release edit tuner-latest --notes "Build ${{ github.run_number }} - commit ${{ github.sha }}"

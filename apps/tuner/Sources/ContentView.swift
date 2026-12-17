@@ -1,0 +1,262 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+enum Pane: Hashable {
+    case music, videos, radios
+    case web(WebService)
+    case playlist(UUID)
+}
+
+struct ContentView: View {
+    @EnvironmentObject var library: Library
+    @EnvironmentObject var player: Player
+    @State private var section: Pane? = .music
+    @State private var search = ""
+    @State private var newPlaylistName = ""
+    @State private var askNewPlaylist = false
+    @State private var dropTargeted = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NavigationSplitView {
+                sidebar
+            } detail: {
+                detail
+                    .background(Theme.bg)
+            }
+            PlayerBar()
+        }
+        .background(Theme.bg)
+        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+            handleDrop(providers); return true
+        }
+        .overlay {
+            if dropTargeted {
+                RoundedRectangle(cornerRadius: 14).fill(Theme.accent.opacity(0.08))
+                    .overlay(Text("Dépose pour ajouter à Tuner").font(.title2.weight(.semibold)).foregroundStyle(Theme.accent))
+                    .padding(8).allowsHitTesting(false)
+            }
+        }
+        .alert("Nouvelle playlist", isPresented: $askNewPlaylist) {
+            TextField("Nom", text: $newPlaylistName)
+            Button("Créer") {
+                let p = library.newPlaylist(newPlaylistName)
+                newPlaylistName = ""
+                section = .playlist(p.id)
+            }
+            Button("Annuler", role: .cancel) { newPlaylistName = "" }
+        }
+    }
+
+    private var sidebar: some View {
+        List(selection: $section) {
+            HStack(spacing: 6) {
+                Text("TUNER").font(.system(size: 13, weight: .bold)).tracking(3)
+                Text("by Maudite Machine").font(.system(size: 11)).foregroundStyle(Theme.muted)
+            }
+            .padding(.vertical, 6)
+
+            SwiftUI.Section("Bibliothèque") {
+                Label("Musique locale", systemImage: "music.note").tag(Pane.music)
+                Label("Vidéos", systemImage: "film").tag(Pane.videos)
+                Label("Radios", systemImage: "dot.radiowaves.left.and.right").tag(Pane.radios)
+            }
+            SwiftUI.Section("Web") {
+                ForEach(WebService.allCases) { s in
+                    Label(s.title, systemImage: s.icon).tag(Pane.web(s))
+                }
+            }
+            SwiftUI.Section {
+                ForEach(library.playlists) { p in
+                    Label(p.name, systemImage: "music.note.list").tag(Pane.playlist(p.id))
+                        .contextMenu {
+                            Button("Supprimer la playlist", role: .destructive) {
+                                if section == .playlist(p.id) { section = .music }
+                                library.deletePlaylist(p.id)
+                            }
+                        }
+                        .dropDestination(for: String.self) { items, _ in
+                            library.add(items.compactMap(UUID.init(uuidString:)), to: p.id); return true
+                        }
+                }
+            } header: {
+                HStack {
+                    Text("Playlists")
+                    Spacer()
+                    Button { askNewPlaylist = true } label: { Image(systemName: "plus") }
+                        .buttonStyle(.plain).foregroundStyle(Theme.accent)
+                        .help("Nouvelle playlist")
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
+    }
+
+    @ViewBuilder private var detail: some View {
+        switch section ?? .music {
+        case .music:
+            TrackListView(title: "Musique locale", tracks: library.audioTracks, playlistID: nil, search: $search)
+        case .videos:
+            VideosView(search: $search)
+        case .radios:
+            RadiosView()
+        case .web(let s):
+            WebPane(service: s)
+        case .playlist(let id):
+            if let p = library.playlists.first(where: { $0.id == id }) {
+                TrackListView(title: p.name, tracks: library.tracks(in: p), playlistID: id, search: $search)
+            } else {
+                Text("Playlist introuvable").foregroundStyle(Theme.muted)
+            }
+        }
+    }
+
+    private func handleDrop(_ providers: [NSItemProvider]) {
+        for pr in providers {
+            _ = pr.loadObject(ofClass: URL.self) { url, _ in
+                if let url { Task { @MainActor in Library.shared.importURLs([url], playFirst: false) } }
+            }
+        }
+    }
+}
+
+struct TrackListView: View {
+    @EnvironmentObject var library: Library
+    @EnvironmentObject var player: Player
+    let title: String
+    let tracks: [Track]
+    let playlistID: UUID?
+    @Binding var search: String
+    @State private var selection = Set<UUID>()
+    @State private var sortOrder = [KeyPathComparator(\Track.title)]
+    @State private var sorted = false
+
+    private var shown: [Track] {
+        var list = tracks
+        if !search.isEmpty {
+            list = list.filter { $0.title.localizedCaseInsensitiveContains(search) || $0.artist.localizedCaseInsensitiveContains(search) }
+        }
+        return sorted ? list.sorted(using: sortOrder) : list
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.system(size: 28, weight: .bold))
+                Spacer()
+                if library.importing > 0 {
+                    ProgressView().controlSize(.small)
+                    Text("Analyse de \(library.importing) fichier(s)").foregroundStyle(Theme.muted)
+                } else {
+                    Text("\(tracks.count) morceaux · glisse des fichiers ou un dossier ici").foregroundStyle(Theme.muted)
+                }
+            }
+            .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 12)
+
+            if tracks.isEmpty {
+                EmptyState(text: playlistID == nil
+                           ? "Glisse tes fichiers ou dossiers audio ici, ou fais Cmd + O."
+                           : "Playlist vide. Clic droit sur un morceau > Ajouter à la playlist, ou glisse-le sur son nom.")
+            } else {
+                Table(shown, selection: $selection, sortOrder: $sortOrder) {
+                    TableColumn("Titre", value: \.title) { t in
+                        Text(t.title).fontWeight(.medium)
+                            .foregroundStyle(player.now?.trackID == t.id ? Theme.accent : .primary)
+                            .draggable(t.id.uuidString)
+                    }
+                    .width(min: 180, ideal: 320)
+                    TableColumn("Artiste", value: \.artist) { t in Text(t.artist).foregroundStyle(.secondary) }
+                        .width(min: 120, ideal: 200)
+                    TableColumn("Format", value: \.format) { t in Text(t.format).font(.caption).foregroundStyle(.secondary) }
+                        .width(60)
+                    TableColumn("Durée", value: \.duration) { t in
+                        Text(t.durationText).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    .width(64)
+                }
+                .onChange(of: sortOrder) { _ in sorted = true }
+                .contextMenu(forSelectionType: UUID.self) { ids in
+                    menu(for: ids)
+                } primaryAction: { ids in
+                    if let id = ids.first, let t = tracks.first(where: { $0.id == id }) {
+                        player.play(tracks: shown, start: t)
+                    }
+                }
+                .scrollContentBackground(.hidden)
+            }
+        }
+        .searchable(text: $search, placement: .toolbar, prompt: "Rechercher")
+    }
+
+    @ViewBuilder private func menu(for ids: Set<UUID>) -> some View {
+        if let id = ids.first, let t = tracks.first(where: { $0.id == id }) {
+            Button("Lire") { player.play(tracks: shown, start: t) }
+        }
+        Menu("Ajouter à la playlist") {
+            ForEach(library.playlists) { p in
+                Button(p.name) { library.add(Array(ids), to: p.id) }
+            }
+            Divider()
+            Button("Nouvelle playlist") {
+                let p = library.newPlaylist("Nouvelle playlist")
+                library.add(Array(ids), to: p.id)
+            }
+        }
+        if let id = ids.first, let t = tracks.first(where: { $0.id == id }) {
+            Button("Afficher dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([t.url]) }
+        }
+        Divider()
+        if let pid = playlistID {
+            Button("Retirer de la playlist") { library.removeFromPlaylist(ids, playlistID: pid) }
+        } else {
+            Button("Retirer de Tuner", role: .destructive) { library.remove(ids) }
+        }
+    }
+}
+
+struct EmptyState: View {
+    let text: String
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "waveform").font(.system(size: 44)).foregroundStyle(Theme.accent)
+            Text(text).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+            Button("Ajouter des fichiers...") { Library.shared.openPanel() }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct VideosView: View {
+    @EnvironmentObject var library: Library
+    @EnvironmentObject var player: Player
+    @Binding var search: String
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if player.now?.kind == .video {
+                VideoSurface()
+                    .aspectRatio(16/9, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                    .background(Color.black)
+                    .onTapGesture(count: 2) { VideoSurface.toggleFullScreen() }
+            }
+            TrackListView(title: "Vidéos", tracks: library.videoTracks, playlistID: nil, search: $search)
+        }
+    }
+}
+
+struct VideoSurface: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let container = NSView()
+        let v = Player.shared.videoView
+        v.removeFromSuperview()
+        v.translatesAutoresizingMaskIntoConstraints = true
+        v.autoresizingMask = [.width, .height]
+        v.frame = container.bounds
+        container.addSubview(v)
+        return container
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+    static func toggleFullScreen() { NSApp.keyWindow?.toggleFullScreen(nil) }
+}
