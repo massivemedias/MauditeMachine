@@ -18,7 +18,15 @@ struct Track: Identifiable, Codable, Hashable {
     var folder: String { (path as NSString).deletingLastPathComponent }
     var durationText: String { duration > 0 ? formatTime(duration) : "" }
     /// "Artiste - Titre", comme dans le Finder de Mika.
-    var name: String { artist.isEmpty ? title : "\(artist) - \(title)" }
+    /// "Artiste - Titre", sans répéter l'artiste quand le titre le contient déjà ("Artiste - Artiste - Titre").
+    var name: String {
+        let a = artist.trimmingCharacters(in: .whitespaces)
+        guard !a.isEmpty else { return title }
+        var t = title
+        while t.lowercased().hasPrefix(a.lowercased() + " - ") { t = String(t.dropFirst(a.count + 3)) }
+        if t.contains(" - ") { return t }  // le titre porte déjà son propre "Artiste - Titre"
+        return "\(a) - \(t)"
+    }
 
     init(path: String, title: String, artist: String, duration: Double, kind: MediaKind, format: String, peaks: [Float]?) {
         self.path = path; self.title = title; self.artist = artist; self.duration = duration

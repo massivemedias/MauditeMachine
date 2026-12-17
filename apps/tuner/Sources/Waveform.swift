@@ -51,9 +51,9 @@ struct WaveformView: View {
             .onContinuousHover { phase in
                 if case .active(let p) = phase { hover = max(0, min(1, p.x / geo.size.width)) } else { hover = nil }
             }
-            .gesture(DragGesture(minimumDistance: 0).onEnded { v in
-                onSeek(max(0, min(1, v.location.x / geo.size.width)))
-            })
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { v in onSeek(max(0, min(1, v.location.x / geo.size.width))) }
+                .onEnded { v in onSeek(max(0, min(1, v.location.x / geo.size.width))) })
         }
         .accessibilityLabel("Forme d'onde, clique pour te déplacer")
     }

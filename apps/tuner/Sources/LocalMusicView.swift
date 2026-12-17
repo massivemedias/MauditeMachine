@@ -180,9 +180,6 @@ struct TrackRow: View {
     let playing: Bool
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: playing ? "speaker.wave.2.fill" : "music.note")
-                .font(.system(size: 11)).frame(width: 16)
-                .foregroundStyle(playing ? Theme.yellow : Theme.muted)
             Text(track.name).font(.system(size: 14, weight: .medium)).lineLimit(1)
                 .foregroundStyle(playing ? Theme.yellow : Color.primary)
             Spacer(minLength: 12)

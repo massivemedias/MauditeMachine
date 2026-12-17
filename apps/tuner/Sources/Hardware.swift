@@ -154,10 +154,13 @@ struct TunerHeader: View {
                 .accessibilityLabel("Maudite Machine")
             Text("TUNER").font(.system(size: 15, weight: .regular)).tracking(5).foregroundStyle(Theme.label)
             Spacer()
-            Button("COUL") { showColors.toggle() }
-                .buttonStyle(HardwareKeyStyle(width: 54, height: 30, corner: 6))
-                .help("Changer les couleurs")
-                .popover(isPresented: $showColors) { ColorSettings().padding(20).frame(width: 420) }
+            Button { showColors.toggle() } label: {
+                Image(systemName: "line.3.horizontal").font(.system(size: 14, weight: .bold))
+            }
+                .buttonStyle(HardwareKeyStyle(width: 44, height: 30, corner: 6))
+                .help("Paramètres")
+                .accessibilityLabel("Paramètres")
+                .popover(isPresented: $showColors, arrowEdge: .bottom) { SettingsMenu().frame(width: 440) }
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
                 TextField("Rechercher", text: $search).textFieldStyle(.plain)
@@ -233,5 +236,43 @@ struct ColorSettings: View {
                 appearance.accentHex = Appearance.defaultAccent; appearance.highlightHex = Appearance.defaultHighlight
             }
         }
+    }
+}
+
+
+/// Menu hamburger : tous les paramètres de l'app au même endroit.
+struct SettingsMenu: View {
+    @ObservedObject private var library = Library.shared
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Text("PARAMÈTRES").font(.system(size: 15, weight: .bold)).tracking(3)
+                ColorSettings()
+                Divider()
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("DOSSIERS DE MUSIQUE").font(.system(size: 14, weight: .bold)).tracking(3)
+                    if library.roots.isEmpty {
+                        Text("Aucun dossier pour l'instant.").foregroundStyle(Theme.muted)
+                    }
+                    ForEach(library.roots, id: \.self) { r in
+                        HStack(spacing: 8) {
+                            Image(systemName: "folder.fill").foregroundStyle(Color(red: 0.36, green: 0.66, blue: 0.96))
+                            Text((r as NSString).lastPathComponent).lineLimit(1)
+                            Spacer()
+                            Button("Retirer") { library.removeRoot(r) }.buttonStyle(.link)
+                        }
+                    }
+                    Button("Ajouter un dossier ou des fichiers...") { library.openPanel() }
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("TUNER by Maudite Machine").font(.system(size: 12, weight: .semibold))
+                    Text("Version " + ((Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "?"))
+                        .font(.system(size: 11)).foregroundStyle(Theme.muted)
+                }
+            }
+            .padding(20)
+        }
+        .frame(maxHeight: 620)
     }
 }

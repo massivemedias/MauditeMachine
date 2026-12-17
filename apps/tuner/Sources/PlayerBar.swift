@@ -109,7 +109,9 @@ struct SimpleProgress: View {
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onEnded { v in onSeek(max(0, min(1, v.location.x / geo.size.width))) })
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { v in onSeek(max(0, min(1, v.location.x / geo.size.width))) }
+                .onEnded { v in onSeek(max(0, min(1, v.location.x / geo.size.width))) })
         }
     }
 }

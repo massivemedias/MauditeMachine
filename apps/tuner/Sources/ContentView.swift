@@ -59,7 +59,6 @@ struct ContentView: View {
         List(selection: $section) {
             SwiftUI.Section("Bibliothèque") {
                 Label("Musique locale", systemImage: "music.note").tag(Pane.music)
-                Label("Vidéos", systemImage: "film").tag(Pane.videos)
                 Label("Radios", systemImage: "dot.radiowaves.left.and.right").tag(Pane.radios)
             }
             SwiftUI.Section("Web") {

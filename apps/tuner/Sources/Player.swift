@@ -67,6 +67,11 @@ final class Player: ObservableObject {
     private var index = 0
     private var timer: Timer?
     private var endedHandled = false
+    private var seekTarget: Double = 0
+    private var seekHoldUntil = Date.distantPast
+    private var lastSeek = Date.distantPast
+    private var pendingSeek: Double?
+    private var seekScheduled = false
 
     var progress: Double {
         return duration > 0 ? min(1, time / duration) : 0
@@ -76,7 +81,7 @@ final class Player: ObservableObject {
     init() {
         vlc.drawable = videoView
         setVolume(volume)
-        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
     }
@@ -167,8 +172,37 @@ final class Player: ObservableObject {
     func seek(to fraction: Double) {
         if let w = web { WebStore.shared.control(w.service, .seek(fraction)); return }
         guard let n = now, !n.isLive else { return }
-        vlc.position = Float(fraction)
-        time = fraction * duration
+        let f = max(0, min(1, fraction))
+        // Affichage tout de suite, sans attendre VLC ; le tick ignore l'ancienne position le temps que VLC suive.
+        let target = f * duration
+        clock.time = target
+        seekTarget = target
+        seekHoldUntil = Date().addingTimeInterval(0.8)
+        let stamp = Date()
+        if stamp.timeIntervalSince(lastSeek) >= 0.04 {
+            pendingSeek = nil
+            lastSeek = stamp
+            applySeek(f)
+        } else {
+            pendingSeek = f
+            if !seekScheduled {
+                seekScheduled = true
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 40_000_000)
+                    guard let self else { return }
+                    self.seekScheduled = false
+                    if let p = self.pendingSeek { self.pendingSeek = nil; self.lastSeek = Date(); self.applySeek(p) }
+                }
+            }
+        }
+    }
+
+    private func applySeek(_ f: Double) {
+        if duration > 0 {
+            vlc.time = VLCTime(int: Int32((f * duration * 1000).rounded()))
+        } else {
+            vlc.position = Float(f)
+        }
     }
 
     func setVolume(_ v: Double) {
@@ -205,7 +239,15 @@ final class Player: ObservableObject {
         guard now != nil, web == nil else { return }
         let vt: VLCTime? = vlc.time
         let ms = Double(vt?.intValue ?? 0)
-        if ms > 0 { time = ms / 1000 }
+        if ms > 0 {
+            let t = ms / 1000
+            if Date() < seekHoldUntil && abs(t - seekTarget) > 0.6 {
+                // VLC n'a pas encore rejoint la position demandée : on garde l'affichage là où on a cliqué.
+            } else {
+                seekHoldUntil = .distantPast
+                time = t
+            }
+        }
         let cur: VLCMedia? = vlc.media
         let len: VLCTime? = cur?.length
         if let l = len, l.intValue > 0 { duration = Double(l.intValue) / 1000 }
