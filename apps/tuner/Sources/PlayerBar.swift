@@ -2,12 +2,15 @@ import SwiftUI
 
 struct PlayerBar: View {
     @EnvironmentObject var player: Player
+    @ObservedObject private var clock = PlayClock.shared
     @State private var showInfo = false
 
     var body: some View {
         VStack(spacing: 12) {
             Group {
-                if let n = player.now, n.isLive {
+                if let w = player.web {
+                    LiveBars(active: w.playing, progress: clock.duration > 0 ? player.progress : nil) { player.seek(to: $0) }
+                } else if let n = player.now, n.isLive {
                     LiveBars(active: player.isPlaying)
                 } else if let p = player.peaks, !p.isEmpty {
                     WaveformView(peaks: p, progress: player.progress) { player.seek(to: $0) }
@@ -23,10 +26,16 @@ struct PlayerBar: View {
             HStack(alignment: .top, spacing: 14) {
                 // écran : titre / temps, façon écran MM-RYTM
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(player.now?.title ?? "RIEN EN LECTURE").font(.system(size: 14, weight: .bold)).lineLimit(1)
+                    Text(titleLine).font(.system(size: 14, weight: .bold)).lineLimit(1)
                     Text(subtitle).font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1)
                     HStack(spacing: 8) {
-                        if player.now?.isLive == true {
+                        if player.web != nil {
+                            Text(formatTime(clock.time)).monospacedDigit()
+                            if clock.duration > 0 {
+                                Text("/").foregroundStyle(Theme.muted)
+                                Text(formatTime(clock.duration)).monospacedDigit().foregroundStyle(Theme.muted)
+                            }
+                        } else if player.now?.isLive == true {
                             Text("EN DIRECT").font(.system(size: 11, weight: .bold)).tracking(1.5).foregroundStyle(Theme.red)
                         } else {
                             Text(formatTime(player.time)).monospacedDigit()
@@ -48,7 +57,7 @@ struct PlayerBar: View {
                     LabeledKey(legend: "Précédent", width: 58, height: 44, action: { player.previous() }) {
                         Image(systemName: "backward.end").font(.system(size: 15, weight: .semibold))
                     }
-                    PlayKey(playing: player.isPlaying, action: { player.togglePlay() })
+                    PlayKey(playing: player.playingNow, action: { player.togglePlay() })
                         .padding(.top, -8)
                     LabeledKey(legend: "Suivant", width: 58, height: 44, action: { player.next() }) {
                         Image(systemName: "forward.end").font(.system(size: 15, weight: .semibold))
@@ -62,7 +71,7 @@ struct PlayerBar: View {
                 LabeledKey(legend: "Info", led: showInfo, width: 46, height: 44, action: { showInfo.toggle() }) {
                     Image(systemName: "info").font(.system(size: 15, weight: .bold))
                 }
-                .disabled(player.now == nil)
+                .disabled(player.now == nil || player.web != nil)
                 .popover(isPresented: $showInfo, arrowEdge: .top) {
                     if let n = player.now { TrackInfoView(now: n).environmentObject(player) }
                 }
@@ -76,7 +85,13 @@ struct PlayerBar: View {
         .background(BrushedPanel())
     }
 
+    private var titleLine: String {
+        if let w = player.web { return w.artist.isEmpty ? w.title : "\(w.artist) - \(w.title)" }
+        return player.now?.title ?? "RIEN EN LECTURE"
+    }
+
     private var subtitle: String {
+        if let w = player.web { return w.service.title }
         guard let n = player.now else { return "Glisse un fichier pour commencer" }
         if n.isLive, !player.liveInfo.isEmpty { return player.liveInfo }
         return n.subtitle
@@ -99,25 +114,32 @@ struct SimpleProgress: View {
     }
 }
 
-/// Barres animées pour les radios en direct.
+/// Barres animées pour les radios et le web (le son de ces sources n'est pas lisible par l'app).
 struct LiveBars: View {
     let active: Bool
+    var progress: Double? = nil
+    var onSeek: ((Double) -> Void)? = nil
     var body: some View {
-        TimelineView(.animation(minimumInterval: 0.08, paused: !active)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            GeometryReader { geo in
-                let n = 120, gap: CGFloat = 2
-                let w = (geo.size.width - gap * CGFloat(n - 1)) / CGFloat(n)
-                HStack(alignment: .center, spacing: gap) {
-                    ForEach(0..<n, id: \.self) { i in
-                        let v = active ? 0.25 + 0.6 * abs(sin(Double(i) * 0.37 + t * 2.1) * cos(Double(i) * 0.11 - t * 1.3)) : 0.15
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(active ? Theme.red.opacity(0.6) : Theme.barIdle)
-                            .frame(width: w, height: max(3, geo.size.height * v))
+        GeometryReader { geo in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !active)) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            Canvas { ctx, size in
+                let n = 320
+                var peaks = [Float](repeating: 0.12, count: n)
+                if active {
+                    for i in 0..<n {
+                        let x = Double(i)
+                        peaks[i] = Float(0.2 + 0.65 * abs(sin(x * 0.19 + t * 2.1) * cos(x * 0.053 - t * 1.3)) + 0.1 * abs(sin(x * 1.7 + t * 5)))
                     }
                 }
-                .frame(width: geo.size.width, height: geo.size.height)
+                drawBars(ctx, size: size, peaks: peaks, progress: progress ?? (active ? 1 : 0),
+                         played: Theme.red.opacity(progress == nil ? 0.6 : 1))
             }
+        }
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0).onEnded { v in
+            if let onSeek, progress != nil { onSeek(max(0, min(1, v.location.x / max(1, geo.size.width)))) }
+        })
         }
     }
 }

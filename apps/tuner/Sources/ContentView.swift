@@ -97,7 +97,7 @@ struct ContentView: View {
     @ViewBuilder private var detail: some View {
         switch section ?? .music {
         case .music:
-            TrackListView(title: "Musique locale", tracks: library.audioTracks, playlistID: nil, search: $search)
+            LocalMusicView(search: $search)
         case .videos:
             VideosView(search: $search)
         case .radios:
@@ -130,13 +130,13 @@ struct TrackListView: View {
     let playlistID: UUID?
     @Binding var search: String
     @State private var selection = Set<UUID>()
-    @State private var sortOrder = [KeyPathComparator(\Track.title)]
+    @State private var sortOrder = [KeyPathComparator(\Track.name)]
     @State private var sorted = false
 
     private var shown: [Track] {
         var list = tracks
         if !search.isEmpty {
-            list = list.filter { $0.title.localizedCaseInsensitiveContains(search) || $0.artist.localizedCaseInsensitiveContains(search) }
+            list = list.filter { $0.name.localizedCaseInsensitiveContains(search) }
         }
         return sorted ? list.sorted(using: sortOrder) : list
     }
@@ -161,20 +161,17 @@ struct TrackListView: View {
                            : "Playlist vide. Clic droit sur un morceau > Ajouter à la playlist, ou glisse-le sur son nom.")
             } else {
                 Table(shown, selection: $selection, sortOrder: $sortOrder) {
-                    TableColumn("Titre", value: \.title) { t in
-                        Text(t.title).fontWeight(.medium)
+                    TableColumn("Artiste - Titre", value: \.name) { t in
+                        Text(t.name).fontWeight(.medium).lineLimit(1)
                             .foregroundStyle(player.now?.trackID == t.id ? Theme.yellow : .primary)
                             .draggable(t.id.uuidString)
                     }
-                    .width(min: 180, ideal: 320)
-                    TableColumn("Artiste", value: \.artist) { t in Text(t.artist).foregroundStyle(.secondary) }
-                        .width(min: 120, ideal: 200)
                     TableColumn("Format", value: \.format) { t in Text(t.format).font(.caption).foregroundStyle(.secondary) }
-                        .width(60)
+                        .width(56)
                     TableColumn("Durée", value: \.duration) { t in
                         Text(t.durationText).monospacedDigit().foregroundStyle(.secondary)
                     }
-                    .width(64)
+                    .width(60)
                 }
                 .onChange(of: sortOrder) { _ in sorted = true }
                 .contextMenu(forSelectionType: UUID.self) { ids in

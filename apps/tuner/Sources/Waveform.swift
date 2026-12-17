@@ -34,6 +34,7 @@ enum Waveform {
     }
 }
 
+/// Waveform en barres dessinée d'un seul coup (Canvas) : fluide même à 320 barres.
 struct WaveformView: View {
     let peaks: [Float]
     let progress: Double
@@ -43,20 +44,9 @@ struct WaveformView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let n = peaks.count
-            let gap: CGFloat = n > 260 ? 1.5 : 2
-            let w = max(1, (geo.size.width - gap * CGFloat(n - 1)) / CGFloat(n))
-            HStack(alignment: .bottom, spacing: gap) {
-                ForEach(0..<n, id: \.self) { i in
-                    let pos = Double(i) / Double(max(1, n - 1))
-                    let played = pos <= progress
-                    let hovered = hover.map { pos <= $0 } ?? false
-                    RoundedRectangle(cornerRadius: min(2, w / 2))
-                        .fill(played ? Theme.red : (hovered ? Theme.red.opacity(0.35) : Theme.barIdle))
-                        .frame(width: w, height: max(3, CGFloat(peaks[i]) * geo.size.height))
-                }
+            Canvas { ctx, size in
+                drawBars(ctx, size: size, peaks: peaks, progress: progress, hover: hover)
             }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
             .contentShape(Rectangle())
             .onContinuousHover { phase in
                 if case .active(let p) = phase { hover = max(0, min(1, p.x / geo.size.width)) } else { hover = nil }
@@ -67,4 +57,24 @@ struct WaveformView: View {
         }
         .accessibilityLabel("Forme d'onde, clique pour te déplacer")
     }
+}
+
+func drawBars(_ ctx: GraphicsContext, size: CGSize, peaks: [Float], progress: Double, hover: Double? = nil, played: Color = Theme.red, idle: Color = Theme.barIdle) {
+    let n = peaks.count
+    guard n > 0 else { return }
+    let gap: CGFloat = n > 260 ? 1.5 : 2
+    let w = max(1, (size.width - gap * CGFloat(n - 1)) / CGFloat(n))
+    var p1 = Path(), p2 = Path(), p3 = Path()
+    for i in 0..<n {
+        let pos = Double(i) / Double(max(1, n - 1))
+        let h = max(3, CGFloat(peaks[i]) * size.height)
+        let r = CGRect(x: CGFloat(i) * (w + gap), y: size.height - h, width: w, height: h)
+        let rr = Path(roundedRect: r, cornerRadius: min(1.5, w / 2))
+        if pos <= progress { p1.addPath(rr) }
+        else if let hv = hover, pos <= hv { p2.addPath(rr) }
+        else { p3.addPath(rr) }
+    }
+    ctx.fill(p3, with: .color(idle))
+    ctx.fill(p2, with: .color(played.opacity(0.35)))
+    ctx.fill(p1, with: .color(played))
 }

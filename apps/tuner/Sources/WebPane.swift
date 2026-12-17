@@ -5,16 +5,16 @@ enum WebService: String, CaseIterable, Identifiable {
     case spotify, youtube, bandcamp
     var id: String { rawValue }
     var title: String {
-        switch self { case .spotify: "Spotify"; case .youtube: "YouTube"; case .bandcamp: "Bandcamp" }
+        switch self { case .spotify: "Spotify"; case .youtube: "YouTube Music"; case .bandcamp: "Bandcamp" }
     }
     var icon: String {
         switch self { case .spotify: "headphones"; case .youtube: "play.rectangle"; case .bandcamp: "opticaldisc" }
     }
     var home: URL {
         switch self {
-        case .spotify: URL(string: "https://open.spotify.com/")!
-        case .youtube: URL(string: "https://www.youtube.com/")!
-        case .bandcamp: URL(string: "https://mauditemachine.bandcamp.com/")!
+        case .spotify: URL(string: "https://open.spotify.com/content-feed")!   // nouveautés des artistes suivis
+        case .youtube: URL(string: "https://music.youtube.com/")!
+        case .bandcamp: URL(string: "https://bandcamp.com/")!
         }
     }
 }
@@ -22,10 +22,63 @@ enum WebService: String, CaseIterable, Identifiable {
 /// Garde une vue web par service : la lecture continue quand on change d'onglet.
 /// Gère aussi les fenêtres de connexion (Google, Facebook, Apple...) que les sites ouvrent en popup.
 @MainActor
-final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDelegate {
+final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDelegate, WKScriptMessageHandler {
     static let shared = WebStore()
     private var views: [WebService: WKWebView] = [:]
     private var popups: [NSWindow] = []
+
+    enum Command { case toggle, next, previous, seek(Double), pause }
+
+    /// Lit titre / artiste (mediaSession) et l'état de l'élément audio ou vidéo, chaque seconde.
+    private static let watcher = """
+    (function(){
+      if (window.__tuner) return; window.__tuner = 1;
+      function media(){ return Array.from(document.querySelectorAll('video,audio')); }
+      setInterval(function(){
+        try {
+          var els = media();
+          var el = els.find(function(e){ return !e.paused && !e.ended; }) || els.find(function(e){ return e.currentSrc; });
+          var m = navigator.mediaSession && navigator.mediaSession.metadata;
+          var playing = !!(el && !el.paused && !el.ended);
+          window.webkit.messageHandlers.tuner.postMessage({
+            t: m ? (m.title || '') : document.title, a: m ? (m.artist || '') : '',
+            p: playing, c: el ? el.currentTime : 0, d: (el && isFinite(el.duration)) ? el.duration : 0
+          });
+        } catch(e) {}
+      }, 1000);
+    })();
+    """
+
+    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let d = message.body as? [String: Any],
+              let s = views.first(where: { $0.value.configuration.userContentController === ucc })?.key else { return }
+        let w = WebNow(service: s, title: d["t"] as? String ?? "", artist: d["a"] as? String ?? "",
+                       playing: d["p"] as? Bool ?? false, time: d["c"] as? Double ?? 0, duration: d["d"] as? Double ?? 0)
+        Player.shared.webUpdate(w)
+    }
+
+    /// Boutons de chaque site, puis l'élément média en secours.
+    func control(_ s: WebService, _ c: Command) {
+        guard let v = views[s] else { return }
+        let sel: (toggle: String, next: String, prev: String)
+        switch s {
+        case .spotify: sel = ("[data-testid=control-button-playpause]", "[data-testid=control-button-skip-forward]", "[data-testid=control-button-skip-back]")
+        case .youtube: sel = ("#play-pause-button", ".next-button", ".previous-button")
+        case .bandcamp: sel = (".playbutton, .play-pause, .playpause", ".nextbutton, .next-track", ".prevbutton, .prev-track")
+        }
+        let media = "Array.from(document.querySelectorAll('video,audio')).find(function(e){return e.currentSrc;})"
+        let js: String
+        switch c {
+        case .toggle: js = "var b=document.querySelector('\(sel.toggle)'); if(b){b.click()} else {var e=\(media); if(e){e.paused?e.play():e.pause()}}"
+        case .pause: js = "Array.from(document.querySelectorAll('video,audio')).forEach(function(e){e.pause()})"
+        case .next: js = "var b=document.querySelector('\(sel.next)'); if(b){b.click()}"
+        case .previous: js = "var b=document.querySelector('\(sel.prev)'); if(b){b.click()}"
+        case .seek(let f): js = "var e=\(media); if(e&&isFinite(e.duration)){e.currentTime=e.duration*\(f)}"
+        }
+        v.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    func pauseAll() { for s in views.keys { control(s, .pause) } }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
@@ -76,6 +129,8 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.preferences.isElementFullscreenEnabled = true
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = true
+        cfg.userContentController.addUserScript(WKUserScript(source: WebStore.watcher, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        cfg.userContentController.add(self, name: "tuner")
         let v = WKWebView(frame: .zero, configuration: cfg)
         v.uiDelegate = self
         v.navigationDelegate = self

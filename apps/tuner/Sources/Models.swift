@@ -13,8 +13,50 @@ struct Track: Identifiable, Codable, Hashable {
     var kind: MediaKind
     var format: String
     var peaks: [Float]?
+    var analyzed = false
     var url: URL { URL(fileURLWithPath: path) }
-    var durationText: String { formatTime(duration) }
+    var folder: String { (path as NSString).deletingLastPathComponent }
+    var durationText: String { duration > 0 ? formatTime(duration) : "" }
+    /// "Artiste - Titre", comme dans le Finder de Mika.
+    var name: String { artist.isEmpty ? title : "\(artist) - \(title)" }
+
+    init(path: String, title: String, artist: String, duration: Double, kind: MediaKind, format: String, peaks: [Float]?) {
+        self.path = path; self.title = title; self.artist = artist; self.duration = duration
+        self.kind = kind; self.format = format; self.peaks = peaks
+    }
+
+    /// Le nom de fichier "Artiste - Titre" sert tant que les métadonnées sont vides.
+    static func split(_ filename: String) -> (artist: String, title: String) {
+        if let r = filename.range(of: " - ") {
+            return (String(filename[..<r.lowerBound]).trimmingCharacters(in: .whitespaces),
+                    String(filename[r.upperBound...]).trimmingCharacters(in: .whitespaces))
+        }
+        return ("", filename)
+    }
+
+    // Peaks stockés en base64 de 0 à 255 : fichier de bibliothèque léger même avec des milliers de morceaux.
+    enum CodingKeys: String, CodingKey { case id, path, title, artist, duration, kind, format, peaks8, analyzed }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        path = try c.decode(String.self, forKey: .path)
+        title = try c.decode(String.self, forKey: .title)
+        artist = try c.decode(String.self, forKey: .artist)
+        duration = try c.decode(Double.self, forKey: .duration)
+        kind = try c.decode(MediaKind.self, forKey: .kind)
+        format = try c.decode(String.self, forKey: .format)
+        analyzed = (try? c.decode(Bool.self, forKey: .analyzed)) ?? false
+        if let b = try? c.decode(String.self, forKey: .peaks8), let data = Data(base64Encoded: b) {
+            peaks = data.map { Float($0) / 255 }
+        }
+    }
+    func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id); try c.encode(path, forKey: .path); try c.encode(title, forKey: .title)
+        try c.encode(artist, forKey: .artist); try c.encode(duration, forKey: .duration); try c.encode(kind, forKey: .kind)
+        try c.encode(format, forKey: .format); try c.encode(analyzed, forKey: .analyzed)
+        if let p = peaks { try c.encode(Data(p.map { UInt8(max(0, min(255, $0 * 255))) }).base64EncodedString(), forKey: .peaks8) }
+    }
 }
 
 struct Playlist: Identifiable, Codable, Hashable {
@@ -34,6 +76,7 @@ struct LibraryData: Codable {
     var tracks: [Track] = []
     var playlists: [Playlist] = []
     var radios: [Radio] = []
+    var roots: [String]? = []
 }
 
 func formatTime(_ s: Double) -> String {
@@ -53,7 +96,15 @@ final class Library: ObservableObject {
     @Published var tracks: [Track] = []
     @Published var playlists: [Playlist] = []
     @Published var radios: [Radio] = []
+    @Published var roots: [String] = []      // dossiers ajoutés (vue dossiers façon Finder)
     @Published var importing = 0
+
+    private var byPath: [String: Int] = [:]
+    private var queue: [UUID] = []            // morceaux à analyser
+    private var running = 0
+    private var results: [UUID: (MediaInfo.Meta, [Float]?)] = [:]
+    private var flushTimer: Timer?
+    private var saveTimer: Timer?
 
     private let fileURL: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -65,7 +116,7 @@ final class Library: ObservableObject {
     init() {
         if let data = try? Data(contentsOf: fileURL),
            let lib = try? JSONDecoder().decode(LibraryData.self, from: data) {
-            tracks = lib.tracks; playlists = lib.playlists; radios = lib.radios
+            tracks = lib.tracks; playlists = lib.playlists; radios = lib.radios; roots = lib.roots ?? []
         } else {
             radios = [
                 Radio(name: "NTS 1", url: "https://stream-relay-geo.ntslive.net/stream", note: "Londres"),
@@ -73,16 +124,50 @@ final class Library: ObservableObject {
                 Radio(name: "FIP", url: "https://icecast.radiofrance.fr/fip-hifi.aac", note: "Paris")
             ]
         }
+        // ancienne bibliothèque sans dossiers : on prend le dossier commun à tous les morceaux
+        if roots.isEmpty, tracks.count > 1 {
+            var common = tracks[0].folder.split(separator: "/").map(String.init)
+            for t in tracks.dropFirst() {
+                let parts = t.folder.split(separator: "/").map(String.init)
+                var k = 0
+                while k < min(common.count, parts.count), common[k] == parts[k] { k += 1 }
+                common = Array(common.prefix(k))
+            }
+            if common.count > 2 { roots = ["/" + common.joined(separator: "/")] }
+        }
+        reindex()
+        for t in tracks where !t.analyzed { queue.append(t.id) }
+        importing = queue.count
+        flushTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.flush() }
+        }
+        pump()
     }
 
+    private func reindex() {
+        byPath = [:]
+        for (i, t) in tracks.enumerated() { byPath[t.path] = i }
+    }
+
+    /// Sauvegarde groupée, hors du fil principal.
     func save() {
-        let lib = LibraryData(tracks: tracks, playlists: playlists, radios: radios)
-        if let data = try? JSONEncoder().encode(lib) { try? data.write(to: fileURL, options: .atomic) }
+        saveTimer?.invalidate()
+        saveTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.saveNow() }
+        }
+    }
+    func saveNow() {
+        let lib = LibraryData(tracks: tracks, playlists: playlists, radios: radios, roots: roots)
+        let url = fileURL
+        DispatchQueue.global(qos: .utility).async {
+            if let data = try? JSONEncoder().encode(lib) { try? data.write(to: url, options: .atomic) }
+        }
     }
 
     var audioTracks: [Track] { tracks.filter { $0.kind == .audio } }
     var videoTracks: [Track] { tracks.filter { $0.kind == .video } }
     func track(_ id: UUID) -> Track? { tracks.first { $0.id == id } }
+    func track(atPath p: String) -> Track? { byPath[p].map { tracks[$0] } }
     func tracks(in playlist: Playlist) -> [Track] { playlist.trackIDs.compactMap { track($0) } }
 
     // MARK: Import
@@ -98,21 +183,37 @@ final class Library: ObservableObject {
 
     func importURLs(_ urls: [URL], playFirst: Bool) {
         var files: [URL] = []
-        for u in urls { files.append(contentsOf: expand(u)) }
-        let known = Set(tracks.map { $0.path })
+        for u in urls {
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: u.path, isDirectory: &isDir), isDir.boolValue,
+               !roots.contains(where: { u.path.hasPrefix($0 + "/") || u.path == $0 }) {
+                roots.removeAll { $0.hasPrefix(u.path + "/") }
+                roots.append(u.path)
+                roots.sort { ($0 as NSString).lastPathComponent.localizedStandardCompare(($1 as NSString).lastPathComponent) == .orderedAscending }
+            }
+            files.append(contentsOf: expand(u))
+        }
         var firstID: UUID?
+        var added: [Track] = []
         for f in files {
-            if known.contains(f.path) {
-                if firstID == nil { firstID = tracks.first { $0.path == f.path }?.id }
+            if let t = track(atPath: f.path) {
+                if firstID == nil { firstID = t.id }
                 continue
             }
             let ext = f.pathExtension.lowercased()
             let kind: MediaKind = videoExtensions.contains(ext) ? .video : .audio
-            let t = Track(path: f.path, title: f.deletingPathExtension().lastPathComponent,
-                          artist: "", duration: 0, kind: kind, format: ext.uppercased(), peaks: nil)
-            tracks.append(t)
+            let parts = Track.split(f.deletingPathExtension().lastPathComponent)
+            let t = Track(path: f.path, title: parts.title, artist: parts.artist,
+                          duration: 0, kind: kind, format: ext.uppercased(), peaks: nil)
+            added.append(t)
             if firstID == nil { firstID = t.id }
-            analyze(t)
+        }
+        if !added.isEmpty {
+            tracks.append(contentsOf: added)
+            reindex()
+            queue.append(contentsOf: added.map(\.id))
+            importing = queue.count + running
+            pump()
         }
         save()
         if playFirst, let id = firstID, let t = track(id) {
@@ -136,28 +237,56 @@ final class Library: ObservableObject {
         return audioExtensions.contains(e) || videoExtensions.contains(e)
     }
 
-    private func analyze(_ t: Track) {
-        importing += 1
-        let id = t.id, url = t.url, kind = t.kind
-        Task.detached(priority: .utility) {
-            let meta = await MediaInfo.read(url)
-            let peaks = kind == .audio ? Waveform.peaks(for: url, count: 320) : nil
-            await MainActor.run {
-                if let i = self.tracks.firstIndex(where: { $0.id == id }) {
-                    if let ti = meta.title, !ti.isEmpty { self.tracks[i].title = ti }
-                    if let ar = meta.artist { self.tracks[i].artist = ar }
-                    if meta.duration > 0 { self.tracks[i].duration = meta.duration }
-                    self.tracks[i].peaks = peaks
-                    Player.shared.refreshPeaks(for: self.tracks[i])
+    /// Analyse en tâche de fond, 2 fichiers à la fois, résultats appliqués par paquets (liste fluide).
+    private func pump() {
+        while running < 2, !queue.isEmpty {
+            let id = queue.removeFirst()
+            guard let t = track(id), !t.analyzed else { continue }
+            running += 1
+            let url = t.url, kind = t.kind
+            Task.detached(priority: .utility) {
+                let meta = await MediaInfo.read(url)
+                let peaks = kind == .audio ? Waveform.peaks(for: url, count: 320) : nil
+                await MainActor.run {
+                    self.results[id] = (meta, peaks)
+                    self.running -= 1
+                    if Player.shared.now?.trackID == id { self.flush() }
+                    self.pump()
                 }
-                self.importing -= 1
-                if self.importing == 0 { self.save() }
             }
         }
     }
 
+    /// Passe un morceau en tête de file (celui qu'on écoute).
+    func prioritize(_ id: UUID) {
+        guard let t = track(id), !t.analyzed else { return }
+        queue.removeAll { $0 == id }
+        queue.insert(id, at: 0)
+        pump()
+    }
+
+    private func flush() {
+        importing = queue.count + running
+        guard !results.isEmpty else { return }
+        var copy = tracks
+        for (id, r) in results {
+            guard let i = copy.firstIndex(where: { $0.id == id }) else { continue }
+            let (meta, peaks) = r
+            if let ti = meta.title, !ti.isEmpty, !(meta.artist ?? "").isEmpty || copy[i].artist.isEmpty { copy[i].title = ti }
+            if let ar = meta.artist, !ar.isEmpty { copy[i].artist = ar }
+            if meta.duration > 0 { copy[i].duration = meta.duration }
+            copy[i].peaks = peaks
+            copy[i].analyzed = true
+            Player.shared.refreshPeaks(for: copy[i])
+        }
+        results = [:]
+        tracks = copy
+        save()
+    }
+
     func remove(_ ids: Set<UUID>) {
         tracks.removeAll { ids.contains($0.id) }
+        reindex()
         for i in playlists.indices { playlists[i].trackIDs.removeAll { ids.contains($0) } }
         save()
     }
@@ -186,6 +315,11 @@ final class Library: ObservableObject {
         radios.append(Radio(name: name, url: url.trimmingCharacters(in: .whitespacesAndNewlines), note: note)); save()
     }
     func deleteRadio(_ id: UUID) { radios.removeAll { $0.id == id }; save() }
+    func removeRoot(_ path: String) {
+        roots.removeAll { $0 == path }
+        let gone = Set(tracks.filter { $0.path.hasPrefix(path + "/") }.map(\.id))
+        remove(gone)
+    }
 }
 
 enum MediaInfo {

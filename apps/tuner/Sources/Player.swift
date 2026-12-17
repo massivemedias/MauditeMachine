@@ -2,6 +2,16 @@ import Foundation
 import AppKit
 import SwiftUI
 
+/// Ce que joue un onglet web (lu par le script injecté : mediaSession + élément audio/vidéo).
+struct WebNow: Equatable {
+    var service: WebService
+    var title: String
+    var artist: String
+    var playing: Bool
+    var time: Double
+    var duration: Double
+}
+
 struct NowPlaying: Equatable {
     var title: String
     var subtitle: String
@@ -12,20 +22,44 @@ struct NowPlaying: Equatable {
     var kind: MediaKind
 }
 
+/// Temps de lecture à part : seul le bas de l'écran se redessine 10 fois par seconde, pas les listes.
+@MainActor
+final class PlayClock: ObservableObject {
+    static let shared = PlayClock()
+    private let clock = PlayClock.shared
+    var time: Double {
+        get { clock.time }
+        set { if abs(clock.time - newValue) > 0.04 { clock.time = newValue } }
+    }
+    var duration: Double {
+        get { clock.duration }
+        set { if clock.duration != newValue { clock.duration = newValue } }
+    }
+}
+
 @MainActor
 final class Player: ObservableObject {
     static let shared = Player()
 
     @Published var now: NowPlaying?
     @Published var isPlaying = false
-    @Published var time: Double = 0
-    @Published var duration: Double = 0
+    private let clock = PlayClock.shared
+    var time: Double {
+        get { clock.time }
+        set { if abs(clock.time - newValue) > 0.04 { clock.time = newValue } }
+    }
+    var duration: Double {
+        get { clock.duration }
+        set { if clock.duration != newValue { clock.duration = newValue } }
+    }
     @Published var volume: Double = 0.8
     @Published var shuffle = false
     @Published var repeatAll = false
     @Published var peaks: [Float]?
     @Published var liveInfo: String = ""
     @Published var hasVideo = false
+    /// Source active : un onglet web (Spotify, YouTube Music, Bandcamp) plutôt que VLC.
+    @Published var web: WebNow?
 
     /// Surface vidéo partagée (VLC dessine dedans).
     let videoView: NSView = {
@@ -41,7 +75,10 @@ final class Player: ObservableObject {
     private var timer: Timer?
     private var endedHandled = false
 
-    var progress: Double { duration > 0 ? min(1, time / duration) : 0 }
+    var progress: Double {
+        return duration > 0 ? min(1, time / duration) : 0
+    }
+    var playingNow: Bool { web?.playing ?? isPlaying }
 
     init() {
         vlc.drawable = videoView
@@ -62,6 +99,7 @@ final class Player: ObservableObject {
 
     func play(radio: Radio) {
         guard let url = URL(string: radio.url) else { return }
+        web = nil
         queue = []
         peaks = nil
         liveInfo = ""
@@ -72,14 +110,18 @@ final class Player: ObservableObject {
 
     private func load(_ t: Track) {
         peaks = t.peaks
+        if !t.analyzed { Library.shared.prioritize(t.id) }
+        web = nil
         liveInfo = ""
         duration = t.duration
-        now = NowPlaying(title: t.title, subtitle: [t.artist, t.format].filter { !$0.isEmpty }.joined(separator: " · "),
+        now = NowPlaying(title: t.name, subtitle: [(t.folder as NSString).lastPathComponent, t.format].filter { !$0.isEmpty }.joined(separator: " · "),
                          url: t.url, isLive: false, trackID: t.id, radioID: nil, kind: t.kind)
         start(t.url)
     }
 
     private func start(_ url: URL) {
+        WebStore.shared.pauseAll()
+        web = nil
         endedHandled = false
         time = 0
         vlc.media = VLCMedia(url: url)
@@ -87,7 +129,18 @@ final class Player: ObservableObject {
         isPlaying = true
     }
 
+    /// Appelé par l'onglet web chaque seconde.
+    func webUpdate(_ w: WebNow) {
+        guard w.playing || web?.service == w.service else { return }
+        if w.playing, vlc.isPlaying { vlc.pause(); isPlaying = false }
+        var key = w; key.time = 0; key.duration = 0
+        if web != key { web = key }
+        time = w.time
+        duration = w.duration
+    }
+
     func togglePlay() {
+        if let w = web { WebStore.shared.control(w.service, .toggle); return }
         guard now != nil else {
             let lib = Library.shared
             if let first = lib.audioTracks.first { play(tracks: lib.audioTracks, start: first) }
@@ -102,6 +155,7 @@ final class Player: ObservableObject {
     }
 
     func next() {
+        if let w = web { WebStore.shared.control(w.service, .next); return }
         guard !queue.isEmpty else { return }
         if index + 1 < queue.count { index += 1 }
         else if repeatAll { index = 0 }
@@ -110,6 +164,7 @@ final class Player: ObservableObject {
     }
 
     func previous() {
+        if let w = web { WebStore.shared.control(w.service, .previous); return }
         guard !queue.isEmpty else { return }
         if time > 3 { seek(to: 0); return }
         index = max(0, index - 1)
@@ -117,6 +172,7 @@ final class Player: ObservableObject {
     }
 
     func seek(to fraction: Double) {
+        if let w = web { WebStore.shared.control(w.service, .seek(fraction)); return }
         guard let n = now, !n.isLive else { return }
         vlc.position = Float(fraction)
         time = fraction * duration
@@ -144,8 +200,8 @@ final class Player: ObservableObject {
         if now?.trackID == t.id {
             peaks = t.peaks
             if duration == 0 { duration = t.duration }
-            now?.title = t.title
-            now?.subtitle = [t.artist, t.format].filter { !$0.isEmpty }.joined(separator: " · ")
+            now?.title = t.name
+            now?.subtitle = [(t.folder as NSString).lastPathComponent, t.format].filter { !$0.isEmpty }.joined(separator: " · ")
         }
         if let i = queue.firstIndex(where: { $0.id == t.id }) { queue[i] = t }
     }
@@ -153,14 +209,15 @@ final class Player: ObservableObject {
     // MARK: Boucle
 
     private func tick() {
-        guard now != nil else { return }
+        guard now != nil, web == nil else { return }
         let vt: VLCTime? = vlc.time
         let ms = Double(vt?.intValue ?? 0)
         if ms > 0 { time = ms / 1000 }
         let cur: VLCMedia? = vlc.media
         let len: VLCTime? = cur?.length
         if let l = len, l.intValue > 0 { duration = Double(l.intValue) / 1000 }
-        hasVideo = vlc.hasVideoOut
+        let hv = vlc.hasVideoOut
+        if hv != hasVideo { hasVideo = hv }
         let playing = vlc.isPlaying
         if playing != isPlaying && vlc.state != .opening && vlc.state != .buffering { isPlaying = playing }
         if now?.isLive == true, let media = cur {
