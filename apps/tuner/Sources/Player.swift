@@ -26,15 +26,8 @@ struct NowPlaying: Equatable {
 @MainActor
 final class PlayClock: ObservableObject {
     static let shared = PlayClock()
-    private let clock = PlayClock.shared
-    var time: Double {
-        get { clock.time }
-        set { if abs(clock.time - newValue) > 0.04 { clock.time = newValue } }
-    }
-    var duration: Double {
-        get { clock.duration }
-        set { if clock.duration != newValue { clock.duration = newValue } }
-    }
+    @Published var time: Double = 0
+    @Published var duration: Double = 0
 }
 
 @MainActor
