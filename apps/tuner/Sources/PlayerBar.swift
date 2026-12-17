@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PlayerBar: View {
     @EnvironmentObject var player: Player
+    @State private var showInfo = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -47,9 +48,8 @@ struct PlayerBar: View {
                     LabeledKey(legend: "Précédent", width: 58, height: 44, action: { player.previous() }) {
                         Image(systemName: "backward.end").font(.system(size: 15, weight: .semibold))
                     }
-                    LabeledKey(legend: player.isPlaying ? "Pause" : "Lecture", lit: player.isPlaying, width: 76, height: 44, action: { player.togglePlay() }) {
-                        Image(systemName: player.isPlaying ? "pause" : "play").font(.system(size: 17, weight: .semibold))
-                    }
+                    PlayKey(playing: player.isPlaying, action: { player.togglePlay() })
+                        .padding(.top, -8)
                     LabeledKey(legend: "Suivant", width: 58, height: 44, action: { player.next() }) {
                         Image(systemName: "forward.end").font(.system(size: 15, weight: .semibold))
                     }
@@ -59,8 +59,17 @@ struct PlayerBar: View {
                 }
                 Spacer(minLength: 8)
 
+                LabeledKey(legend: "Info", led: showInfo, width: 46, height: 44, action: { showInfo.toggle() }) {
+                    Image(systemName: "info").font(.system(size: 15, weight: .bold))
+                }
+                .disabled(player.now == nil)
+                .popover(isPresented: $showInfo, arrowEdge: .top) {
+                    if let n = player.now { TrackInfoView(now: n).environmentObject(player) }
+                }
+                .keyboardShortcut("i", modifiers: [.command])
+
                 Knob(value: Binding(get: { player.volume }, set: { player.setVolume($0) }), size: 58, legend: "Main Volume")
-                    .frame(width: 300, alignment: .trailing)
+                    .frame(width: 240, alignment: .trailing)
             }
         }
         .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 12)

@@ -32,31 +32,32 @@ struct HardwareKeyStyle: ButtonStyle {
         let pressed = configuration.isPressed
         ZStack(alignment: .top) {
             RoundedRectangle(cornerRadius: corner)
-                .fill(LinearGradient(stops: lit ? [
-                    .init(color: Color(red: 1, green: 0.416, blue: 0.36), location: 0),
-                    .init(color: Color(red: 1, green: 0.239, blue: 0.18), location: 0.55),
-                    .init(color: Color(red: 0.827, green: 0.165, blue: 0.118), location: 1)
+                .fill(lit ? AnyShapeStyle(Theme.red) : AnyShapeStyle(Color.clear))
+                .overlay(RoundedRectangle(cornerRadius: corner).fill(LinearGradient(stops: lit ? [
+                    .init(color: Color.white.opacity(0.22), location: 0),
+                    .init(color: Color.clear, location: 0.55),
+                    .init(color: Color.black.opacity(0.18), location: 1)
                 ] : [
                     .init(color: Color(red: 0.176, green: 0.176, blue: 0.188), location: 0),
                     .init(color: Color(red: 0.114, green: 0.114, blue: 0.122), location: 0.55),
                     .init(color: Color(red: 0.082, green: 0.082, blue: 0.086), location: 1)
-                ], startPoint: .top, endPoint: .bottom))
+                ], startPoint: .top, endPoint: .bottom)))
                 .overlay(
                     RoundedRectangle(cornerRadius: corner)
                         .strokeBorder(LinearGradient(colors: [Color.white.opacity(lit ? 0.45 : 0.1), .clear], startPoint: .top, endPoint: .center), lineWidth: 1)
                 )
-                .overlay(RoundedRectangle(cornerRadius: corner).stroke(lit ? Color(red: 0.24, green: 0.04, blue: 0.02) : Color(white: 0.03), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: corner).stroke(lit ? Color.black.opacity(0.7) : Color(white: 0.03), lineWidth: 1))
                 .shadow(color: lit ? Theme.red.opacity(0.45) : .clear, radius: 9)
                 .shadow(color: .black.opacity(pressed ? 0.5 : 0.65), radius: pressed ? 1 : 3, y: pressed ? 1 : 3)
             // fenêtre en creux
             RoundedRectangle(cornerRadius: 2.5)
-                .fill(lit ? Color(red: 0.35, green: 0, blue: 0).opacity(0.35) : Color(white: 0.04))
+                .fill(lit ? Color.black.opacity(0.25) : Color(white: 0.04))
                 .frame(height: 4)
                 .padding(.horizontal, width * 0.18)
                 .padding(.top, 7)
             if let led {
                 Circle()
-                    .fill(led ? RadialGradient(colors: [Color(red: 1, green: 0.97, blue: 0.75), Theme.yellow, Color(red: 0.7, green: 0.6, blue: 0)], center: .init(x: 0.4, y: 0.35), startRadius: 0, endRadius: 4)
+                    .fill(led ? RadialGradient(colors: [Color.white.opacity(0.9), Theme.yellow, Theme.yellow.opacity(0.7)], center: .init(x: 0.4, y: 0.35), startRadius: 0, endRadius: 4)
                               : RadialGradient(colors: [Color(white: 0.36), Color(white: 0.16), Color(white: 0.07)], center: .init(x: 0.35, y: 0.3), startRadius: 0, endRadius: 4))
                     .frame(width: 5, height: 5)
                     .shadow(color: led ? Theme.yellow.opacity(0.7) : .clear, radius: 4)
@@ -66,7 +67,7 @@ struct HardwareKeyStyle: ButtonStyle {
             configuration.label
                 .font(.system(size: 10, weight: .bold))
                 .tracking(1.4)
-                .foregroundStyle(lit ? Color(red: 1, green: 0.95, blue: 0.94) : Theme.label)
+                .foregroundStyle(lit ? Color.white : Theme.label)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.top, 6)
         }
@@ -145,6 +146,7 @@ struct Knob: View {
 /// En-tête : logotype MAUDITE MACHINE + "TUNER" espacé, comme l'en-tête de MM-RYTM.
 struct TunerHeader: View {
     @Binding var search: String
+    @State private var showColors = false
     var body: some View {
         HStack(spacing: 18) {
             Asset.image("mm-logo").resizable().interpolation(.high).aspectRatio(contentMode: .fit)
@@ -152,6 +154,10 @@ struct TunerHeader: View {
                 .accessibilityLabel("Maudite Machine")
             Text("TUNER").font(.system(size: 15, weight: .regular)).tracking(5).foregroundStyle(Theme.label)
             Spacer()
+            Button("COUL") { showColors.toggle() }
+                .buttonStyle(HardwareKeyStyle(width: 54, height: 30, corner: 6))
+                .help("Changer les couleurs")
+                .popover(isPresented: $showColors) { ColorSettings().padding(20).frame(width: 420) }
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
                 TextField("Rechercher", text: $search).textFieldStyle(.plain)
@@ -164,5 +170,68 @@ struct TunerHeader: View {
         .padding(.leading, 86).padding(.trailing, 16)
         .frame(height: 46)
         .background(Color(white: 0.035))
+    }
+}
+
+
+/// Grosse touche ronde LECTURE / PAUSE avec le logo M de Maudite Machine.
+struct PlayKey: View {
+    let playing: Bool
+    let action: () -> Void
+    var size: CGFloat = 60
+    var body: some View {
+        VStack(spacing: 6) {
+            Button(action: action) {
+                ZStack {
+                    Circle().fill(playing ? AnyShapeStyle(Theme.red) : AnyShapeStyle(LinearGradient(colors: [Color(white: 0.18), Color(white: 0.09)], startPoint: .top, endPoint: .bottom)))
+                    Circle().fill(LinearGradient(colors: [Color.white.opacity(playing ? 0.25 : 0.06), .clear, Color.black.opacity(0.2)], startPoint: .top, endPoint: .bottom))
+                    Circle().stroke(Color.black.opacity(0.8), lineWidth: 1)
+                    Asset.image("mm-mark").resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                        .frame(width: size * 0.46)
+                        .opacity(playing ? 1 : 0.85)
+                }
+                .frame(width: size, height: size)
+                .shadow(color: playing ? Theme.red.opacity(0.5) : .clear, radius: 12)
+                .shadow(color: .black.opacity(0.6), radius: 3, y: 3)
+                .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(playing ? "Pause" : "Lecture")
+            .help(playing ? "Pause (espace)" : "Lecture (espace)")
+            Text(playing ? "Pause" : "Lecture").font(.system(size: 9, weight: .medium)).foregroundStyle(Theme.muted)
+        }
+    }
+}
+
+/// Réglage des couleurs : préréglages + sélecteurs libres.
+struct ColorSettings: View {
+    @EnvironmentObject var appearance: Appearance
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("COULEURS").font(.system(size: 14, weight: .bold)).tracking(3)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 10)], spacing: 10) {
+                ForEach(Appearance.presets, id: \.name) { p in
+                    Button {
+                        appearance.accentHex = p.accent; appearance.highlightHex = p.highlight
+                    } label: {
+                        VStack(spacing: 6) {
+                            HStack(spacing: 4) {
+                                RoundedRectangle(cornerRadius: 4).fill(Color(hex: p.accent)).frame(width: 30, height: 20)
+                                Circle().fill(Color(hex: p.highlight)).frame(width: 8, height: 8)
+                            }
+                            Text(p.name).font(.system(size: 10, weight: .semibold))
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(appearance.accentHex == p.accent && appearance.highlightHex == p.highlight ? Color(white: 0.22) : Color(white: 0.11)))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            ColorPicker("Touches allumées et waveform", selection: Binding(get: { appearance.accent }, set: { appearance.accentHex = $0.hex }), supportsOpacity: false)
+            ColorPicker("LED et sélection", selection: Binding(get: { appearance.highlight }, set: { appearance.highlightHex = $0.hex }), supportsOpacity: false)
+            Button("Revenir aux couleurs MM-RYTM") {
+                appearance.accentHex = Appearance.defaultAccent; appearance.highlightHex = Appearance.defaultHighlight
+            }
+        }
     }
 }

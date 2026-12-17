@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Foundation
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -13,14 +14,15 @@ struct TunerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var library = Library.shared
     @StateObject private var player = Player.shared
+    @StateObject private var appearance = Appearance.shared
 
     var body: some Scene {
         WindowGroup("Tuner") {
             ContentView()
                 .environmentObject(library)
                 .environmentObject(player)
+                .environmentObject(appearance)
                 .preferredColorScheme(.dark)
-                .tint(Theme.accent)
                 .frame(minWidth: 980, minHeight: 620)
         }
         .windowStyle(.hiddenTitleBar)
@@ -44,14 +46,57 @@ struct TunerApp: App {
                     .keyboardShortcut(.downArrow, modifiers: [.command])
             }
         }
+        Settings {
+            ColorSettings().environmentObject(appearance).preferredColorScheme(.dark).padding(24).frame(width: 460)
+        }
+    }
+}
+
+/// Couleurs choisies par l'utilisateur (Réglages, Cmd + virgule, ou touche COUL).
+@MainActor
+final class Appearance: ObservableObject {
+    static let shared = Appearance()
+    static let defaultAccent = "FF3D2E"   // rouge des touches MM-RYTM
+    static let defaultHighlight = "FFD900" // jaune des LED MM-RYTM
+    static let presets: [(name: String, accent: String, highlight: String)] = [
+        ("MM-RYTM", "FF3D2E", "FFD900"),
+        ("Orange", "FF7A2E", "FFD900"),
+        ("Acide", "B6FF2E", "FFFFFF"),
+        ("Cyan", "2ED8FF", "FFD900"),
+        ("Violet", "9B5CFF", "2ED8FF"),
+        ("Rose", "FF2E8A", "FFD900"),
+        ("Blanc", "F2F2F2", "FF3D2E")
+    ]
+
+    @Published var accentHex: String { didSet { UserDefaults.standard.set(accentHex, forKey: "accentHex") } }
+    @Published var highlightHex: String { didSet { UserDefaults.standard.set(highlightHex, forKey: "highlightHex") } }
+
+    init() {
+        accentHex = UserDefaults.standard.string(forKey: "accentHex") ?? Appearance.defaultAccent
+        highlightHex = UserDefaults.standard.string(forKey: "highlightHex") ?? Appearance.defaultHighlight
+    }
+    var accent: Color { Color(hex: accentHex) }
+    var highlight: Color { Color(hex: highlightHex) }
+    var key: String { accentHex + highlightHex }
+}
+
+extension Color {
+    init(hex: String) {
+        var v: UInt64 = 0
+        Scanner(string: hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))).scanHexInt64(&v)
+        self.init(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+    }
+    var hex: String {
+        let c = NSColor(self).usingColorSpace(.sRGB) ?? .white
+        return String(format: "%02X%02X%02X", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
     }
 }
 
 enum Theme {
-    // Palette des faces MM-RYTM / MM-ARP (v3.css)
-    static let red = Color(red: 1.0, green: 0.239, blue: 0.18)        // #FF3D2E, touche allumée
-    static let yellow = Color(red: 1.0, green: 0.851, blue: 0.0)      // #FFD900, LED / sélection
-    static let accent = red
+    // Palette des faces MM-RYTM / MM-ARP (v3.css), couleurs modifiables dans Réglages
+    static var red: Color { Color(hex: UserDefaults.standard.string(forKey: "accentHex") ?? "FF3D2E") }        // touche allumée, waveform jouée
+    static var yellow: Color { Color(hex: UserDefaults.standard.string(forKey: "highlightHex") ?? "FFD900") }  // LED, sélection
+    static var accent: Color { red }
     static let bg = Color(red: 0.067, green: 0.067, blue: 0.071)
     static let panel = Color(red: 0.09, green: 0.09, blue: 0.094)
     static let card = Color(red: 0.11, green: 0.11, blue: 0.118)

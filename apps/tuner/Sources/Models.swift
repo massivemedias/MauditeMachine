@@ -141,7 +141,7 @@ final class Library: ObservableObject {
         let id = t.id, url = t.url, kind = t.kind
         Task.detached(priority: .utility) {
             let meta = await MediaInfo.read(url)
-            let peaks = kind == .audio ? Waveform.peaks(for: url, count: 240) : nil
+            let peaks = kind == .audio ? Waveform.peaks(for: url, count: 320) : nil
             await MainActor.run {
                 if let i = self.tracks.firstIndex(where: { $0.id == id }) {
                     if let ti = meta.title, !ti.isEmpty { self.tracks[i].title = ti }

@@ -44,7 +44,7 @@ struct WaveformView: View {
     var body: some View {
         GeometryReader { geo in
             let n = peaks.count
-            let gap: CGFloat = 2
+            let gap: CGFloat = n > 260 ? 1.5 : 2
             let w = max(1, (geo.size.width - gap * CGFloat(n - 1)) / CGFloat(n))
             HStack(alignment: .bottom, spacing: gap) {
                 ForEach(0..<n, id: \.self) { i in

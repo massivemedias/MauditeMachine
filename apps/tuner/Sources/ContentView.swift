@@ -10,6 +10,7 @@ enum Pane: Hashable {
 struct ContentView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var player: Player
+    @EnvironmentObject var appearance: Appearance
     @State private var section: Pane? = .music
     @State private var search = ""
     @State private var newPlaylistName = ""
@@ -26,8 +27,11 @@ struct ContentView: View {
                     .background(Theme.bg)
             }
             .toolbar(.hidden)
+            .id(appearance.key)
             PlayerBar()
+                .id(appearance.key)
         }
+        .tint(appearance.accent)
         .ignoresSafeArea(.container, edges: .top)
         .background(Theme.bg)
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
