@@ -68,7 +68,7 @@ struct PlayerBar: View {
                 }
                 .keyboardShortcut("i", modifiers: [.command])
 
-                Knob(value: Binding(get: { player.volume }, set: { player.setVolume($0) }), size: 58, legend: "Main Volume")
+                Knob(value: Binding(get: { player.volume }, set: { player.setVolume($0) }), size: 87, legend: "Main Volume")
                     .frame(width: 240, alignment: .trailing)
             }
         }
