@@ -30,6 +30,7 @@ struct HardwareKeyStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
+        let lit = self.lit || (led ?? false)
         ZStack(alignment: .top) {
             RoundedRectangle(cornerRadius: corner)
                 .fill(lit ? AnyShapeStyle(Theme.red) : AnyShapeStyle(Color.clear))
@@ -49,27 +50,11 @@ struct HardwareKeyStyle: ButtonStyle {
                 .overlay(RoundedRectangle(cornerRadius: corner).stroke(lit ? Color.black.opacity(0.7) : Color(white: 0.03), lineWidth: 1))
                 .shadow(color: lit ? Theme.red.opacity(0.45) : .clear, radius: 9)
                 .shadow(color: .black.opacity(pressed ? 0.5 : 0.65), radius: pressed ? 1 : 3, y: pressed ? 1 : 3)
-            // fenêtre en creux
-            RoundedRectangle(cornerRadius: 2.5)
-                .fill(lit ? Color.black.opacity(0.25) : Color(white: 0.04))
-                .frame(height: 4)
-                .padding(.horizontal, width * 0.18)
-                .padding(.top, 7)
-            if let led {
-                Circle()
-                    .fill(led ? RadialGradient(colors: [Color.white.opacity(0.9), Theme.yellow, Theme.yellow.opacity(0.7)], center: .init(x: 0.4, y: 0.35), startRadius: 0, endRadius: 4)
-                              : RadialGradient(colors: [Color(white: 0.36), Color(white: 0.16), Color(white: 0.07)], center: .init(x: 0.35, y: 0.3), startRadius: 0, endRadius: 4))
-                    .frame(width: 5, height: 5)
-                    .shadow(color: led ? Theme.yellow.opacity(0.7) : .clear, radius: 4)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding(.trailing, 8).padding(.top, 6)
-            }
             configuration.label
                 .font(.system(size: 10, weight: .bold))
                 .tracking(1.4)
                 .foregroundStyle(lit ? Color.white : Theme.label)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.top, 6)
         }
         .frame(width: width, height: height)
         .offset(y: pressed ? 1 : 0)
@@ -93,6 +78,7 @@ struct LabeledKey<Label: View>: View {
                 .buttonStyle(HardwareKeyStyle(lit: lit, led: led, width: width, height: height))
                 .accessibilityLabel(legend)
             Text(legend).font(.system(size: 9, weight: .medium)).foregroundStyle(Theme.muted)
+                .lineLimit(1).fixedSize()
         }
         .help(legend)
     }
@@ -139,6 +125,7 @@ struct Knob: View {
                 value = max(0, min(1, value + (dir == .increment ? 0.05 : -0.05)))
             }
             Text(legend).font(.system(size: 9, weight: .medium)).foregroundStyle(Theme.muted)
+                .lineLimit(1).fixedSize()
         }
     }
 }
