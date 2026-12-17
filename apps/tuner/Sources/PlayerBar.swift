@@ -4,7 +4,7 @@ struct PlayerBar: View {
     @EnvironmentObject var player: Player
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             Group {
                 if let n = player.now, n.isLive {
                     LiveBars(active: player.isPlaying)
@@ -14,76 +14,63 @@ struct PlayerBar: View {
                     SimpleProgress(progress: player.progress) { player.seek(to: $0) }
                 }
             }
-            .frame(height: 56)
+            .frame(height: 54)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.75)))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.06), lineWidth: 1))
 
-            HStack(spacing: 16) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 6).fill(Theme.selected)
-                    Text("MM").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent)
-                }
-                .frame(width: 44, height: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(player.now?.title ?? "Rien en lecture").fontWeight(.semibold).lineLimit(1)
-                    Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
-                }
-                .frame(width: 260, alignment: .leading)
-
-                Text(player.now?.isLive == true ? "EN DIRECT" : formatTime(player.time))
-                    .monospacedDigit().foregroundStyle(player.now?.isLive == true ? Theme.accent : Theme.muted)
-                    .font(.system(size: 12, weight: player.now?.isLive == true ? .semibold : .regular))
-                    .frame(width: 70, alignment: .leading)
-
-                Spacer()
-                HStack(spacing: 14) {
-                    iconButton("shuffle", label: "Aléatoire", on: player.shuffle) { player.toggleShuffle() }
-                    iconButton("backward.end.fill", label: "Précédent") { player.previous() }
-                    Button { player.togglePlay() } label: {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(Theme.bg)
-                            .frame(width: 52, height: 52)
-                            .background(Circle().fill(Theme.accent))
+            HStack(alignment: .top, spacing: 14) {
+                // écran : titre / temps, façon écran MM-RYTM
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(player.now?.title ?? "RIEN EN LECTURE").font(.system(size: 14, weight: .bold)).lineLimit(1)
+                    Text(subtitle).font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1)
+                    HStack(spacing: 8) {
+                        if player.now?.isLive == true {
+                            Text("EN DIRECT").font(.system(size: 11, weight: .bold)).tracking(1.5).foregroundStyle(Theme.red)
+                        } else {
+                            Text(formatTime(player.time)).monospacedDigit()
+                            Text("/").foregroundStyle(Theme.muted)
+                            Text(formatTime(player.duration)).monospacedDigit().foregroundStyle(Theme.muted)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(player.isPlaying ? "Pause" : "Lecture")
-                    iconButton("forward.end.fill", label: "Suivant") { player.next() }
-                    iconButton("repeat", label: "Répéter", on: player.repeatAll) { player.repeatAll.toggle() }
+                    .font(.system(size: 12, weight: .semibold))
                 }
-                Spacer()
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .frame(width: 300, height: 64, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.85)))
 
-                Text(player.now?.isLive == true ? "" : formatTime(player.duration))
-                    .monospacedDigit().foregroundStyle(Theme.muted).font(.system(size: 12))
-                    .frame(width: 70, alignment: .trailing)
-                HStack(spacing: 8) {
-                    Image(systemName: player.volume == 0 ? "speaker.slash" : "speaker.wave.2").foregroundStyle(Theme.muted)
-                    Slider(value: Binding(get: { player.volume }, set: { player.setVolume($0) }), in: 0...1)
-                        .frame(width: 120)
-                        .accessibilityLabel("Volume")
+                Spacer(minLength: 8)
+                HStack(alignment: .top, spacing: 10) {
+                    LabeledKey(legend: "Aléatoire", led: player.shuffle, width: 58, height: 44, action: { player.toggleShuffle() }) {
+                        Text("SHUF")
+                    }
+                    LabeledKey(legend: "Précédent", width: 58, height: 44, action: { player.previous() }) {
+                        Image(systemName: "backward.end").font(.system(size: 15, weight: .semibold))
+                    }
+                    LabeledKey(legend: player.isPlaying ? "Pause" : "Lecture", lit: player.isPlaying, width: 76, height: 44, action: { player.togglePlay() }) {
+                        Image(systemName: player.isPlaying ? "pause" : "play").font(.system(size: 17, weight: .semibold))
+                    }
+                    LabeledKey(legend: "Suivant", width: 58, height: 44, action: { player.next() }) {
+                        Image(systemName: "forward.end").font(.system(size: 15, weight: .semibold))
+                    }
+                    LabeledKey(legend: "Répéter", led: player.repeatAll, width: 58, height: 44, action: { player.repeatAll.toggle() }) {
+                        Text("RPT")
+                    }
                 }
-                .frame(width: 260, alignment: .trailing)
+                Spacer(minLength: 8)
+
+                Knob(value: Binding(get: { player.volume }, set: { player.setVolume($0) }), size: 58, legend: "Main Volume")
+                    .frame(width: 300, alignment: .trailing)
             }
         }
-        .padding(.horizontal, 22).padding(.top, 14).padding(.bottom, 14)
-        .background(Theme.panel)
+        .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 12)
+        .background(BrushedPanel())
     }
 
     private var subtitle: String {
         guard let n = player.now else { return "Glisse un fichier pour commencer" }
         if n.isLive, !player.liveInfo.isEmpty { return player.liveInfo }
         return n.subtitle
-    }
-
-    private func iconButton(_ name: String, label: String, on: Bool? = nil, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: name)
-                .font(.system(size: on == nil ? 18 : 15, weight: .semibold))
-                .foregroundStyle(on == true ? Theme.accent : (on == false ? Theme.muted : Color.primary))
-                .frame(width: 40, height: 40)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .help(label)
     }
 }
 
@@ -116,7 +103,7 @@ struct LiveBars: View {
                     ForEach(0..<n, id: \.self) { i in
                         let v = active ? 0.25 + 0.6 * abs(sin(Double(i) * 0.37 + t * 2.1) * cos(Double(i) * 0.11 - t * 1.3)) : 0.15
                         RoundedRectangle(cornerRadius: 2)
-                            .fill(active ? Theme.accent.opacity(0.55) : Theme.barIdle)
+                            .fill(active ? Theme.red.opacity(0.6) : Theme.barIdle)
                             .frame(width: w, height: max(3, geo.size.height * v))
                     }
                 }

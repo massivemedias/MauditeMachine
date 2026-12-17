@@ -18,22 +18,25 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            TunerHeader(search: $search)
             NavigationSplitView {
                 sidebar
             } detail: {
                 detail
                     .background(Theme.bg)
             }
+            .toolbar(.hidden)
             PlayerBar()
         }
+        .ignoresSafeArea(.container, edges: .top)
         .background(Theme.bg)
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
             handleDrop(providers); return true
         }
         .overlay {
             if dropTargeted {
-                RoundedRectangle(cornerRadius: 14).fill(Theme.accent.opacity(0.08))
-                    .overlay(Text("Dépose pour ajouter à Tuner").font(.title2.weight(.semibold)).foregroundStyle(Theme.accent))
+                RoundedRectangle(cornerRadius: 14).fill(Theme.yellow.opacity(0.06))
+                    .overlay(Text("DÉPOSE POUR AJOUTER À TUNER").font(.title3.weight(.bold)).tracking(3).foregroundStyle(Theme.yellow))
                     .padding(8).allowsHitTesting(false)
             }
         }
@@ -50,12 +53,6 @@ struct ContentView: View {
 
     private var sidebar: some View {
         List(selection: $section) {
-            HStack(spacing: 6) {
-                Text("TUNER").font(.system(size: 13, weight: .bold)).tracking(3)
-                Text("by Maudite Machine").font(.system(size: 11)).foregroundStyle(Theme.muted)
-            }
-            .padding(.vertical, 6)
-
             SwiftUI.Section("Bibliothèque") {
                 Label("Musique locale", systemImage: "music.note").tag(Pane.music)
                 Label("Vidéos", systemImage: "film").tag(Pane.videos)
@@ -84,7 +81,7 @@ struct ContentView: View {
                     Text("Playlists")
                     Spacer()
                     Button { askNewPlaylist = true } label: { Image(systemName: "plus") }
-                        .buttonStyle(.plain).foregroundStyle(Theme.accent)
+                        .buttonStyle(.plain).foregroundStyle(Theme.yellow)
                         .help("Nouvelle playlist")
                 }
             }
@@ -143,7 +140,7 @@ struct TrackListView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.system(size: 28, weight: .bold))
+                Text(title.uppercased()).font(.system(size: 20, weight: .bold)).tracking(3)
                 Spacer()
                 if library.importing > 0 {
                     ProgressView().controlSize(.small)
@@ -162,7 +159,7 @@ struct TrackListView: View {
                 Table(shown, selection: $selection, sortOrder: $sortOrder) {
                     TableColumn("Titre", value: \.title) { t in
                         Text(t.title).fontWeight(.medium)
-                            .foregroundStyle(player.now?.trackID == t.id ? Theme.accent : .primary)
+                            .foregroundStyle(player.now?.trackID == t.id ? Theme.yellow : .primary)
                             .draggable(t.id.uuidString)
                     }
                     .width(min: 180, ideal: 320)
@@ -186,7 +183,6 @@ struct TrackListView: View {
                 .scrollContentBackground(.hidden)
             }
         }
-        .searchable(text: $search, placement: .toolbar, prompt: "Rechercher")
     }
 
     @ViewBuilder private func menu(for ids: Set<UUID>) -> some View {
@@ -219,9 +215,10 @@ struct EmptyState: View {
     let text: String
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: "waveform").font(.system(size: 44)).foregroundStyle(Theme.accent)
+            Image(systemName: "waveform").font(.system(size: 44)).foregroundStyle(Theme.red)
             Text(text).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-            Button("Ajouter des fichiers...") { Library.shared.openPanel() }
+            Button("AJOUTER") { Library.shared.openPanel() }
+                .buttonStyle(HardwareKeyStyle(width: 110, height: 40))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

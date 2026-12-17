@@ -52,7 +52,7 @@ struct WaveformView: View {
                     let played = pos <= progress
                     let hovered = hover.map { pos <= $0 } ?? false
                     RoundedRectangle(cornerRadius: min(2, w / 2))
-                        .fill(played ? Theme.accent : (hovered ? Theme.accent.opacity(0.35) : Theme.barIdle))
+                        .fill(played ? Theme.red : (hovered ? Theme.red.opacity(0.35) : Theme.barIdle))
                         .frame(width: w, height: max(3, CGFloat(peaks[i]) * geo.size.height))
                 }
             }

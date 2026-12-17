@@ -11,10 +11,11 @@ struct RadiosView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Radios").font(.system(size: 28, weight: .bold))
+                    Text("RADIOS").font(.system(size: 20, weight: .bold)).tracking(3)
                     Spacer()
-                    Button { adding = true } label: { Label("Ajouter une radio", systemImage: "plus") }
-                        .buttonStyle(.borderedProminent)
+                    LabeledKey(legend: "Ajouter une radio", width: 70, height: 46, action: { adding = true }) {
+                        Image(systemName: "plus").font(.system(size: 15, weight: .bold))
+                    }
                 }
                 LazyVGrid(columns: cols, spacing: 14) {
                     ForEach(library.radios) { r in
@@ -45,9 +46,11 @@ struct RadioCard: View {
     let active: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.11))
-                Text(initials).font(.system(size: 20, weight: .bold)).foregroundStyle(active ? Theme.accent : .secondary)
+            ZStack(alignment: .topTrailing) {
+                RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.06))
+                    .overlay(Text(initials).font(.system(size: 20, weight: .bold)).foregroundStyle(active ? Theme.yellow : .secondary))
+                Circle().fill(active ? Theme.red : Color(white: 0.2)).frame(width: 6, height: 6)
+                    .shadow(color: active ? Theme.red : .clear, radius: 4).padding(8)
             }
             .frame(height: 70)
             Text(radio.name).fontWeight(.semibold).lineLimit(1)

@@ -48,7 +48,7 @@ struct WebPane: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Text(service.title).font(.system(size: 18, weight: .bold))
+                Text(service.title.uppercased()).font(.system(size: 16, weight: .bold)).tracking(3)
                 Spacer()
                 Button { WebStore.shared.view(for: service).goBack() } label: { Image(systemName: "chevron.left") }
                     .help("Retour")

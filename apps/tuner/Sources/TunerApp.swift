@@ -24,6 +24,7 @@ struct TunerApp: App {
                 .frame(minWidth: 980, minHeight: 620)
         }
         .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1280, height: 820)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Ouvrir des fichiers ou un dossier...") { library.openPanel() }
@@ -47,11 +48,15 @@ struct TunerApp: App {
 }
 
 enum Theme {
-    static let accent = Color(red: 1.0, green: 0.478, blue: 0.18)
-    static let bg = Color(red: 0.051, green: 0.051, blue: 0.059)
-    static let panel = Color(red: 0.078, green: 0.078, blue: 0.09)
-    static let card = Color(red: 0.083, green: 0.083, blue: 0.094)
-    static let selected = Color(red: 0.149, green: 0.133, blue: 0.122)
-    static let muted = Color(red: 0.54, green: 0.525, blue: 0.5)
-    static let barIdle = Color(red: 0.23, green: 0.215, blue: 0.2)
+    // Palette des faces MM-RYTM / MM-ARP (v3.css)
+    static let red = Color(red: 1.0, green: 0.239, blue: 0.18)        // #FF3D2E, touche allumée
+    static let yellow = Color(red: 1.0, green: 0.851, blue: 0.0)      // #FFD900, LED / sélection
+    static let accent = red
+    static let bg = Color(red: 0.067, green: 0.067, blue: 0.071)
+    static let panel = Color(red: 0.09, green: 0.09, blue: 0.094)
+    static let card = Color(red: 0.11, green: 0.11, blue: 0.118)
+    static let selected = Color(red: 0.17, green: 0.17, blue: 0.18)
+    static let muted = Color(red: 0.63, green: 0.63, blue: 0.63)
+    static let label = Color(red: 0.86, green: 0.86, blue: 0.86)
+    static let barIdle = Color(red: 0.2, green: 0.2, blue: 0.21)
 }
