@@ -129,7 +129,11 @@ struct LiveBars: View {
                 if active {
                     for i in 0..<n {
                         let x = Double(i)
-                        peaks[i] = Float(0.2 + 0.65 * abs(sin(x * 0.19 + t * 2.1) * cos(x * 0.053 - t * 1.3)) + 0.1 * abs(sin(x * 1.7 + t * 5)))
+                        let a: Double = sin(x * 0.19 + t * 2.1)
+                        let b: Double = cos(x * 0.053 - t * 1.3)
+                        let c: Double = sin(x * 1.7 + t * 5)
+                        let v: Double = 0.2 + 0.65 * abs(a * b) + 0.1 * abs(c)
+                        peaks[i] = Float(v)
                     }
                 }
                 drawBars(ctx, size: size, peaks: peaks, progress: progress ?? (active ? 1 : 0),
