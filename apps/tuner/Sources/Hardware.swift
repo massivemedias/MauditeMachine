@@ -146,13 +146,14 @@ struct Knob: View {
 /// En-tête : logotype MAUDITE MACHINE + "TUNER" espacé, comme l'en-tête de MM-RYTM.
 struct TunerHeader: View {
     @Binding var search: String
+    @EnvironmentObject var appearance: Appearance
     @State private var showColors = false
     var body: some View {
         HStack(spacing: 18) {
             Asset.image("mm-logo").resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                 .frame(height: 17)
                 .accessibilityLabel("Maudite Machine")
-            Text("TUNER").font(.system(size: 15, weight: .regular)).tracking(5).foregroundStyle(Theme.label)
+            Text("Tuner").font(.system(size: 19, weight: .bold)).foregroundStyle(appearance.accent)
             Spacer()
             Button { showColors.toggle() } label: {
                 Image(systemName: "line.3.horizontal").font(.system(size: 14, weight: .bold))
