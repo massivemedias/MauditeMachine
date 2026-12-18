@@ -80,6 +80,7 @@ enum FAI {
     static let microphone: UInt32 = 0xf130
     static let music: UInt32 = 0xf001
     static let record: UInt32 = 0xf111
+    static let vinyl: UInt32 = 0xf8d9
     static let stop: UInt32 = 0xf04d
     static let play: UInt32 = 0xf04b
     static let download: UInt32 = 0xf019

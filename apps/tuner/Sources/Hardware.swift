@@ -244,6 +244,20 @@ struct SettingsMenu: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                Button { openWindow(id: "decks") } label: {
+                    HStack(spacing: 12) {
+                        FAGlyph(code: FAI.vinyl, size: 18).foregroundStyle(Theme.red)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("MM-DECKS").font(.system(size: 13, weight: .bold)).tracking(2)
+                            Text("Deux platines et une table pour mixer tes morceaux").font(.system(size: 10)).foregroundStyle(Theme.muted)
+                        }
+                        Spacer()
+                    }
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.12)))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
                 Text("PARAMÈTRES").font(.system(size: 15, weight: .bold)).tracking(3)
                 ColorSettings()
                 Divider()

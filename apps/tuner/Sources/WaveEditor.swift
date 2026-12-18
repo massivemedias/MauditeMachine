@@ -331,6 +331,7 @@ final class EditorModel: ObservableObject {
     private func restart(from start: Int) {
         guard let c = clip else { return }
         Player.shared.pauseForEditor()
+        DecksEngine.shared.stopAll()
         guard let fmt = AVAudioFormat(standardFormatWithSampleRate: c.sampleRate, channels: 2) else { return }
         if connectedRate != c.sampleRate {
             engine.stop()

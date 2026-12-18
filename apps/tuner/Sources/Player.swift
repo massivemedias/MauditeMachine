@@ -141,6 +141,7 @@ final class Player: ObservableObject {
 
     private func start(_ url: URL) {
         EditorModel.shared.stop()
+        DecksEngine.shared.stopAll()
         WebStore.shared.pauseAll()
         web = nil
         endedHandled = false
@@ -170,7 +171,7 @@ final class Player: ObservableObject {
             WebStore.shared.pauseAll(except: w.service)
         }
         if w.playing, vlc.isPlaying { vlc.pause(); isPlaying = false }
-        if started { EditorModel.shared.stop() }
+        if started { EditorModel.shared.stop(); DecksEngine.shared.stopAll() }
         var key = w; key.time = 0; key.duration = 0
         if web != key { web = key }
         duration = w.duration
@@ -240,7 +241,7 @@ final class Player: ObservableObject {
         if vlc.isPlaying { vlc.pause(); isPlaying = false }
         else {
             if vlc.state == .ended || vlc.state == .stopped || vlc.state == .error, let n = now { start(n.url) }
-            else { EditorModel.shared.stop(); WebStore.shared.pauseAll(); vlc.play() }
+            else { EditorModel.shared.stop(); DecksEngine.shared.stopAll(); WebStore.shared.pauseAll(); vlc.play() }
             isPlaying = true
         }
     }

@@ -73,8 +73,17 @@ struct TunerApp: App {
             }
             CommandMenu("Lecture") {
                 Button(player.isPlaying ? "Pause" : "Lecture") {
-                    // dans l'éditeur de wave, espace lit / arrête la boucle
-                    if NSApp.keyWindow?.title == "Éditeur de wave" { EditorModel.shared.togglePlay() } else { player.togglePlay() }
+                    // dans un champ de texte, espace reste un espace
+                    if let tv = NSApp.keyWindow?.firstResponder as? NSTextView, tv.isEditable {
+                        tv.insertText(" ", replacementRange: tv.selectedRange())
+                        return
+                    }
+                    // dans l'éditeur de wave, espace lit / arrête la boucle ; dans MM-DECKS, la dernière platine touchée
+                    switch NSApp.keyWindow?.title {
+                    case "Éditeur de wave": EditorModel.shared.togglePlay()
+                    case "MM-DECKS": DecksUI.spaceKey()
+                    default: player.togglePlay()
+                    }
                 }
                     .keyboardShortcut(.space, modifiers: [])
                 Button("Suivant") { player.next() }
@@ -95,6 +104,12 @@ struct TunerApp: App {
                 .frame(minWidth: 1080, minHeight: 600)
         }
         .defaultSize(width: 1280, height: 780)
+        Window("MM-DECKS", id: "decks") {
+            DecksWindowView()
+                .preferredColorScheme(.dark)
+                .frame(minWidth: 960, minHeight: 500)
+        }
+        .defaultSize(width: 1600, height: 830)
         Settings {
             ColorSettings().environmentObject(appearance).preferredColorScheme(.dark).padding(24).frame(width: 460)
         }
