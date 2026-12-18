@@ -29,8 +29,10 @@ struct DeckPlate: View {
     var body: some View {
         // la photo remplit la barre sans jamais en sortir (Color donne la taille, l'image est rognée dedans)
         Color(red: 0.045, green: 0.045, blue: 0.05)
-            .overlay(Asset.deck("panel-mixer", "jpg").resizable().interpolation(.high).aspectRatio(contentMode: .fill))
+            .overlay(Asset.deck("panel-mixer", "jpg").resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+                .allowsHitTesting(false))   // l'image rognée déborde encore pour les clics : elle ne doit jamais les prendre
             .clipped()
+            .allowsHitTesting(false)
         .overlay(alignment: .topLeading) { screw.padding(7) }
         .overlay(alignment: .topTrailing) { screw.padding(7) }
         .overlay(alignment: .bottomLeading) { screw.padding(7) }
@@ -66,9 +68,9 @@ struct HardwareKeyStyle: ButtonStyle {
         let bw: CGFloat = wide ? 70 : 56, bh: CGFloat = 40
         let w = width + 16 * width / bw, h = height + 16 * height / bh
         return ZStack {
-            Asset.deck(kind + "-off").resizable().interpolation(.high).frame(width: w, height: h)
+            Asset.deck(kind + "-off").resizable().interpolation(.high).frame(width: w, height: h).allowsHitTesting(false)
             if lit {
-                Asset.deck(kind + "-lit").resizable().interpolation(.high).colorMultiply(Theme.red).frame(width: w, height: h)
+                Asset.deck(kind + "-lit").resizable().interpolation(.high).colorMultiply(Theme.red).frame(width: w, height: h).allowsHitTesting(false)
             }
             configuration.label
                 .font(.system(size: 10, weight: .bold))
@@ -191,7 +193,7 @@ struct PlayKey: View {
         let ring = r * 0.86 - 4.5 * size / 92
         Button(action: action) {
             ZStack {
-                Asset.deck("round").resizable().interpolation(.high).frame(width: 108 * r / 44, height: 108 * r / 44)
+                Asset.deck("round").resizable().interpolation(.high).frame(width: 108 * r / 44, height: 108 * r / 44).allowsHitTesting(false)
                 if playing {
                     Circle().stroke(Theme.red.opacity(0.25), lineWidth: 7).frame(width: 2 * ring, height: 2 * ring).blur(radius: 3)
                     Circle().stroke(Theme.red, lineWidth: 2.4).frame(width: 2 * ring, height: 2 * ring)
