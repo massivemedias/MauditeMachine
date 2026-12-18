@@ -64,6 +64,9 @@ final class Player: ObservableObject {
     }
     func cycleRepeat() { repeatMode = repeatMode.next }
     @Published var peaks: [Float]?
+    @Published var rgb: [UInt8]?
+    /// Cues Rekordbox du morceau (hot cues et mémoires), en secondes.
+    @Published var cues: [RBCue] = []
     @Published var liveInfo: String = ""
     @Published var hasVideo = false
     /// Source active : un onglet web (Spotify, YouTube Music, Bandcamp) plutôt que VLC.
@@ -131,7 +134,9 @@ final class Player: ObservableObject {
 
     private func load(_ t: Track) {
         peaks = t.peaks
-        if !t.analyzed { Library.shared.prioritize(t.id) }
+        rgb = t.rgb
+        cues = RekordboxStore.shared.cues(forPath: t.path)
+        if t.needsAnalysis { Library.shared.prioritize(t.id) }
         web = nil
         liveInfo = ""
         duration = t.duration
@@ -343,6 +348,7 @@ final class Player: ObservableObject {
     func refreshPeaks(for t: Track) {
         if now?.trackID == t.id {
             peaks = t.peaks
+            rgb = t.rgb
             if duration == 0 { duration = t.duration }
             now?.title = t.name
             now?.subtitle = [(t.folder as NSString).lastPathComponent, t.format].filter { !$0.isEmpty }.joined(separator: " · ")

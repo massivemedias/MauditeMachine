@@ -13,7 +13,11 @@ struct Track: Identifiable, Codable, Hashable {
     var kind: MediaKind
     var format: String
     var peaks: [Float]?
+    /// Couleur de chaque barre façon Rekordbox RGB : graves = rouge, médiums = vert, aigus = bleu (3 octets par barre).
+    var rgb: [UInt8]?
     var analyzed = false
+    /// À (ré)analyser quand on l'écoute : jamais analysé, ou audio sans couleurs (ancienne analyse).
+    var needsAnalysis: Bool { !analyzed || (kind == .audio && rgb == nil) }
     var url: URL { URL(fileURLWithPath: path) }
     var folder: String { (path as NSString).deletingLastPathComponent }
     var durationText: String { duration > 0 ? formatTime(duration) : "" }
@@ -43,7 +47,7 @@ struct Track: Identifiable, Codable, Hashable {
     }
 
     // Peaks stockés en base64 de 0 à 255 : fichier de bibliothèque léger même avec des milliers de morceaux.
-    enum CodingKeys: String, CodingKey { case id, path, title, artist, duration, kind, format, peaks8, analyzed }
+    enum CodingKeys: String, CodingKey { case id, path, title, artist, duration, kind, format, peaks8, rgb8, analyzed }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
@@ -57,6 +61,7 @@ struct Track: Identifiable, Codable, Hashable {
         if let b = try? c.decode(String.self, forKey: .peaks8), let data = Data(base64Encoded: b) {
             peaks = data.map { Float($0) / 255 }
         }
+        if let b = try? c.decode(String.self, forKey: .rgb8), let data = Data(base64Encoded: b) { rgb = [UInt8](data) }
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
@@ -64,6 +69,7 @@ struct Track: Identifiable, Codable, Hashable {
         try c.encode(artist, forKey: .artist); try c.encode(duration, forKey: .duration); try c.encode(kind, forKey: .kind)
         try c.encode(format, forKey: .format); try c.encode(analyzed, forKey: .analyzed)
         if let p = peaks { try c.encode(Data(p.map { UInt8(max(0, min(255, $0 * 255))) }).base64EncodedString(), forKey: .peaks8) }
+        if let r = rgb { try c.encode(Data(r).base64EncodedString(), forKey: .rgb8) }
     }
 }
 
@@ -110,7 +116,7 @@ final class Library: ObservableObject {
     private var byPath: [String: Int] = [:]
     private var queue: [UUID] = []            // morceaux à analyser
     private var running = 0
-    private var results: [UUID: (MediaInfo.Meta, [Float]?)] = [:]
+    private var results: [UUID: (MediaInfo.Meta, Waveform.Analysis?)] = [:]
     private var flushTimer: Timer?
     private var saveTimer: Timer?
 
@@ -249,12 +255,12 @@ final class Library: ObservableObject {
     private func pump() {
         while running < 2, !queue.isEmpty {
             let id = queue.removeFirst()
-            guard let t = track(id), !t.analyzed else { continue }
+            guard let t = track(id), t.needsAnalysis else { continue }
             running += 1
             let url = t.url, kind = t.kind
             Task.detached(priority: .utility) {
                 let meta = await MediaInfo.read(url)
-                let peaks = kind == .audio ? Waveform.peaks(for: url, count: 320) : nil
+                let peaks = kind == .audio ? Waveform.analyze(url, count: Waveform.bars) : nil
                 await MainActor.run {
                     self.results[id] = (meta, peaks)
                     self.running -= 1
@@ -267,7 +273,7 @@ final class Library: ObservableObject {
 
     /// Passe un morceau en tête de file (celui qu'on écoute).
     func prioritize(_ id: UUID) {
-        guard let t = track(id), !t.analyzed else { return }
+        guard let t = track(id), t.needsAnalysis else { return }
         queue.removeAll { $0 == id }
         queue.insert(id, at: 0)
         pump()
@@ -283,7 +289,7 @@ final class Library: ObservableObject {
             if let ti = meta.title, !ti.isEmpty, !(meta.artist ?? "").isEmpty || copy[i].artist.isEmpty { copy[i].title = ti }
             if let ar = meta.artist, !ar.isEmpty { copy[i].artist = ar }
             if meta.duration > 0 { copy[i].duration = meta.duration }
-            copy[i].peaks = peaks
+            if let a = peaks { copy[i].peaks = a.peaks; copy[i].rgb = a.rgb } else if copy[i].peaks == nil { copy[i].peaks = nil }
             copy[i].analyzed = true
             Player.shared.refreshPeaks(for: copy[i])
         }

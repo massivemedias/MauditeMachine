@@ -4,6 +4,12 @@ struct PlayerBar: View {
     @EnvironmentObject var player: Player
     @ObservedObject private var clock = PlayClock.shared
 
+    private var cueMarks: [CueMark] {
+        let d = clock.duration
+        guard d > 0 else { return [] }
+        return player.cues.enumerated().map { i, c in CueMark(id: i, fraction: min(1, c.t / d), num: c.num, loop: c.end != nil) }
+    }
+
     var body: some View {
         // knob à droite sur toute la hauteur : la barre ne fait plus que la waveform + une rangée de touches
         HStack(alignment: .center, spacing: 16) {
@@ -17,7 +23,7 @@ struct PlayerBar: View {
                 } else if let n = player.now, n.isLive {
                     LiveBars(active: player.isPlaying)
                 } else if let p = player.peaks, !p.isEmpty {
-                    WaveformView(peaks: p, progress: player.progress) { player.seek(to: $0) }
+                    WaveformView(peaks: p, rgb: player.rgb, cues: cueMarks, progress: player.progress) { player.seek(to: $0) }
                 } else {
                     SimpleProgress(progress: player.progress) { player.seek(to: $0) }
                 }

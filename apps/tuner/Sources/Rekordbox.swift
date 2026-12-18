@@ -204,6 +204,83 @@ final class RekordboxStore: ObservableObject {
         }
     }
 
+    /// Les cues Rekordbox d'un fichier (par son nom), vide si ce n'est pas un morceau Rekordbox.
+    func cues(forPath path: String) -> [RBCue] {
+        let n = Self.norm((path as NSString).lastPathComponent)
+        let cands = data.tracks.filter { Self.norm($0.value.fileName) == n && !($0.value.cues ?? []).isEmpty }
+        if cands.count <= 1 { return cands.first?.value.cues ?? [] }
+        return (cands.first { resolve($0.value) == path } ?? cands.first!).value.cues ?? []
+    }
+
+    // MARK: Retrouver les introuvables partout sur le Mac (Spotlight)
+
+    @Published var searching = false
+    private var searched = Set<String>()
+
+    /// Cherche avec Spotlight chaque morceau d'une playlist encore introuvable, et retient le chemin trouvé.
+    func findMissing() {
+        guard !searching else { return }
+        let used = Set(data.playlists.flatMap(\.tracks))
+        let todo = used.compactMap { k -> (String, RBTrack)? in
+            guard !searched.contains(k), let t = data.tracks[k], rows(for: k, t) == nil else { return nil }
+            return (k, t)
+        }
+        guard !todo.isEmpty else { return }
+        searching = true
+        Task.detached(priority: .utility) {
+            var found: [String: String] = [:]
+            for (k, t) in todo {
+                if let p = RekordboxStore.spotlight(t) { found[k] = p }
+            }
+            await MainActor.run {
+                for (k, _) in todo { self.searched.insert(k) }
+                for (k, p) in found { self.data.tracks[k]?.orig = p; self.cache[k] = p }
+                self.searching = false
+                if !found.isEmpty { self.save() }
+                self.objectWillChange.send()
+            }
+        }
+    }
+
+    private func rows(for k: String, _ t: RBTrack) -> String? {
+        if let c = cache[k] { return c.isEmpty ? nil : c }
+        let f = resolve(t); cache[k] = f ?? ""; return f
+    }
+
+    /// mdfind -name sur le titre, puis on garde le fichier audio dont le nom colle le mieux.
+    nonisolated static func spotlight(_ t: RBTrack) -> String? {
+        let fileStem = stem(t.fileName)
+        var queries = [(t.fileName as NSString).deletingPathExtension]
+        let title = t.title.trimmingCharacters(in: .whitespaces)
+        if !title.isEmpty { queries.append(title) }
+        var best: (score: Int, path: String)?
+        for q in queries {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
+            p.arguments = ["-name", q]
+            let pipe = Pipe(); p.standardOutput = pipe; p.standardError = FileHandle.nullDevice
+            guard (try? p.run()) != nil else { continue }
+            let out = pipe.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            for line in (String(data: out, encoding: .utf8) ?? "").split(separator: "\n").map(String.init) {
+                let ext = (line as NSString).pathExtension.lowercased()
+                guard audioExtensions.contains(ext), !line.contains("/.Trash/"), !line.contains("RekordBox Backup") else { continue }
+                let st = stem(line)
+                var score = 0
+                if st == fileStem { score = 100 }
+                else if !title.isEmpty, st.contains(stem(title)) {
+                    score = 40
+                    if !t.artist.isEmpty, st.contains(stem(t.artist)) { score += 20 }
+                    if line.contains("/Bounce/") { score += 5 }
+                } else { continue }
+                if ext == (t.fileName as NSString).pathExtension.lowercased() { score += 10 }
+                if best == nil || score > best!.score { best = (score, line) }
+            }
+            if let b = best, b.score >= 100 { break }
+        }
+        return best.map(\.path)
+    }
+
     func playlist(_ id: String) -> RBPlaylist? { data.playlists.first { $0.id == id } }
 
     // MARK: Modifier
@@ -341,6 +418,27 @@ enum RekordboxXML {
     }
 }
 
+/// Les cues d'un morceau dans la liste : pastilles A à H en couleur, nombre de cues mémoire.
+struct CueChips: View {
+    let cues: [RBCue]
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(Array(cues.filter { $0.num >= 0 }.sorted { $0.num < $1.num }.enumerated()), id: \.offset) { _, c in
+                let m = CueMark(id: 0, fraction: 0, num: c.num, loop: c.end != nil)
+                Text(m.letter).font(.system(size: 9, weight: .heavy)).foregroundStyle(.black)
+                    .frame(width: 13, height: 13)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(m.color))
+                    .help("\(m.help) : \(formatTime(c.t))")
+            }
+            let mem = cues.filter { $0.num < 0 }.count
+            if mem > 0 {
+                Text("\(mem)").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.red)
+                    .help("\(mem) cue(s) mémoire")
+            }
+        }
+    }
+}
+
 // MARK: - Icône
 
 /// Icône Rekordbox dessinée : disque, sillon et bras, dans la couleur d'accent.
@@ -451,6 +549,7 @@ struct RekordboxPlaylistView: View {
                     RekordboxIcon(size: 18)
                     PageTitle(p.name, size: 24)
                     Spacer()
+                    if rb.searching { ProgressView().controlSize(.small); Text("Recherche sur le Mac…").foregroundStyle(Theme.muted) }
                     Text(missing > 0 ? "\(all.count) morceaux · \(missing) introuvables" : "\(all.count) morceaux · \(formatTime(all.reduce(0) { $0 + $1.info.duration }))")
                         .foregroundStyle(Theme.muted)
                     Button { USBExportModel.shared.present(playlists: [p.id]) } label: {
@@ -462,7 +561,7 @@ struct RekordboxPlaylistView: View {
                 .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 10)
 
                 Table(rows, selection: $selection) {
-                    TableColumn("#") { r in Text("\(r.number)").monospacedDigit().foregroundStyle(Theme.muted) }.width(34)
+                    TableColumn("#") { r in Text("\(r.number)").monospacedDigit().foregroundStyle(Theme.muted) }.width(46)
                     TableColumn("Artiste - Titre") { r in
                         let playing = r.file != nil && player.now?.url.path == r.file
                         Text(r.info.name).fontWeight(.medium).lineLimit(1)
@@ -470,6 +569,7 @@ struct RekordboxPlaylistView: View {
                             .strikethrough(r.file == nil, color: Theme.muted.opacity(0.5))
                             .help(r.file == nil ? "Introuvable : \(r.info.fileName)" : r.file!)
                     }
+                    TableColumn("Cues") { r in CueChips(cues: r.info.cues ?? []) }.width(min: 60, ideal: 120)
                     TableColumn("BPM") { r in Text(r.info.bpm > 0 ? String(format: "%.1f", r.info.bpm) : "").monospacedDigit().foregroundStyle(.secondary) }.width(52)
                     TableColumn("Clé") { r in Text(r.info.key).foregroundStyle(.secondary) }.width(48)
                     TableColumn("Genre") { r in Text(r.info.genre).lineLimit(1).foregroundStyle(.secondary) }.width(min: 60, ideal: 110)
@@ -482,6 +582,7 @@ struct RekordboxPlaylistView: View {
                 .scrollContentBackground(.hidden)
             }
             .onChange(of: id) { _ in selection = [] }
+            .onAppear { if missing > 0 { rb.findMissing() } }
         } else {
             Text("Playlist introuvable").foregroundStyle(Theme.muted).frame(maxWidth: .infinity, maxHeight: .infinity)
         }

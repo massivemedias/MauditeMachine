@@ -3,6 +3,60 @@ import AVFoundation
 import SwiftUI
 
 enum Waveform {
+    static let bars = 600
+
+    struct Analysis { var peaks: [Float]; var rgb: [UInt8] }
+
+    /// Analyse complète façon Rekordbox : crête par barre + énergie des graves, médiums et aigus (couleur RGB).
+    static func analyze(_ url: URL, count: Int) -> Analysis? {
+        guard let file = try? AVAudioFile(forReading: url) else { return nil }
+        let total = file.length
+        guard total > 0 else { return nil }
+        let fmt = file.processingFormat
+        let sr = Float(fmt.sampleRate)
+        let perBin = max(1, Int(total) / count)
+        let chunk: AVAudioFrameCount = 65536
+        guard let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: chunk) else { return nil }
+        var peak = [Float](repeating: 0, count: count)
+        var lo = [Float](repeating: 0, count: count), mi = lo, hi = lo
+        // filtres à un pôle : graves < 200 Hz, médiums 200 Hz - 2,5 kHz, aigus au-dessus
+        let a1 = 1 - exp(-2 * Float.pi * 200 / sr), a2 = 1 - exp(-2 * Float.pi * 2500 / sr)
+        var l1: Float = 0, l2: Float = 0, l1b: Float = 0
+        var frameIndex = 0
+        let chans = Int(fmt.channelCount)
+        while file.framePosition < total {
+            do { try file.read(into: buf, frameCount: chunk) } catch { break }
+            let n = Int(buf.frameLength)
+            if n == 0 { break }
+            guard let data = buf.floatChannelData else { break }
+            for i in 0..<n {
+                var v: Float = 0, m: Float = 0
+                for c in 0..<chans { let x = data[c][i]; m += x; v = max(v, abs(x)) }
+                m /= Float(chans)
+                l1 += a1 * (m - l1); l1b += a1 * (l1 - l1b)     // passe-bas 2 pôles pour des graves nets
+                l2 += a2 * (m - l2)
+                let bin = min(count - 1, (frameIndex + i) / perBin)
+                if v > peak[bin] { peak[bin] = v }
+                lo[bin] += l1b * l1b
+                mi[bin] += (l2 - l1b) * (l2 - l1b)
+                hi[bin] += (m - l2) * (m - l2)
+            }
+            frameIndex += n
+        }
+        let mx = peak.max() ?? 0
+        guard mx > 0 else { return nil }
+        // poids : les aigus ont bien moins d'énergie, on les remonte pour que les charleys se voient
+        var rgb = [UInt8](repeating: 0, count: count * 3)
+        for b in 0..<count {
+            let r = sqrt(lo[b]) * 1.0, g = sqrt(mi[b]) * 1.6, bl = sqrt(hi[b]) * 3.2
+            let top = max(r, g, bl, 1e-9)
+            rgb[b * 3] = UInt8(max(0, min(255, pow(r / top, 0.9) * 255)))
+            rgb[b * 3 + 1] = UInt8(max(0, min(255, pow(g / top, 0.9) * 255)))
+            rgb[b * 3 + 2] = UInt8(max(0, min(255, pow(bl / top, 0.9) * 255)))
+        }
+        return Analysis(peaks: peak.map { pow($0 / mx, 0.8) }, rgb: rgb)
+    }
+
     /// Peaks normalisés 0...1, calculés avec AVAudioFile (WAV, AIFF, MP3, M4A, FLAC, ALAC, CAF).
     static func peaks(for url: URL, count: Int) -> [Float]? {
         guard let file = try? AVAudioFile(forReading: url) else { return nil }
@@ -37,6 +91,8 @@ enum Waveform {
 /// Waveform en barres dessinée d'un seul coup (Canvas) : fluide même à 320 barres.
 struct WaveformView: View {
     let peaks: [Float]
+    var rgb: [UInt8]? = nil
+    var cues: [CueMark] = []
     let progress: Double
     var onSeek: (Double) -> Void
 
@@ -45,7 +101,20 @@ struct WaveformView: View {
     var body: some View {
         GeometryReader { geo in
             Canvas { ctx, size in
-                drawBars(ctx, size: size, peaks: peaks, progress: progress, hover: hover)
+                if let rgb, rgb.count == peaks.count * 3 {
+                    drawRGB(ctx, size: size, peaks: peaks, rgb: rgb, progress: progress, hover: hover)
+                } else {
+                    drawBars(ctx, size: size, peaks: peaks, progress: progress, hover: hover)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                // hot cues (lettre en couleur) et cues mémoire (triangle rouge) ; clic = va au cue
+                ForEach(cues) { c in
+                    CueFlag(cue: c)
+                        .offset(x: max(0, min(geo.size.width - 12, c.fraction * geo.size.width - 1)), y: -2)
+                        .onTapGesture { onSeek(c.fraction) }
+                        .help(c.help)
+                }
             }
             .contentShape(Rectangle())
             .onContinuousHover { phase in
@@ -77,6 +146,63 @@ func drawBars(_ ctx: GraphicsContext, size: CGSize, peaks: [Float], progress: Do
     ctx.fill(p3, with: .color(idle))
     ctx.fill(p2, with: .color(played.opacity(0.35)))
     ctx.fill(p1, with: .color(played))
+}
+
+/// Un repère de cue sur la waveform.
+struct CueMark: Identifiable {
+    let id: Int
+    let fraction: Double
+    let num: Int            // -1 = cue mémoire, 0...7 = hot cue A...H
+    let loop: Bool
+    var letter: String { num >= 0 ? String(UnicodeScalar(UInt8(65 + num % 26))) : "" }
+    var help: String { num >= 0 ? "Hot cue \(letter)" + (loop ? " (boucle)" : "") : "Cue mémoire" }
+    /// Couleurs par défaut des hot cues de Rekordbox (A vert, B vert, C vert... remplacées par une palette lisible).
+    static let colors: [Color] = [
+        Color(red: 0.16, green: 0.89, blue: 0.08), Color(red: 0.19, green: 0.35, blue: 1.0),
+        Color(red: 1.0, green: 0.55, blue: 0.0), Color(red: 0.93, green: 0.18, blue: 0.75),
+        Color(red: 0.0, green: 0.85, blue: 0.85), Color(red: 1.0, green: 0.85, blue: 0.0),
+        Color(red: 0.6, green: 0.3, blue: 1.0), Color(red: 1.0, green: 0.2, blue: 0.2)
+    ]
+    var color: Color { num >= 0 ? Self.colors[num % 8] : Color(red: 1, green: 0.15, blue: 0.1) }
+}
+
+struct CueFlag: View {
+    let cue: CueMark
+    var body: some View {
+        if cue.num >= 0 {
+            VStack(spacing: 0) {
+                Text(cue.letter).font(.system(size: 8, weight: .heavy)).foregroundStyle(.black)
+                    .frame(width: 11, height: 10)
+                    .background(RoundedRectangle(cornerRadius: 2).fill(cue.color))
+                Rectangle().fill(cue.color).frame(width: 1.5, height: 32)
+            }
+            .contentShape(Rectangle())
+        } else {
+            Path { p in p.move(to: .zero); p.addLine(to: CGPoint(x: 9, y: 0)); p.addLine(to: CGPoint(x: 4.5, y: 7)); p.closeSubpath() }
+                .fill(cue.color).frame(width: 9, height: 7)
+                .contentShape(Rectangle())
+        }
+    }
+}
+
+/// Waveform en couleurs façon Rekordbox RGB : chaque barre prend la couleur de son spectre ; non jouée = plus sombre.
+func drawRGB(_ ctx: GraphicsContext, size: CGSize, peaks: [Float], rgb: [UInt8], progress: Double, hover: Double? = nil) {
+    let n = peaks.count
+    guard n > 0 else { return }
+    let w = size.width / CGFloat(n)
+    let mid = size.height / 2
+    for i in 0..<n {
+        let pos = Double(i) / Double(max(1, n - 1))
+        let h = max(1.5, CGFloat(peaks[i]) * size.height)
+        let r = Double(rgb[i * 3]) / 255, g = Double(rgb[i * 3 + 1]) / 255, b = Double(rgb[i * 3 + 2]) / 255
+        let played = pos <= progress
+        let lit = played ? 1.0 : ((hover.map { pos <= $0 } ?? false) ? 0.75 : 0.5)
+        let rect = CGRect(x: CGFloat(i) * w, y: mid - h / 2, width: max(1, w + 0.4), height: h)
+        ctx.fill(Path(rect), with: .color(Color(red: r * lit, green: g * lit, blue: b * lit)))
+    }
+    // tête de lecture
+    let x = CGFloat(progress) * size.width
+    ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(.white))
 }
 
 /// Waveform des morceaux joués dans un onglet web.
