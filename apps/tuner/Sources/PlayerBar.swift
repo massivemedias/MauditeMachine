@@ -8,7 +8,10 @@ struct PlayerBar: View {
     var body: some View {
         VStack(spacing: 12) {
             Group {
-                if let w = player.web {
+                if let w = player.web, let p = player.webPeaks, clock.duration > 0 {
+                    WaveformView(peaks: p, progress: player.progress) { player.seek(to: $0) }
+                        .opacity(w.playing ? 1 : 0.7)
+                } else if let w = player.web {
                     LiveBars(active: w.playing, progress: clock.duration > 0 ? player.progress : nil) { player.seek(to: $0) }
                 } else if let n = player.now, n.isLive {
                     LiveBars(active: player.isPlaying)

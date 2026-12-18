@@ -197,11 +197,12 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
     })();
     """
 
-    /// Lit titre / artiste / pochette / temps chaque seconde : barre de lecture de Spotify,
-    /// sinon mediaSession et l'élément audio ou vidéo.
+    /// Lit titre / artiste / pochette / temps deux fois par seconde : la barre de lecture de chaque site
+    /// (Spotify, YouTube Music, SoundCloud, Bandcamp), sinon mediaSession et l'élément audio ou vidéo.
     private static let watcher = """
     (function(){
       if (window.__tuner) return; window.__tuner = 1;
+      var host = location.hostname;
       function media(){
         var a = Array.from(document.querySelectorAll('video,audio'));
         (window.__tunerMedia || []).forEach(function(e){ if (a.indexOf(e) < 0) a.push(e); });
@@ -210,36 +211,70 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
       function q(sel){ return document.querySelector(sel); }
       function txt(sel){ var e = q(sel); return e ? (e.textContent || '').trim() : ''; }
       function secs(t){
-        if (!t) return 0; var n = t.replace('-', '').split(':').map(Number);
+        if (!t) return 0; var n = t.replace('-', '').trim().split(':').map(Number);
         return n.reduce(function(a, b){ return a * 60 + (isNaN(b) ? 0 : b); }, 0);
+      }
+      function bg(e){ if (!e) return ''; var m = /url\\(["']?([^"')]+)["']?\\)/.exec(e.style.backgroundImage || ''); return m ? m[1] : ''; }
+      // ce que montre la barre de lecture du site (champs vides = inconnus)
+      function site(){
+        var o = {};
+        if (host.indexOf('spotify') >= 0) {
+          var bar = q('[data-testid=now-playing-widget]'); if (!bar) return null;
+          o.t = txt('[data-testid=context-item-info-title]'); o.a = txt('[data-testid=context-item-info-subtitles]');
+          var img = bar.querySelector('img'); if (img) o.r = img.src;
+          var dur = txt('[data-testid=playback-duration]');
+          if (dur) { o.c = secs(txt('[data-testid=playback-position]')); o.d = secs(dur); o.dom = 1; }
+          var pp = q('[data-testid=control-button-playpause]');
+          if (pp) o.p = /pause/i.test(pp.getAttribute('aria-label') || '');
+        } else if (host.indexOf('youtube') >= 0) {
+          var yb = q('ytmusic-player-bar'); if (!yb) return null;
+          o.t = txt('ytmusic-player-bar .title');
+          o.a = (txt('ytmusic-player-bar .byline') || '').split('•')[0].trim();
+          var yi = q('ytmusic-player-bar img.image') || q('ytmusic-player-bar img'); if (yi) o.r = yi.src;
+          var ti = txt('ytmusic-player-bar .time-info');
+          if (ti.indexOf('/') > 0) { var x = ti.split('/'); o.c = secs(x[0]); o.d = secs(x[1]); }
+        } else if (host.indexOf('soundcloud') >= 0) {
+          var tl = q('.playbackSoundBadge__titleLink'); if (!tl) return null;
+          o.t = tl.getAttribute('title') || (tl.textContent || '').trim();
+          var al = q('.playbackSoundBadge__lightLink'); if (al) o.a = al.getAttribute('title') || (al.textContent || '').trim();
+          o.k = tl.getAttribute('href') || '';
+          o.r = bg(q('.playbackSoundBadge span[style*=background-image]')).replace('-t50x50', '-t500x500');
+          var sd = txt('.playbackTimeline__duration span[aria-hidden=true]');
+          if (sd) { o.c = secs(txt('.playbackTimeline__timePassed span[aria-hidden=true]')); o.d = secs(sd); }
+          var sp = q('.playControls__play'); if (sp) o.p = sp.classList.contains('playing');
+        } else if (host.indexOf('bandcamp') >= 0) {
+          o.t = txt('.track_info .title') || txt('.track_info .title-section .title');
+          o.a = txt('#name-section h3 span a') || txt('#band-name-location .title') || txt('.bd-artist');
+          var bi = q('#tralbumArt img'); if (bi) o.r = bi.src;
+          var be = txt('.track_info .time_total');
+          if (be) { o.c = secs(txt('.track_info .time_elapsed')); o.d = secs(be); }
+          if (!o.t) return null;
+        } else { return null; }
+        return o;
       }
       setInterval(function(){
         try {
           var els = media();
           var el = els.find(function(e){ return !e.paused && !e.ended; }) || els.find(function(e){ return e.currentSrc || e.src; });
-          var m = navigator.mediaSession && navigator.mediaSession.metadata;
-          var playing = !!(el && !el.paused && !el.ended) || (navigator.mediaSession && navigator.mediaSession.playbackState === 'playing');
-          var t = m ? (m.title || '') : '', a = m ? (m.artist || '') : '', art = '';
+          var ms = navigator.mediaSession, m = ms && ms.metadata;
+          var playing = !!(el && !el.paused && !el.ended) || (ms && ms.playbackState === 'playing');
+          var t = m ? (m.title || '') : '', a = m ? (m.artist || '') : '', art = '', link = '';
           if (m && m.artwork && m.artwork.length) art = m.artwork[m.artwork.length - 1].src || '';
-          var c = el ? el.currentTime : 0, d = (el && isFinite(el.duration)) ? el.duration : 0;
-          // Spotify : la barre « en cours » de la page fait foi
-          var bar = q('[data-testid=now-playing-widget]');
-          if (bar) {
-            var bt = txt('[data-testid=context-item-info-title]'), ba = txt('[data-testid=context-item-info-subtitles]');
-            if (bt) { t = bt; a = ba || a; }
-            var img = bar.querySelector('img'); if (img && img.src) art = img.src;
-            var pos = txt('[data-testid=playback-position]'), dur = txt('[data-testid=playback-duration]');
-            if (dur) { c = secs(pos); d = secs(dur); }
-            var pp = q('[data-testid=control-button-playpause]');
-            if (pp) {
-              var lab = (pp.getAttribute('aria-label') || '').toLowerCase();
-              playing = /pause/.test(lab);
-            }
+          var hasEl = !!(el && isFinite(el.duration) && el.duration > 0);
+          var c = hasEl ? el.currentTime : 0, d = hasEl ? el.duration : 0;
+          var src = (el && /^https?:/.test(el.currentSrc || '')) ? el.currentSrc : '';
+          var o = site();
+          if (o) {
+            if (o.t) { t = o.t; a = o.a || a; }
+            if (o.r) art = o.r;
+            if (o.k) link = o.k;
+            if (o.d && (o.dom || !hasEl)) { c = o.c; d = o.d; }
+            if (typeof o.p === 'boolean') playing = o.p;
           }
           if (!t) t = document.title;
-          window.webkit.messageHandlers.tuner.postMessage({ t: t, a: a, p: playing, r: art, c: c, d: d });
+          window.webkit.messageHandlers.tuner.postMessage({ t: t, a: a, p: playing, r: art, c: c, d: d, s: src, k: link });
         } catch(e) {}
-      }, 1000);
+      }, 500);
     })();
     """
 
@@ -248,7 +283,7 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
               let s = views.first(where: { $0.value.configuration.userContentController === ucc })?.key else { return }
         let w = WebNow(service: s, title: d["t"] as? String ?? "", artist: d["a"] as? String ?? "",
                        playing: d["p"] as? Bool ?? false, time: d["c"] as? Double ?? 0, duration: d["d"] as? Double ?? 0,
-                       art: d["r"] as? String ?? "")
+                       art: d["r"] as? String ?? "", src: d["s"] as? String ?? "", link: d["k"] as? String ?? "")
         if s == .spotify, w.playing { SpotifyApp.shared.isSource = false }   // le lecteur web reprend la main
         if s == .spotify, SpotifyApp.shared.isDriving { return }
         Player.shared.webUpdate(w)
@@ -272,14 +307,27 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
         case .pause: js = "Array.from(document.querySelectorAll('video,audio')).concat(window.__tunerMedia||[]).forEach(function(e){e.pause()})"
         case .next: js = "var b=document.querySelector('\(sel.next)'); if(b){b.click()}"
         case .previous: js = "var b=document.querySelector('\(sel.prev)'); if(b){b.click()}"
-        case .seek(let f): js = """
-            var r = document.querySelector('[data-testid=playback-progressbar] input[type=range]');
-            if (r) {
-              var set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-              set.call(r, String(Math.round((Number(r.max) || 0) * \(f))));
-              r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true }));
-            } else { var e = \(media); if (e && isFinite(e.duration)) { e.currentTime = e.duration * \(f); } }
-            """
+        case .seek(let f):
+            switch s {
+            case .spotify: js = """
+                var r = document.querySelector('[data-testid=playback-progressbar] input[type=range]');
+                if (r) {
+                  var set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                  set.call(r, String(Math.round((Number(r.max) || 0) * \(f))));
+                  r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                """
+            case .soundcloud: js = """
+                var w = document.querySelector('.playbackTimeline__progressWrapper');
+                if (w) {
+                  var b = w.getBoundingClientRect(), x = b.left + b.width * \(f), y = b.top + b.height / 2;
+                  ['mousedown', 'mouseup', 'click'].forEach(function(t){
+                    w.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, view: window }));
+                  });
+                } else { var e = \(media); if (e && isFinite(e.duration)) { e.currentTime = e.duration * \(f); } }
+                """
+            default: js = "var e = \(media); if (e && isFinite(e.duration)) { e.currentTime = e.duration * \(f); }"
+            }
         }
         v.evaluateJavaScript(js, completionHandler: nil)
     }

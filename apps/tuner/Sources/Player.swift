@@ -12,6 +12,10 @@ struct WebNow: Equatable {
     var duration: Double
     /// Pochette (URL https) du morceau en cours, vide si inconnue.
     var art: String = ""
+    /// Adresse directe du fichier audio quand le site en expose une (Bandcamp), sinon vide.
+    var src: String = ""
+    /// Lien de la page du morceau (SoundCloud), pour lire sa waveform.
+    var link: String = ""
 }
 
 struct NowPlaying: Equatable {
@@ -55,6 +59,12 @@ final class Player: ObservableObject {
     @Published var hasVideo = false
     /// Source active : un onglet web (Spotify, YouTube Music, Bandcamp) plutôt que VLC.
     @Published var web: WebNow?
+    /// Waveform du morceau web : la vraie (Bandcamp, SoundCloud) ou une forme fixe propre au morceau.
+    @Published var webPeaks: [Float]?
+    private var webPeaksKey = ""
+    private var webPeakCache: [String: [Float]] = [:]
+    private var webSeekLast = Date.distantPast
+    private var webSeekPending: Double?
 
     /// Surface vidéo partagée (VLC dessine dedans).
     let videoView: NSView = {
@@ -135,8 +145,56 @@ final class Player: ObservableObject {
         if w.playing, vlc.isPlaying { vlc.pause(); isPlaying = false }
         var key = w; key.time = 0; key.duration = 0
         if web != key { web = key }
-        time = w.time
         duration = w.duration
+        // juste après un clic dans la barre, on garde la position demandée le temps que le site suive
+        if Date() < seekHoldUntil && abs(w.time - seekTarget) > 2 {
+        } else {
+            seekHoldUntil = .distantPast
+            // le temps avance en douceur entre deux lectures de la page ; on ne recale que s'il dérive
+            if abs(clock.time - w.time) > 1.2 || !w.playing { time = w.time }
+        }
+        loadWebPeaks(w)
+    }
+
+    private func loadWebPeaks(_ w: WebNow) {
+        let key = "\(w.service.rawValue)|\(w.artist)|\(w.title)"
+        guard !w.title.isEmpty, key != webPeaksKey else { return }
+        webPeaksKey = key
+        if let c = webPeakCache[key] { webPeaks = c; return }
+        webPeaks = WebWave.shape(seed: key)
+        Task { [weak self] in
+            guard let p = await WebWave.real(for: w) else { return }
+            await MainActor.run {
+                guard let self else { return }
+                self.webPeakCache[key] = p
+                if self.webPeaksKey == key { self.webPeaks = p }
+            }
+        }
+    }
+
+    /// Avance dans un morceau web : affichage tout de suite, ordre au site au plus toutes les 0,12 s.
+    private func webSeek(_ s: WebService, _ fraction: Double) {
+        let f = max(0, min(1, fraction))
+        if duration > 0 {
+            seekTarget = f * duration
+            clock.time = seekTarget
+            seekHoldUntil = Date().addingTimeInterval(2.5)
+        }
+        if Date().timeIntervalSince(webSeekLast) >= 0.12 {
+            webSeekLast = Date(); webSeekPending = nil
+            WebStore.shared.control(s, .seek(f))
+        } else {
+            let first = webSeekPending == nil
+            webSeekPending = f
+            if first {
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 130_000_000)
+                    guard let self, let p = self.webSeekPending else { return }
+                    self.webSeekPending = nil; self.webSeekLast = Date()
+                    WebStore.shared.control(s, .seek(p))
+                }
+            }
+        }
     }
 
     func togglePlay() {
@@ -172,7 +230,7 @@ final class Player: ObservableObject {
     }
 
     func seek(to fraction: Double) {
-        if let w = web { WebStore.shared.control(w.service, .seek(fraction)); return }
+        if let w = web { webSeek(w.service, fraction); return }
         guard let n = now, !n.isLive else { return }
         let f = max(0, min(1, fraction))
         // Affichage tout de suite, sans attendre VLC ; le tick ignore l'ancienne position le temps que VLC suive.
@@ -238,7 +296,11 @@ final class Player: ObservableObject {
     // MARK: Boucle
 
     private func tick() {
-        guard now != nil, web == nil else { return }
+        if let w = web {
+            if w.playing, duration > 0, clock.time < duration { clock.time = min(duration, clock.time + 0.05) }
+            return
+        }
+        guard now != nil else { return }
         let vt: VLCTime? = vlc.time
         let ms = Double(vt?.intValue ?? 0)
         if ms > 0 {
