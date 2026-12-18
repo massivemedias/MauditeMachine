@@ -197,6 +197,40 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
     })();
     """
 
+    /// Masque la barre de lecture de chaque site : la barre du bas de Tuner la remplace.
+    /// Elle reste dans la page (invisible), donc Tuner continue de la lire et de la piloter.
+    private static let hideBarsCSS = """
+    html.tuner-hide [data-testid=now-playing-bar], html.tuner-hide .Root__now-playing-bar {
+      height: 0 !important; min-height: 0 !important; max-height: 0 !important; overflow: hidden !important;
+      padding: 0 !important; margin: 0 !important; border: 0 !important; opacity: 0 !important; }
+    html.tuner-hide ytmusic-player-bar, html.tuner-hide #player-bar-background {
+      transform: translateY(160%) !important; opacity: 0 !important; pointer-events: none !important; }
+    html.tuner-hide ytmusic-app-layout { --ytmusic-player-bar-height: 0px !important; }
+    html.tuner-hide .playControls {
+      transform: translateY(160%) !important; opacity: 0 !important; pointer-events: none !important; }
+    """
+
+    private static func hideBarsScript(_ on: Bool) -> String {
+        let css = hideBarsCSS.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "`", with: "")
+        return """
+        (function(){
+          var st = document.getElementById('tuner-hide-css');
+          if (!st) { st = document.createElement('style'); st.id = 'tuner-hide-css'; st.textContent = `\(css)`; document.documentElement.appendChild(st); }
+          document.documentElement.classList.toggle('tuner-hide', \(on ? "true" : "false"));
+        })();
+        """
+    }
+
+    /// Barres de lecture des sites cachées (réglage gardé).
+    var hideSiteBars: Bool {
+        get { UserDefaults.standard.object(forKey: "hideSiteBars") as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "hideSiteBars")
+            let js = WebStore.hideBarsScript(newValue)
+            for wv in views.values { wv.evaluateJavaScript(js, completionHandler: nil) }
+        }
+    }
+
     /// Lit titre / artiste / pochette / temps deux fois par seconde : la barre de lecture de chaque site
     /// (Spotify, YouTube Music, SoundCloud, Bandcamp), sinon mediaSession et l'élément audio ou vidéo.
     private static let watcher = """
@@ -252,8 +286,24 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
         } else { return null; }
         return o;
       }
+      // secours si la page refuse la feuille de style : styles posés directement sur les barres
+      function hideBars(){
+        var on = document.documentElement.classList.contains('tuner-hide');
+        var rules = [
+          ['[data-testid=now-playing-bar], .Root__now-playing-bar', { height: '0', 'min-height': '0', 'max-height': '0', overflow: 'hidden', padding: '0', opacity: '0' }],
+          ['ytmusic-player-bar, #player-bar-background, .playControls', { transform: 'translateY(160%)', opacity: '0', 'pointer-events': 'none' }]
+        ];
+        rules.forEach(function(r){
+          document.querySelectorAll(r[0]).forEach(function(e){
+            Object.keys(r[1]).forEach(function(k){
+              if (on) e.style.setProperty(k, r[1][k], 'important'); else e.style.removeProperty(k);
+            });
+          });
+        });
+      }
       setInterval(function(){
         try {
+          hideBars();
           var els = media();
           if (typeof window.__tunerVol === 'number') {
             els.forEach(function(e){ if (Math.abs(e.volume - window.__tunerVol) > 0.005) e.volume = window.__tunerVol; });
@@ -409,6 +459,7 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
         cfg.preferences.isElementFullscreenEnabled = true
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = true
         cfg.userContentController.addUserScript(WKUserScript(source: WebStore.hook, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        cfg.userContentController.addUserScript(WKUserScript(source: WebStore.hideBarsScript(hideSiteBars), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         cfg.userContentController.addUserScript(WKUserScript(source: "window.__tunerVol = \(String(format: "%.3f", Player.shared.volume));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         cfg.userContentController.addUserScript(WKUserScript(source: WebStore.watcher, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         cfg.userContentController.add(self, name: "tuner")
@@ -427,6 +478,7 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
 struct WebPane: View {
     let service: WebService
     @State private var reloadTick = 0
+    @State private var hideBars = WebStore.shared.hideSiteBars
 
     var body: some View {
         VStack(spacing: 0) {
@@ -443,6 +495,10 @@ struct WebPane: View {
                     .help("Accueil")
                 Button { WebStore.shared.openInSafari(service) } label: { Image(systemName: "safari") }
                     .help("Ouvrir dans Safari")
+                Button {
+                    hideBars.toggle(); WebStore.shared.hideSiteBars = hideBars
+                } label: { Image(systemName: hideBars ? "rectangle" : "rectangle.bottomhalf.inset.filled") }
+                    .help(hideBars ? "Afficher la barre de lecture du site" : "Cacher la barre de lecture du site")
             }
             .buttonStyle(.borderless)
             .padding(.horizontal, 16).padding(.vertical, 10)
