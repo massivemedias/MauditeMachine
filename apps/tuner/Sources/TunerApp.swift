@@ -4,6 +4,28 @@ import Foundation
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// Retour de la connexion Spotify faite dans Chrome (tuner-login://spotify?code=...).
+    /// Capté ici avant SwiftUI, pour ne pas ouvrir une deuxième fenêtre.
+    func applicationWillFinishLaunching(_ notification: Notification) { installURLHandler() }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        installURLHandler()   // reposé après SwiftUI, qui installe aussi le sien
+        SpotifyApp.shared.start()
+    }
+    private func installURLHandler() {
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleURL(_:reply:)),
+                                                     forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
+    }
+    @objc func handleURL(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        guard let s = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue, let url = URL(string: s) else { return }
+        if url.scheme == SpotifyAuth.scheme {
+            Task { @MainActor in
+                NSApp.activate(ignoringOtherApps: true)
+                await SpotifyAuth.shared.handleCallback(url)
+            }
+        } else if url.isFileURL {
+            Library.shared.importURLs([url], playFirst: true)
+        }
+    }
     func application(_ application: NSApplication, open urls: [URL]) {
         Library.shared.importURLs(urls, playFirst: true)
     }

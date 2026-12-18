@@ -2,18 +2,19 @@ import SwiftUI
 import WebKit
 
 enum WebService: String, CaseIterable, Identifiable {
-    case spotify, youtube, bandcamp
+    case spotify, youtube, soundcloud, bandcamp
     var id: String { rawValue }
     var title: String {
-        switch self { case .spotify: "Spotify"; case .youtube: "YouTube Music"; case .bandcamp: "Bandcamp" }
+        switch self { case .spotify: "Spotify"; case .youtube: "YouTube Music"; case .soundcloud: "SoundCloud"; case .bandcamp: "Bandcamp" }
     }
     var icon: String {
-        switch self { case .spotify: "headphones"; case .youtube: "play.rectangle"; case .bandcamp: "opticaldisc" }
+        switch self { case .spotify: "headphones"; case .youtube: "play.rectangle"; case .soundcloud: "cloud"; case .bandcamp: "opticaldisc" }
     }
     var home: URL {
         switch self {
         case .spotify: URL(string: "https://open.spotify.com/content-feed")!   // nouveautés des artistes suivis
         case .youtube: URL(string: "https://music.youtube.com/")!
+        case .soundcloud: URL(string: "https://soundcloud.com/discover")!
         case .bandcamp: URL(string: "https://bandcamp.com/")!
         }
     }
@@ -59,11 +60,13 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
 
     /// Boutons de chaque site, puis l'élément média en secours.
     func control(_ s: WebService, _ c: Command) {
+        if s == .spotify, SpotifyApp.shared.isDriving { SpotifyApp.shared.control(c); return }
         guard let v = views[s] else { return }
         let sel: (toggle: String, next: String, prev: String)
         switch s {
         case .spotify: sel = ("[data-testid=control-button-playpause]", "[data-testid=control-button-skip-forward]", "[data-testid=control-button-skip-back]")
         case .youtube: sel = ("#play-pause-button", ".next-button", ".previous-button")
+        case .soundcloud: sel = (".playControls__play", ".skipControl__next", ".skipControl__previous")
         case .bandcamp: sel = (".playbutton, .play-pause, .playpause", ".nextbutton, .next-track", ".prevbutton, .prev-track")
         }
         let media = "Array.from(document.querySelectorAll('video,audio')).find(function(e){return e.currentSrc;})"
@@ -78,7 +81,10 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
         v.evaluateJavaScript(js, completionHandler: nil)
     }
 
-    func pauseAll() { for s in views.keys { control(s, .pause) } }
+    func pauseAll() {
+        for s in views.keys where s != .spotify || !SpotifyApp.shared.isDriving { control(s, .pause) }
+        SpotifyApp.shared.pauseIfPlaying()
+    }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {

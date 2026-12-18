@@ -102,7 +102,7 @@ struct ContentView: View {
         case .radios:
             RadiosView()
         case .web(let s):
-            WebPane(service: s)
+            if s == .spotify { SpotifyPane() } else { WebPane(service: s) }
         case .playlist(let id):
             if let p = library.playlists.first(where: { $0.id == id }) {
                 TrackListView(title: p.name, tracks: library.tracks(in: p), playlistID: id, search: $search)

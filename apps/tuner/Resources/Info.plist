@@ -15,6 +15,14 @@
   <key>NSHighResolutionCapable</key><true/>
   <key>NSHumanReadableCopyright</key><string>Maudite Machine</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
+  <key>NSAppleEventsUsageDescription</key><string>Tuner pilote l'app Spotify (lecture, pause, suivant) et affiche le morceau en cours.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>com.mauditemachine.tuner.login</string>
+      <key>CFBundleURLSchemes</key><array><string>tuner-login</string></array>
+    </dict>
+  </array>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>
