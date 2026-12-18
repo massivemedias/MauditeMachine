@@ -18,19 +18,26 @@ struct ContentView: View {
     @State private var askNewPlaylist = false
     @State private var dropTargeted = false
 
+    @ObservedObject private var mode = AppMode.shared
+
     var body: some View {
         VStack(spacing: 0) {
             TunerHeader(search: $search)
-            NavigationSplitView {
-                sidebar
-            } detail: {
-                detail
-                    .background(Theme.bg)
-            }
-            .toolbar(.hidden)
-            .id(appearance.key)
-            PlayerBar()
+            if mode.decks {
+                // MM-DECKS dans la fenêtre de Tuner, à la place des listes (Mika)
+                DecksWindowView()
+            } else {
+                NavigationSplitView {
+                    sidebar
+                } detail: {
+                    detail
+                        .background(Theme.bg)
+                }
+                .toolbar(.hidden)
                 .id(appearance.key)
+                PlayerBar()
+                    .id(appearance.key)
+            }
         }
         .tint(appearance.accent)
         .ignoresSafeArea(.container, edges: .top)

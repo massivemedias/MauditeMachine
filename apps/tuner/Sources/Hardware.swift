@@ -149,8 +149,16 @@ struct Knob: View {
 }
 
 /// En-tête : logotype MAUDITE MACHINE + "TUNER" espacé, comme l'en-tête de MM-RYTM.
+/// Ce que montre la fenêtre de Tuner : la bibliothèque ou MM-DECKS.
+@MainActor
+final class AppMode: ObservableObject {
+    static let shared = AppMode()
+    @Published var decks = false
+}
+
 struct TunerHeader: View {
     @Binding var search: String
+    @ObservedObject private var mode = AppMode.shared
     @EnvironmentObject var appearance: Appearance
     @State private var showColors = false
     var body: some View {
@@ -160,6 +168,12 @@ struct TunerHeader: View {
                 .accessibilityLabel("Maudite Machine")
             Text("Tuner").font(.system(size: 13, weight: .bold)).foregroundStyle(appearance.accent)
             Spacer()
+            if mode.decks {
+                Button { mode.decks = false } label: { FAGlyph(code: FAI.close, size: 13) }
+                    .buttonStyle(HardwareKeyStyle(width: 44, height: 30, corner: 6))
+                    .help("Revenir à Tuner")
+                    .accessibilityLabel("Revenir à Tuner")
+            }
             Button { showColors.toggle() } label: {
                 FAGlyph(code: 0xf0c9, size: 13)
             }
@@ -167,6 +181,7 @@ struct TunerHeader: View {
                 .help("Paramètres")
                 .accessibilityLabel("Paramètres")
                 .popover(isPresented: $showColors, arrowEdge: .bottom) { SettingsMenu(close: { showColors = false }).environmentObject(appearance).frame(width: 460) }
+            if !mode.decks {
             HStack(spacing: 6) {
                 FAGlyph(code: 0xf002, size: 11).foregroundStyle(Theme.muted)
                 TextField("Rechercher", text: $search).textFieldStyle(.plain)
@@ -175,6 +190,7 @@ struct TunerHeader: View {
             .background(RoundedRectangle(cornerRadius: 7).fill(Color(white: 0.05)))
             .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color(white: 0.16), lineWidth: 1))
             .frame(width: 240)
+            }
         }
         .padding(.leading, 86).padding(.trailing, 16)
         .frame(height: 46)
@@ -273,7 +289,7 @@ struct SettingsMenu: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 MenuRow(num: 1, title: "EDITEUR DE WAVE") { openWindow(id: "editor"); close() }
-                MenuRow(num: 2, title: "MM-DECKS") { openWindow(id: "decks"); close() }
+                MenuRow(num: 2, title: AppMode.shared.decks ? "RETOUR A TUNER" : "MM-DECKS") { AppMode.shared.decks.toggle(); close() }
                 MenuRow(num: 3, title: "INFOS DU MORCEAU", enabled: canInfo) { openWindow(id: "info"); close() }
                     .help(canInfo ? "Fréquence, bits, niveaux, LUFS (Cmd + I)" : "Lance un morceau local pour voir ses infos")
 

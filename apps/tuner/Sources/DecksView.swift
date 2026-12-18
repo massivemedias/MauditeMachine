@@ -10,7 +10,6 @@ struct DecksWindowView: View {
     var body: some View {
         DecksFaceRep()
             .background(Color(red: 0.027, green: 0.027, blue: 0.027))
-            .background(WindowFitter())
             .onAppear { DecksEngine.shared.start() }
             .onDisappear { DecksEngine.shared.stopAll() }
     }
@@ -459,7 +458,12 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil { timer?.invalidate(); timer = nil }
+        if window == nil { timer?.invalidate(); timer = nil; return }
+        if timer == nil {
+            let t = Timer(timeInterval: 1.0 / 30, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+            RunLoop.main.add(t, forMode: .common)
+            timer = t
+        }
     }
 
     // MARK: Échelle

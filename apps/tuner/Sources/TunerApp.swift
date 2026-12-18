@@ -81,8 +81,8 @@ struct TunerApp: App {
                     // dans l'éditeur de wave, espace lit / arrête la boucle ; dans MM-DECKS, la dernière platine touchée
                     switch NSApp.keyWindow?.title {
                     case "Éditeur de wave": EditorModel.shared.togglePlay()
-                    case "MM-DECKS": DecksUI.spaceKey()
-                    default: player.togglePlay()
+                    default:
+                        if AppMode.shared.decks { DecksUI.spaceKey() } else { player.togglePlay() }
                     }
                 }
                     .keyboardShortcut(.space, modifiers: [])
@@ -109,12 +109,6 @@ struct TunerApp: App {
             InfoWindow().environmentObject(player).preferredColorScheme(.dark)
         }
         .windowResizability(.contentSize)
-        Window("MM-DECKS", id: "decks") {
-            DecksWindowView()
-                .preferredColorScheme(.dark)
-                .frame(minWidth: 960, minHeight: 500)
-        }
-        .defaultSize(width: 1600, height: 830)
         Settings {
             ColorSettings().environmentObject(appearance).preferredColorScheme(.dark).padding(24).frame(width: 460)
         }
