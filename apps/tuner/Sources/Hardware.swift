@@ -27,11 +27,10 @@ enum Radicals {
 /// La plaque d'alu noir de MM-DECKS, avec ses quatre vis.
 struct DeckPlate: View {
     var body: some View {
-        ZStack {
-            Color(red: 0.045, green: 0.045, blue: 0.05)
-            Asset.deck("panel-mixer", "jpg").resizable().interpolation(.high).aspectRatio(contentMode: .fill)
-        }
-        .clipped()
+        // la photo remplit la barre sans jamais en sortir (Color donne la taille, l'image est rognée dedans)
+        Color(red: 0.045, green: 0.045, blue: 0.05)
+            .overlay(Asset.deck("panel-mixer", "jpg").resizable().interpolation(.high).aspectRatio(contentMode: .fill))
+            .clipped()
         .overlay(alignment: .topLeading) { screw.padding(7) }
         .overlay(alignment: .topTrailing) { screw.padding(7) }
         .overlay(alignment: .bottomLeading) { screw.padding(7) }
