@@ -58,15 +58,19 @@ struct PlayerBar: View {
                 Spacer(minLength: 8)
                 HStack(alignment: .center, spacing: 8) {
                     LabeledKey(legend: "Aléatoire", led: player.shuffle, width: 44, height: 32, action: { player.toggleShuffle() }) {
-                        Text("SHUF")
+                        FAGlyph(code: FAI.shuffle)
+                    }
+                    LabeledKey(legend: player.repeatMode.help + " (clic : mode suivant)", lit: player.repeatMode != .auto, width: 44, height: 32,
+                               action: { player.cycleRepeat() }) {
+                        RepeatGlyph(mode: player.repeatMode)
                     }
                     LabeledKey(legend: "Précédent", width: 44, height: 32, action: { player.previous() }) {
-                        Image(systemName: "backward.end").font(.system(size: 12, weight: .semibold))
+                        FAGlyph(code: FAI.previous, size: 12)
                     }
                     PlayKey(playing: player.playingNow, action: { player.togglePlay() }, size: 44)
                         .padding(.vertical, -6)
                     LabeledKey(legend: "Suivant", width: 44, height: 32, action: { player.next() }) {
-                        Image(systemName: "forward.end").font(.system(size: 12, weight: .semibold))
+                        FAGlyph(code: FAI.next, size: 12)
                     }
                 }
                 Spacer(minLength: 8)

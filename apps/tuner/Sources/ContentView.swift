@@ -145,6 +145,7 @@ struct TrackListView: View {
     @Binding var search: String
     @State private var selection = Set<UUID>()
     @State private var sortOrder = [KeyPathComparator(\Track.name)]
+    @Environment(\.openWindow) private var openWindow
     @State private var sorted = false
 
     private var shown: [Track] {
@@ -216,6 +217,9 @@ struct TrackListView: View {
         }
         if let id = ids.first, let t = tracks.first(where: { $0.id == id }) {
             Button("Afficher dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([t.url]) }
+            if t.kind == .audio {
+                Button("Ouvrir dans l'éditeur de wave") { EditorModel.shared.open(url: t.url, title: t.name); openWindow(id: "editor") }
+            }
         }
         Divider()
         if let pid = playlistID {

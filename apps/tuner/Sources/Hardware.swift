@@ -226,9 +226,24 @@ struct ColorSettings: View {
 /// Menu hamburger : tous les paramètres de l'app au même endroit.
 struct SettingsMenu: View {
     @ObservedObject private var library = Library.shared
+    @Environment(\.openWindow) private var openWindow
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                Button { openWindow(id: "editor") } label: {
+                    HStack(spacing: 12) {
+                        FAGlyph(code: FAI.wave, size: 18).foregroundStyle(Theme.red)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("ÉDITEUR DE WAVE").font(.system(size: 13, weight: .bold)).tracking(2)
+                            Text("Loops, isolation rythmique / basse / voix, enregistrement").font(.system(size: 10)).foregroundStyle(Theme.muted)
+                        }
+                        Spacer()
+                    }
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.12)))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
                 Text("PARAMÈTRES").font(.system(size: 15, weight: .bold)).tracking(3)
                 ColorSettings()
                 Divider()

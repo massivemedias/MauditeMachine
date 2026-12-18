@@ -1,0 +1,976 @@
+import SwiftUI
+import AppKit
+import AVFoundation
+import UniformTypeIdentifiers
+
+/// Sélection dans l'éditeur, en échantillons [a, b).
+struct EdSel: Equatable {
+    var a: Int
+    var b: Int
+    var len: Int { b - a }
+}
+
+/// Éditeur de wave : ouvrir un morceau local ou enregistrer ce que joue le Mac, choisir une boucle calée
+/// sur les temps, isoler rythmique / basse / voix / mélodie, écouter en boucle et exporter en WAV.
+@MainActor
+final class EditorModel: ObservableObject {
+    static let shared = EditorModel()
+
+    @Published var title = ""
+    @Published private(set) var clip: Clip?
+    @Published private(set) var summary = WaveSummary()
+    @Published private(set) var stems: Stems?
+    @Published private(set) var stemSummaries: [WaveSummary] = []
+    /// Début des parties isolées dans le morceau (isolation faite sur une sélection).
+    @Published private(set) var stemOffset = 0
+    @Published var stemOn: [Bool] = [true, true, true, true]
+    @Published var separating: Double?
+    @Published var bpm: Double?
+    @Published var firstBeat: Double = 0
+    @Published var snap = true
+    @Published var loop = true
+    @Published var fade = true
+    @Published var selection: EdSel?
+    @Published var viewStart = 0
+    @Published var viewEnd = 1
+    @Published var playhead = 0
+    @Published private(set) var playing = false
+    @Published var message = ""
+    @Published var askPrivacy = false
+    @Published var exports: [URL] = []
+    @Published private(set) var loading = false
+    @Published private(set) var recording = false
+    @Published var recSeconds = 0.0
+    @Published var recLevel: Float = 0
+
+    private var clipID = UUID()
+    private var sepRunning = false
+    private lazy var engine = AVAudioEngine()
+    private lazy var node = AVAudioPlayerNode()
+    private var connectedRate = 0.0
+    private var timer: Timer?
+    // lecture en cours : premier segment [playFrom, playEnd) puis boucle [loopA, loopB) répétée
+    private var playFrom = 0, playEnd = 0, loopA = 0, loopB = 0, looping = false
+    private let recorder = SystemRecorder()
+    private var recTimer: Timer?
+    private var recTitle = ""
+
+    var sampleRate: Double { clip?.sampleRate ?? 44_100 }
+    var count: Int { clip?.count ?? 0 }
+    var beatLen: Double? { bpm.map { 60 / $0 * sampleRate } }
+
+    // MARK: Ouvrir
+
+    func open(url: URL, title: String? = nil, at seconds: Double = 0) {
+        stop()
+        loading = true
+        message = ""
+        let name = title ?? url.deletingPathExtension().lastPathComponent
+        Task.detached(priority: .userInitiated) {
+            do {
+                let c = try Clip.load(url)
+                let s = WaveSummary(l: c.l, r: c.r)
+                await MainActor.run { EditorModel.shared.setClip(c, summary: s, title: name, at: seconds) }
+            } catch {
+                await MainActor.run {
+                    EditorModel.shared.loading = false
+                    EditorModel.shared.message = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func openPanel() {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [.audio]
+        p.allowsMultipleSelection = false
+        if p.runModal() == .OK, let u = p.url { open(url: u) }
+    }
+
+    /// Le morceau local qui joue dans Tuner, à la position où il en est.
+    func openNowPlaying() {
+        let pl = Player.shared
+        if pl.web != nil {
+            message = "Le son des sites ne se lit pas directement : lance le morceau puis appuie sur REC pour l'enregistrer."
+            return
+        }
+        guard let n = pl.now, !n.isLive, n.kind == .audio else {
+            message = "Aucun morceau local en lecture."
+            return
+        }
+        open(url: n.url, title: n.title, at: pl.time)
+    }
+
+    private func setClip(_ c: Clip, summary s: WaveSummary, title name: String, at seconds: Double) {
+        clipID = UUID()
+        sepRunning = false
+        separating = nil
+        clip = c
+        summary = s
+        stems = nil
+        stemSummaries = []
+        stemOn = [true, true, true, true]
+        selection = nil
+        viewStart = 0
+        viewEnd = max(1, c.count)
+        playhead = max(0, min(c.count - 1, Int(seconds * c.sampleRate)))
+        title = name
+        loading = false
+        bpm = nil
+        firstBeat = 0
+        let id = clipID
+        Task.detached(priority: .utility) {
+            let r = BeatDetector.detect(c)
+            await MainActor.run {
+                let m = EditorModel.shared
+                guard m.clipID == id, let r else { return }
+                m.bpm = r.bpm
+                m.firstBeat = r.firstBeat
+            }
+        }
+    }
+
+    // MARK: Grille et sélection
+
+    func snapped(_ f: Int) -> Int {
+        guard snap, let bl = beatLen, bl > 1 else { return max(0, min(count, f)) }
+        let o = firstBeat * sampleRate
+        let k = ((Double(f) - o) / bl).rounded()
+        return max(0, min(count, Int((o + k * bl).rounded())))
+    }
+
+    /// Boucle de n mesures (4 temps) à partir du début de la sélection ou de la tête de lecture.
+    func setBars(_ n: Double) {
+        guard clip != nil else { return }
+        guard let bl = beatLen else { message = "Tempo pas encore détecté."; return }
+        let a = selection?.a ?? snapped(playhead)
+        let b = min(count, a + Int((n * 4 * bl).rounded()))
+        guard b > a else { return }
+        selection = EdSel(a: a, b: b)
+        if a < viewStart || b > viewEnd { zoomToSelection() }
+        selectionChanged()
+    }
+
+    func scaleSelection(_ k: Double) {
+        guard let s = selection else { return }
+        let b = min(count, s.a + max(64, Int((Double(s.len) * k).rounded())))
+        selection = EdSel(a: s.a, b: b)
+        selectionChanged()
+    }
+
+    /// Décale la boucle d'un temps (ou d'un dixième de seconde sans tempo).
+    func nudge(_ dir: Int) {
+        guard let s = selection else { return }
+        let step = Int((beatLen ?? sampleRate / 10).rounded()) * dir
+        let a = max(0, min(count - s.len, s.a + step))
+        selection = EdSel(a: a, b: a + s.len)
+        selectionChanged()
+    }
+
+    func selectionChanged() {
+        if let s = selection, s.len < 64 { selection = nil }
+        if playing { restart(from: selection?.a ?? currentFrame()) }
+    }
+
+    func click(at f: Int) {
+        playhead = max(0, min(count - 1, f))
+        if let s = selection, f < s.a || f >= s.b { selection = nil }
+        if playing { restart(from: playhead) }
+    }
+
+    var selectionText: String {
+        guard let s = selection else { return "Glisse sur la wave pour choisir une boucle" }
+        let secs = Double(s.len) / sampleRate
+        var t = String(format: "%@ - %@  ·  %.3f s", clock(s.a), clock(s.b), secs)
+        if let bl = beatLen {
+            let beats = Double(s.len) / bl
+            if abs(beats - beats.rounded()) < 0.03 {
+                let bt = Int(beats.rounded())
+                t += bt % 4 == 0 ? "  ·  \(bt / 4) mesure\(bt / 4 > 1 ? "s" : "")" : "  ·  \(bt) temps"
+            } else {
+                t += String(format: "  ·  %.2f temps", beats)
+            }
+        }
+        return t
+    }
+
+    func clock(_ f: Int) -> String {
+        let s = Double(f) / sampleRate
+        let m = Int(s) / 60
+        return String(format: "%d:%06.3f", m, s - Double(m * 60))
+    }
+
+    // MARK: Zoom
+
+    func zoom(_ k: Double, around center: Int? = nil) {
+        guard count > 0 else { return }
+        let c = center ?? (selection.map { ($0.a + $0.b) / 2 } ?? playhead)
+        let span = max(512, min(count, Int(Double(viewEnd - viewStart) * k)))
+        var a = c - span / 2
+        a = max(0, min(count - span, a))
+        viewStart = a
+        viewEnd = a + span
+    }
+
+    func zoomToSelection() {
+        guard let s = selection else { return }
+        let pad = max(256, s.len / 8)
+        viewStart = max(0, s.a - pad)
+        viewEnd = min(count, s.b + pad)
+    }
+
+    func zoomAll() { viewStart = 0; viewEnd = max(1, count) }
+
+    func pan(toCenter f: Int) {
+        let span = viewEnd - viewStart
+        let a = max(0, min(count - span, f - span / 2))
+        viewStart = a
+        viewEnd = a + span
+    }
+
+    // MARK: Isolation des parties
+
+    func separate() {
+        guard let c = clip, !sepRunning else { return }
+        var range = 0..<c.count
+        if let s = selection, Double(s.len) > c.sampleRate { range = s.a..<s.b }
+        if Double(range.count) / c.sampleRate > Separator.maxSeconds {
+            message = EditorError.tooLong.localizedDescription
+            return
+        }
+        sepRunning = true
+        separating = 0
+        message = ""
+        let id = clipID
+        let l = Array(c.l[range]), r = Array(c.r[range]), sr = c.sampleRate
+        Task.detached(priority: .userInitiated) {
+            let st = Separator.run(l: l, r: r, sampleRate: sr) { p in
+                Task { @MainActor in
+                    let m = EditorModel.shared
+                    if m.sepRunning && m.clipID == id { m.separating = p }
+                }
+            }
+            let sums = (0..<StemKind.allCases.count).map { WaveSummary(l: st.l[$0], r: st.r[$0]) }
+            await MainActor.run {
+                let m = EditorModel.shared
+                guard m.clipID == id else { return }
+                m.sepRunning = false
+                m.separating = nil
+                m.stems = st
+                m.stemOffset = range.lowerBound
+                m.stemSummaries = sums
+                m.stemOn = [true, true, true, true]
+                if m.playing { m.restart(from: m.currentFrame()) }
+            }
+        }
+    }
+
+    func toggleStem(_ i: Int, solo: Bool) {
+        if solo {
+            let only = stemOn.enumerated().allSatisfy { $0.offset == i ? $0.element : !$0.element }
+            stemOn = only ? [true, true, true, true] : (0..<4).map { $0 == i }
+        } else {
+            stemOn[i].toggle()
+        }
+        if playing { restart(from: currentFrame()) }
+    }
+
+    /// Le son à jouer ou exporter sur [range) : le morceau, ou la somme des parties allumées.
+    func mix(_ range: Range<Int>, only: Int? = nil) -> ([Float], [Float]) {
+        guard let c = clip else { return ([], []) }
+        let lo = max(0, range.lowerBound), hi = min(c.count, range.upperBound)
+        guard hi > lo else { return ([], []) }
+        var on = stemOn
+        if let o = only { on = (0..<4).map { $0 == o } }
+        guard let st = stems, on.contains(false) || only != nil else {
+            return (Array(c.l[lo..<hi]), Array(c.r[lo..<hi]))
+        }
+        var l = [Float](repeating: 0, count: hi - lo), r = l
+        let sl = st.l[0].count
+        for i in lo..<hi {
+            let j = i - stemOffset
+            if j >= 0 && j < sl {
+                var a: Float = 0, b: Float = 0
+                for s in 0..<4 where on[s] { a += st.l[s][j]; b += st.r[s][j] }
+                l[i - lo] = a; r[i - lo] = b
+            } else {
+                l[i - lo] = only == nil ? c.l[i] : 0
+                r[i - lo] = only == nil ? c.r[i] : 0
+            }
+        }
+        return (l, r)
+    }
+
+    /// La boucle telle qu'elle sera jouée et exportée : la fin fondue dans ce qui précède le début (8 ms),
+    /// pour que le raccord soit inaudible.
+    func loopAudio(_ s: EdSel, only: Int? = nil) -> ([Float], [Float]) {
+        var (l, r) = mix(s.a..<s.b, only: only)
+        let xf = min(Int(0.008 * sampleRate), s.len / 4, s.a)
+        if fade, xf > 8 {
+            let (pl, pr) = mix((s.a - xf)..<s.a, only: only)
+            let n = l.count
+            for i in 0..<xf {
+                let g = Float(i + 1) / Float(xf + 1)          // 0 -> 1 vers la fin
+                let k = n - xf + i
+                l[k] = l[k] * (1 - g) + pl[i] * g
+                r[k] = r[k] * (1 - g) + pr[i] * g
+            }
+        }
+        return (l, r)
+    }
+
+    // MARK: Lecture
+
+    func togglePlay() { playing ? stop() : play() }
+
+    func play() {
+        guard clip != nil else { return }
+        restart(from: playhead)
+    }
+
+    private func restart(from start: Int) {
+        guard let c = clip else { return }
+        Player.shared.pauseForEditor()
+        guard let fmt = AVAudioFormat(standardFormatWithSampleRate: c.sampleRate, channels: 2) else { return }
+        if connectedRate != c.sampleRate {
+            engine.stop()
+            if connectedRate == 0 { engine.attach(node) } else { engine.disconnectNodeOutput(node) }
+            engine.connect(node, to: engine.mainMixerNode, format: fmt)
+            connectedRate = c.sampleRate
+        }
+        engine.mainMixerNode.outputVolume = Float(Player.shared.volume)
+        if !engine.isRunning {
+            do { try engine.start() } catch { message = "Sortie audio indisponible : \(error.localizedDescription)"; return }
+        }
+        node.stop()
+        let sel = selection
+        looping = loop && (sel?.len ?? 0) > 256
+        var from = start
+        if looping, let s = sel, from < s.a || from >= s.b { from = s.a }
+        let end = looping ? sel!.b : c.count
+        if from >= end - 32 { from = looping ? sel!.a : 0 }
+        playFrom = from; playEnd = end
+        if looping, let s = sel {
+            loopA = s.a; loopB = s.b
+            let (ll, lr) = loopAudio(s)
+            // premier passage : de la tête de lecture à la fin de la boucle (avec le même raccord)
+            let off = from - s.a
+            if off > 0, let first = buffer(Array(ll[off...]), Array(lr[off...]), fmt) {
+                node.scheduleBuffer(first, completionHandler: nil)   // premier passage : de la tête à la fin de la boucle
+                playFrom = from; playEnd = s.b
+            } else {
+                playFrom = s.a; playEnd = s.a
+            }
+            if let lb = buffer(ll, lr, fmt) { node.scheduleBuffer(lb, at: nil, options: .loops, completionHandler: nil) }
+        } else {
+            let (l, r) = mix(from..<end)
+            if let b = buffer(l, r, fmt) { node.scheduleBuffer(b, completionHandler: nil) }
+        }
+        node.play()
+        playing = true
+        playhead = from
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { _ in
+            Task { @MainActor in EditorModel.shared.tick() }
+        }
+    }
+
+    private func buffer(_ l: [Float], _ r: [Float], _ fmt: AVAudioFormat) -> AVAudioPCMBuffer? {
+        guard !l.isEmpty, let b = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(l.count)),
+              let d = b.floatChannelData else { return nil }
+        l.withUnsafeBufferPointer { d[0].update(from: $0.baseAddress!, count: l.count) }
+        r.withUnsafeBufferPointer { d[1].update(from: $0.baseAddress!, count: r.count) }
+        b.frameLength = AVAudioFrameCount(l.count)
+        return b
+    }
+
+    private func elapsed() -> Int? {
+        guard let nt = node.lastRenderTime, let pt = node.playerTime(forNodeTime: nt) else { return nil }
+        return max(0, Int(pt.sampleTime))
+    }
+
+    func currentFrame() -> Int {
+        guard playing, let e = elapsed() else { return playhead }
+        let firstLen = playEnd - playFrom
+        if !looping { return min(count, playFrom + e) }
+        if e < firstLen { return playFrom + e }
+        let ll = max(1, loopB - loopA)
+        return loopA + (e - firstLen) % ll
+    }
+
+    private func tick() {
+        guard playing else { return }
+        let f = currentFrame()
+        if !looping && f >= playEnd - 1 { stop(); playhead = 0; return }
+        playhead = f
+        // la vue suit la lecture
+        if f > viewEnd || f < viewStart, viewEnd - viewStart < count { pan(toCenter: f + (viewEnd - viewStart) / 3) }
+        engine.mainMixerNode.outputVolume = Float(Player.shared.volume)
+    }
+
+    func stop() {
+        guard playing else { return }
+        playhead = currentFrame()
+        node.stop()
+        playing = false
+        timer?.invalidate(); timer = nil
+    }
+
+    // MARK: Export
+
+    static var loopsFolder: URL {
+        let base = FileManager.default.urls(for: .musicDirectory, in: .userDomainMask).first ?? FileManager.default.homeDirectoryForCurrentUser
+        return base.appendingPathComponent("Tuner/Loops", isDirectory: true)
+    }
+    static var recordingsFolder: URL {
+        let base = FileManager.default.urls(for: .musicDirectory, in: .userDomainMask).first ?? FileManager.default.homeDirectoryForCurrentUser
+        return base.appendingPathComponent("Tuner/Enregistrements", isDirectory: true)
+    }
+
+    private func safe(_ s: String) -> String {
+        let t = s.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? "Tuner" : String(t.prefix(120))
+    }
+
+    /// Exporte la boucle (son entendu) ou chaque partie isolée dans un WAV à part.
+    func export(separately: Bool) {
+        guard let c = clip else { return }
+        guard let s = selection else { message = "Choisis d'abord une boucle (glisse sur la wave ou touche 1, 2, 4, 8, 16)."; return }
+        let dir = Self.loopsFolder
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var base = safe(title)
+        if let b = bpm { base += String(format: " - %g BPM", (b * 10).rounded() / 10) }
+        if let bl = beatLen {
+            let beats = Double(s.len) / bl
+            if abs(beats - beats.rounded()) < 0.03 {
+                let bt = Int(beats.rounded())
+                base += bt % 4 == 0 ? " - \(bt / 4) mes" : " - \(bt) temps"
+            }
+        }
+        var jobs: [(String, Int?)] = []
+        if separately, let st = stems {
+            for k in StemKind.allCases where st.share[k.rawValue] > 0.005 { jobs.append((" - " + k.title.capitalized, k.rawValue)) }
+        } else {
+            let on = stemOn.contains(false) && stems != nil
+            let suffix = on ? " - " + StemKind.allCases.filter { stemOn[$0.rawValue] }.map { $0.title.capitalized }.joined(separator: "+") : ""
+            jobs.append((suffix, nil))
+        }
+        var made: [URL] = []
+        for (suffix, only) in jobs {
+            var url = dir.appendingPathComponent(base + suffix + ".wav")
+            var k = 2
+            while FileManager.default.fileExists(atPath: url.path) {
+                url = dir.appendingPathComponent(base + suffix + " (\(k)).wav"); k += 1
+            }
+            let (l, r) = loopAudio(s, only: only)
+            do {
+                try Clip.writeWAV(l: l[...], r: r[...], sampleRate: c.sampleRate, to: url)
+                made.append(url)
+            } catch {
+                message = "Export impossible : \(error.localizedDescription)"
+            }
+        }
+        if !made.isEmpty {
+            exports.insert(contentsOf: made, at: 0)
+            if exports.count > 12 { exports.removeLast(exports.count - 12) }
+            message = made.count == 1 ? "Exporté : \(made[0].lastPathComponent)" : "\(made.count) fichiers exportés dans Musique > Tuner > Loops"
+        }
+    }
+
+    // MARK: Enregistrer le son du Mac
+
+    func toggleRecord() {
+        if recording {
+            recTimer?.invalidate(); recTimer = nil
+            Task {
+                let c = await recorder.stop()
+                recording = false
+                recLevel = 0
+                guard c.count > Int(c.sampleRate / 2) else { message = "Rien n'a été enregistré (aucun son ?)."; return }
+                let dir = Self.recordingsFolder
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd HH'h'mm"
+                let name = recTitle.isEmpty ? "Enregistrement " + df.string(from: Date()) : recTitle
+                let url = dir.appendingPathComponent(safe(name) + " (" + df.string(from: Date()) + ").wav")
+                let s = WaveSummary(l: c.l, r: c.r)
+                setClip(c, summary: s, title: name, at: 0)
+                let l = c.l, r = c.r, sr = c.sampleRate
+                Task.detached(priority: .utility) { try? Clip.writeWAV(l: l[...], r: r[...], sampleRate: sr, to: url) }
+                message = "Enregistré (\(formatTime(c.seconds))), copie dans Musique > Tuner > Enregistrements."
+            }
+        } else {
+            stop()
+            if let w = Player.shared.web { recTitle = w.artist.isEmpty ? w.title : "\(w.artist) - \(w.title)" }
+            else { recTitle = "" }
+            message = ""
+            Task {
+                do {
+                    try await recorder.start()
+                    recording = true
+                    askPrivacy = false
+                    recTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
+                        Task { @MainActor in
+                            let m = EditorModel.shared
+                            let st = m.recorder.status()
+                            m.recSeconds = st.seconds
+                            m.recLevel = st.level
+                            if st.seconds >= SystemRecorder.maxSeconds { m.toggleRecord() }
+                        }
+                    }
+                } catch {
+                    askPrivacy = true
+                    message = "Autorise Tuner dans Réglages Système > Confidentialité et sécurité > Enregistrement de l'écran et de l'audio système, puis relance Tuner. (\(error.localizedDescription))"
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Vues
+
+private let stemColors: [Color] = [
+    Color(hex: "FF3D2E"), Color(hex: "FFD900"), Color(hex: "2ED8FF"), Color(hex: "9B5CFF")
+]
+
+/// Touche de l'éditeur : icône Font Awesome (ou texte court), infobulle.
+private struct EdKey<L: View>: View {
+    let help: String
+    var lit = false
+    var width: CGFloat = 40
+    var height: CGFloat = 32
+    let action: () -> Void
+    @ViewBuilder let label: () -> L
+    var body: some View {
+        Button(action: action, label: label)
+            .buttonStyle(HardwareKeyStyle(lit: lit, width: width, height: height, corner: 6))
+            .help(help)
+            .accessibilityLabel(help)
+    }
+}
+
+struct WaveEditorView: View {
+    @ObservedObject private var m = EditorModel.shared
+    @EnvironmentObject var appearance: Appearance
+    @State private var dropOn = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+            if m.clip == nil {
+                empty
+            } else {
+                VStack(spacing: 8) {
+                    OverviewStrip().frame(height: 34)
+                    MainWave().frame(minHeight: 200)
+                    if !m.stemSummaries.isEmpty { StemLanes().frame(height: 4 * 24 + 3 * 3) }
+                }
+                .padding(.horizontal, 16).padding(.top, 10)
+                controls
+            }
+            if !m.message.isEmpty {
+                HStack(spacing: 10) {
+                    Text(m.message).font(.system(size: 11)).foregroundStyle(Theme.label).lineLimit(2)
+                    if m.askPrivacy {
+                        Button("Ouvrir les réglages") {
+                            if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") { NSWorkspace.shared.open(u) }
+                        }
+                    }
+                    Spacer()
+                    Button { m.message = "" } label: { FAGlyph(code: FAI.close, size: 10) }.buttonStyle(.plain).foregroundStyle(Theme.muted)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .background(Color.black.opacity(0.5))
+            }
+        }
+        .background(Theme.bg)
+        .tint(appearance.accent)
+        .onDrop(of: [.fileURL], isTargeted: $dropOn) { providers in
+            guard let p = providers.first else { return false }
+            _ = p.loadObject(ofClass: URL.self) { url, _ in
+                if let url { Task { @MainActor in EditorModel.shared.open(url: url) } }
+            }
+            return true
+        }
+        .overlay {
+            if dropOn {
+                RoundedRectangle(cornerRadius: 12).stroke(Theme.yellow, lineWidth: 2).padding(6).allowsHitTesting(false)
+            }
+        }
+        .onDisappear { m.stop() }
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            FAGlyph(code: FAI.wave, size: 15).foregroundStyle(appearance.accent)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(m.clip == nil ? "ÉDITEUR DE WAVE" : m.title).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                if let c = m.clip {
+                    Text("\(formatTime(c.seconds))  ·  \(String(format: "%g", c.sampleRate / 1000)) kHz" + (m.bpm.map { String(format: "  ·  %.2f BPM", $0) } ?? "  ·  tempo en cours..."))
+                        .font(.system(size: 10)).foregroundStyle(Theme.muted)
+                }
+            }
+            if m.loading { ProgressView().controlSize(.small) }
+            Spacer()
+            EdKey(help: "Ouvrir un fichier audio", width: 40, action: { m.openPanel() }) { FAGlyph(code: FAI.open) }
+            EdKey(help: "Ouvrir le morceau local en lecture", width: 40, action: { m.openNowPlaying() }) { FAGlyph(code: FAI.music) }
+            if m.recording {
+                HStack(spacing: 6) {
+                    Text(formatTime(m.recSeconds)).monospacedDigit().font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.red)
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Theme.barIdle)
+                            Capsule().fill(m.recLevel > 0.98 ? Color.red : Theme.yellow).frame(width: g.size.width * CGFloat(min(1, m.recLevel)))
+                        }
+                    }
+                    .frame(width: 60, height: 5)
+                }
+            }
+            EdKey(help: m.recording ? "Arrêter l'enregistrement et l'ouvrir ici" : "Enregistrer le son du Mac (Spotify, YouTube, SoundCloud...)",
+                  lit: m.recording, width: 48, action: { m.toggleRecord() }) {
+                FAGlyph(code: m.recording ? FAI.stop : FAI.record, size: 12)
+                    .foregroundStyle(m.recording ? Color.white : Theme.red)
+            }
+        }
+        .padding(.horizontal, 16).frame(height: 52)
+        .background(Color(white: 0.035))
+    }
+
+    private var empty: some View {
+        VStack(spacing: 14) {
+            FAGlyph(code: FAI.wave, size: 40).foregroundStyle(appearance.accent)
+            Text("Glisse un fichier audio ici, ou clic droit sur un morceau de ta musique locale > Ouvrir dans l'éditeur.")
+                .foregroundStyle(Theme.label)
+            Text("Pour Spotify, YouTube ou SoundCloud : lance le morceau, appuie sur REC (rond rouge en haut), puis à nouveau pour arrêter.\nL'enregistrement s'ouvre ici, prêt à découper.")
+                .font(.system(size: 11)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+            HStack(spacing: 10) {
+                Button("OUVRIR") { m.openPanel() }.buttonStyle(HardwareKeyStyle(width: 110, height: 38))
+                Button("REC") { m.toggleRecord() }.buttonStyle(HardwareKeyStyle(lit: m.recording, width: 110, height: 38))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // transport, tempo, longueur de boucle, zoom
+            HStack(spacing: 8) {
+                PlayKey(playing: m.playing, action: { m.togglePlay() }, size: 40)
+                EdKey(help: "Lire la sélection en boucle", lit: m.loop, action: { m.loop.toggle(); m.selectionChanged() }) { FAGlyph(code: FAI.loop) }
+                EdKey(help: "Caler la sélection sur les temps", lit: m.snap, action: { m.snap.toggle() }) { FAGlyph(code: FAI.magnet) }
+                Divider().frame(height: 26)
+                bpmBox
+                Divider().frame(height: 26)
+                ForEach([1.0, 2, 4, 8, 16], id: \.self) { n in
+                    EdKey(help: "Boucle de \(Int(n)) mesure\(n > 1 ? "s" : "")", width: 32, action: { m.setBars(n) }) {
+                        Text("\(Int(n))").font(.system(size: 12, weight: .bold))
+                    }
+                }
+                EdKey(help: "Boucle deux fois plus courte", width: 34, action: { m.scaleSelection(0.5) }) { Text("÷2").font(.system(size: 11, weight: .bold)) }
+                EdKey(help: "Boucle deux fois plus longue", width: 34, action: { m.scaleSelection(2) }) { Text("×2").font(.system(size: 11, weight: .bold)) }
+                EdKey(help: "Décaler la boucle d'un temps vers la gauche", width: 30, action: { m.nudge(-1) }) { FAGlyph(code: FAI.previous, size: 11) }
+                EdKey(help: "Décaler la boucle d'un temps vers la droite", width: 30, action: { m.nudge(1) }) { FAGlyph(code: FAI.next, size: 11) }
+                Spacer(minLength: 8)
+                EdKey(help: "Zoom avant (ou pince sur le trackpad)", width: 34, action: { m.zoom(0.5) }) { FAGlyph(code: FAI.zoomIn, size: 12) }
+                EdKey(help: "Zoom arrière", width: 34, action: { m.zoom(2) }) { FAGlyph(code: FAI.zoomOut, size: 12) }
+                EdKey(help: "Zoom sur la sélection", width: 34, action: { m.zoomToSelection() }) { FAGlyph(code: FAI.arrows, size: 12) }
+                EdKey(help: "Tout le morceau", width: 34, action: { m.zoomAll() }) { FAGlyph(code: FAI.expand, size: 12) }
+            }
+            Text(m.selectionText).font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.muted)
+
+            // isolation des parties
+            HStack(spacing: 8) {
+                EdKey(help: m.selection != nil ? "Isoler les parties de la sélection" : "Isoler les parties du morceau (jusqu'à 8 min)",
+                      lit: m.separating != nil, width: 44, action: { m.separate() }) { FAGlyph(code: FAI.magic) }
+                if let p = m.separating {
+                    ProgressView(value: p).frame(width: 160)
+                    Text("Isolation... \(Int(p * 100)) %").font(.system(size: 11)).foregroundStyle(Theme.muted)
+                } else if let st = m.stems {
+                    ForEach(StemKind.allCases) { k in
+                        StemKey(kind: k, on: m.stemOn[k.rawValue], share: st.share[k.rawValue], color: stemColors[k.rawValue]) { solo in
+                            m.toggleStem(k.rawValue, solo: solo)
+                        }
+                    }
+                    Text("Clic : couper / remettre  ·  Option + clic : solo").font(.system(size: 10)).foregroundStyle(Theme.muted)
+                } else {
+                    Text("Isoler rythmique, basse, voix et mélodie" + (m.selection != nil ? " de la sélection" : ""))
+                        .font(.system(size: 11)).foregroundStyle(Theme.muted)
+                }
+                Spacer()
+            }
+
+            // export
+            HStack(spacing: 8) {
+                EdKey(help: "Exporter la boucle en WAV (ce que tu entends)", lit: false, width: 44, action: { m.export(separately: false) }) { FAGlyph(code: FAI.download) }
+                if m.stems != nil {
+                    EdKey(help: "Exporter chaque partie de la boucle dans un WAV à part", width: 44, action: { m.export(separately: true) }) { FAGlyph(code: FAI.cut) }
+                }
+                EdKey(help: "Raccord de boucle fondu (8 ms) : aucun clic au bouclage", lit: m.fade, width: 44, action: { m.fade.toggle(); m.selectionChanged() }) {
+                    Text("XF").font(.system(size: 10, weight: .bold))
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(m.exports, id: \.self) { u in ExportChip(url: u) }
+                    }
+                }
+                Button { NSWorkspace.shared.open(EditorModel.loopsFolder) } label: { FAGlyph(code: FAI.open, size: 12) }
+                    .buttonStyle(.plain).foregroundStyle(Theme.muted).help("Ouvrir le dossier des loops")
+            }
+        }
+        .padding(16)
+    }
+
+    private var bpmBox: some View {
+        HStack(spacing: 4) {
+            Text(m.bpm.map { String(format: "%.2f", $0) } ?? "---").font(.system(size: 13, weight: .bold)).monospacedDigit()
+                .frame(width: 58, alignment: .trailing)
+            Text("BPM").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.muted)
+            VStack(spacing: 2) {
+                Button("+") { m.bpm = m.bpm.map { $0 + (NSEvent.modifierFlags.contains(.shift) ? 1 : 0.01) } }
+                Button("-") { m.bpm = m.bpm.map { max(40, $0 - (NSEvent.modifierFlags.contains(.shift) ? 1 : 0.01)) } }
+            }
+            .buttonStyle(.plain).font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.label)
+            .help("Ajuster le tempo (Maj : par 1 BPM)")
+            EdKey(help: "Tempo divisé par deux", width: 30, height: 26, action: { m.bpm = m.bpm.map { $0 / 2 } }) { Text("½").font(.system(size: 11, weight: .bold)) }
+            EdKey(help: "Tempo doublé", width: 30, height: 26, action: { m.bpm = m.bpm.map { $0 * 2 } }) { Text("2×").font(.system(size: 10, weight: .bold)) }
+            EdKey(help: "Placer le premier temps à la tête de lecture", width: 30, height: 26, action: {
+                m.firstBeat = Double(m.playhead) / m.sampleRate
+            }) { Text("1").font(.system(size: 11, weight: .heavy)) }
+        }
+    }
+}
+
+/// Touche d'une partie isolée, avec sa part dans le morceau.
+private struct StemKey: View {
+    let kind: StemKind
+    let on: Bool
+    let share: Float
+    let color: Color
+    let action: (Bool) -> Void
+    var body: some View {
+        Button { action(NSEvent.modifierFlags.contains(.option)) } label: {
+            HStack(spacing: 6) {
+                FAGlyph(code: kind.glyph, size: 12).foregroundStyle(on ? color : Theme.muted)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(kind.title).font(.system(size: 9, weight: .bold)).tracking(1)
+                    Text(share < 0.01 ? "peu présent" : "\(Int((share * 100).rounded())) %")
+                        .font(.system(size: 8, weight: .semibold)).tracking(0).foregroundStyle(Theme.muted)
+                }
+            }
+            .opacity(on ? 1 : 0.45)
+        }
+        .buttonStyle(HardwareKeyStyle(lit: false, width: 104, height: 34, corner: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).fill(color.opacity(on ? 0.14 : 0)).allowsHitTesting(false))
+        .help("\(kind.title.capitalized) : clic pour couper ou remettre, Option + clic pour l'écouter seule")
+    }
+}
+
+/// Fichier exporté : glisse-le dans Ableton ou le Finder.
+private struct ExportChip: View {
+    let url: URL
+    var body: some View {
+        HStack(spacing: 5) {
+            FAGlyph(code: FAI.wave, size: 10).foregroundStyle(Theme.yellow)
+            Text(url.deletingPathExtension().lastPathComponent).font(.system(size: 10, weight: .semibold)).lineLimit(1)
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.13)))
+        .frame(maxWidth: 260)
+        .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
+        .onTapGesture(count: 2) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        .help("Glisse ce fichier dans Ableton ; double-clic : le montrer dans le Finder")
+    }
+}
+
+/// Vue d'ensemble du morceau : la zone affichée, la boucle et la tête de lecture. Glisser = se déplacer.
+private struct OverviewStrip: View {
+    @ObservedObject private var m = EditorModel.shared
+    var body: some View {
+        GeometryReader { g in
+            Canvas { ctx, size in
+                guard m.count > 0 else { return }
+                let w = Int(size.width), total = Double(m.count)
+                var p = Path()
+                for x in 0..<w {
+                    let a = Int(Double(x) / Double(w) * total), b = Int(Double(x + 1) / Double(w) * total)
+                    let h = CGFloat(m.summary.peak(a, b, raw: nil)) * size.height * 0.9
+                    p.addRect(CGRect(x: CGFloat(x), y: (size.height - h) / 2, width: 1, height: max(1, h)))
+                }
+                ctx.fill(p, with: .color(Theme.label.opacity(0.4)))
+                func X(_ f: Int) -> CGFloat { CGFloat(Double(f) / total) * size.width }
+                if let s = m.selection {
+                    ctx.fill(Path(CGRect(x: X(s.a), y: 0, width: max(1, X(s.b) - X(s.a)), height: size.height)), with: .color(Theme.yellow.opacity(0.35)))
+                }
+                let vr = CGRect(x: X(m.viewStart), y: 0.5, width: max(2, X(m.viewEnd) - X(m.viewStart)), height: size.height - 1)
+                ctx.stroke(Path(roundedRect: vr, cornerRadius: 3), with: .color(Theme.red), lineWidth: 1.5)
+                ctx.fill(Path(CGRect(x: X(m.playhead), y: 0, width: 1.5, height: size.height)), with: .color(.white))
+            }
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.7)))
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                m.pan(toCenter: Int(Double(max(0, min(g.size.width, v.location.x))) / Double(g.size.width) * Double(m.count)))
+            })
+        }
+    }
+}
+
+/// La wave zoomable : glisser = choisir la boucle (bords déplaçables), clic = tête de lecture, pincer = zoom.
+private struct MainWave: View {
+    @ObservedObject private var m = EditorModel.shared
+    private enum Drag { case new(Int), edgeA, edgeB }
+    @State private var drag: Drag?
+    @State private var pinchBase: (Int, Int)?
+
+    var body: some View {
+        GeometryReader { g in
+            Canvas { ctx, size in draw(ctx, size) }
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.8)))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.06), lineWidth: 1))
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { v in changed(v, width: g.size.width) }
+                    .onEnded { v in ended(v, width: g.size.width) })
+                .simultaneousGesture(MagnificationGesture()
+                    .onChanged { s in
+                        if pinchBase == nil { pinchBase = (m.viewStart, m.viewEnd) }
+                        guard let b = pinchBase else { return }
+                        let center = (b.0 + b.1) / 2
+                        let span = max(512, min(m.count, Int(Double(b.1 - b.0) / max(0.05, Double(s)))))
+                        let a = max(0, min(m.count - span, center - span / 2))
+                        m.viewStart = a; m.viewEnd = a + span
+                    }
+                    .onEnded { _ in pinchBase = nil })
+        }
+    }
+
+    private func frame(_ x: CGFloat, _ w: CGFloat) -> Int {
+        m.viewStart + Int(Double(max(0, min(w, x)) / max(1, w)) * Double(m.viewEnd - m.viewStart))
+    }
+    private func xOf(_ f: Int, _ w: CGFloat) -> CGFloat {
+        CGFloat(Double(f - m.viewStart) / Double(max(1, m.viewEnd - m.viewStart))) * w
+    }
+
+    private func changed(_ v: DragGesture.Value, width w: CGFloat) {
+        if drag == nil {
+            let sx = v.startLocation.x
+            if let s = m.selection, abs(xOf(s.a, w) - sx) < 7 { drag = .edgeA }
+            else if let s = m.selection, abs(xOf(s.b, w) - sx) < 7 { drag = .edgeB }
+            else { drag = .new(m.snapped(frame(sx, w))) }
+        }
+        let f = m.snapped(frame(v.location.x, w))
+        switch drag {
+        case .edgeA?: if let s = m.selection { m.selection = EdSel(a: min(f, s.b - 64), b: s.b) }
+        case .edgeB?: if let s = m.selection { m.selection = EdSel(a: s.a, b: max(f, s.a + 64)) }
+        case .new(let anchor)?:
+            guard abs(v.translation.width) > 3 else { return }
+            m.selection = EdSel(a: min(anchor, f), b: max(anchor, f))
+        case nil: break
+        }
+    }
+
+    private func ended(_ v: DragGesture.Value, width w: CGFloat) {
+        if case .new? = drag, abs(v.translation.width) <= 3 {
+            m.click(at: frame(v.location.x, w))
+        } else {
+            m.selectionChanged()
+        }
+        drag = nil
+    }
+
+    private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
+        guard let c = m.clip, m.viewEnd > m.viewStart else { return }
+        let w = size.width, h = size.height
+        let span = Double(m.viewEnd - m.viewStart)
+        let spp = span / Double(w)
+
+        // boucle
+        if let s = m.selection {
+            let x0 = xOf(s.a, w), x1 = xOf(s.b, w)
+            ctx.fill(Path(CGRect(x: x0, y: 0, width: max(1, x1 - x0), height: h)), with: .color(Theme.yellow.opacity(0.12)))
+            ctx.fill(Path(CGRect(x: x0 - 1, y: 0, width: 2, height: h)), with: .color(Theme.yellow))
+            ctx.fill(Path(CGRect(x: x1 - 1, y: 0, width: 2, height: h)), with: .color(Theme.yellow))
+        }
+
+        // grille des temps
+        if let bl = m.beatLen, bl > 1 {
+            let o = m.firstBeat * c.sampleRate
+            var every = 1
+            while Double(every) * bl / spp < 7 { every *= 2 }
+            let k0 = Int(floor((Double(m.viewStart) - o) / bl))
+            let k1 = Int(ceil((Double(m.viewEnd) - o) / bl))
+            var beats = Path(), bars = Path()
+            var k = k0 - ((k0 % every) + every) % every
+            while k <= k1 {
+                let x = xOf(Int(o + Double(k) * bl), w)
+                if x >= 0 && x <= w {
+                    if k % 4 == 0 { bars.addRect(CGRect(x: x, y: 0, width: 1, height: h)) }
+                    else { beats.addRect(CGRect(x: x, y: 0, width: 1, height: h)) }
+                    if k % 4 == 0 && (bl * 4 / spp > 34 || k % 16 == 0) {
+                        ctx.draw(Text("\(k / 4 + 1)").font(.system(size: 9, weight: .bold)).foregroundColor(Theme.muted),
+                                 at: CGPoint(x: x + 3, y: 7), anchor: .leading)
+                    }
+                }
+                k += every
+            }
+            ctx.fill(beats, with: .color(Color.white.opacity(0.05)))
+            ctx.fill(bars, with: .color(Color.white.opacity(0.14)))
+        }
+
+        // forme d'onde
+        var inside = Path(), outside = Path()
+        let raw: (l: [Float], r: [Float])? = spp < Double(WaveSummary.block) ? (l: c.l, r: c.r) : nil
+        let cols = Int(w)
+        for x in 0..<cols {
+            let a = m.viewStart + Int(Double(x) * spp), b = m.viewStart + Int(Double(x + 1) * spp)
+            let pk = CGFloat(min(1, m.summary.peak(a, max(b, a + 1), raw: raw)))
+            let hh = max(1, pk * (h - 18))
+            let r = CGRect(x: CGFloat(x), y: (h - hh) / 2 + 6, width: 1, height: hh)
+            if let s = m.selection, a >= s.a && a < s.b { inside.addRect(r) } else { outside.addRect(r) }
+        }
+        ctx.fill(outside, with: .color(Theme.label.opacity(0.5)))
+        ctx.fill(inside, with: .color(Theme.red))
+
+        // tête de lecture
+        let px = xOf(m.playhead, w)
+        if px >= 0 && px <= w { ctx.fill(Path(CGRect(x: px - 0.75, y: 0, width: 1.5, height: h)), with: .color(.white)) }
+    }
+}
+
+/// Une ligne par partie isolée, dans sa couleur, alignée sur la wave.
+private struct StemLanes: View {
+    @ObservedObject private var m = EditorModel.shared
+    var body: some View {
+        VStack(spacing: 3) {
+            ForEach(StemKind.allCases) { k in
+                Canvas { ctx, size in lane(ctx, size, k.rawValue) }
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.6)))
+                    .overlay(alignment: .leading) {
+                        FAGlyph(code: k.glyph, size: 9).foregroundStyle(stemColors[k.rawValue].opacity(0.8)).padding(.leading, 5)
+                    }
+                    .opacity(m.stemOn[k.rawValue] ? 1 : 0.3)
+                    .contentShape(Rectangle())
+                    .onTapGesture { m.toggleStem(k.rawValue, solo: NSEvent.modifierFlags.contains(.option)) }
+                    .help("\(k.title.capitalized) : clic pour couper ou remettre, Option + clic pour solo")
+            }
+        }
+    }
+
+    private func lane(_ ctx: GraphicsContext, _ size: CGSize, _ i: Int) {
+        guard i < m.stemSummaries.count, m.viewEnd > m.viewStart else { return }
+        let sum = m.stemSummaries[i]
+        let w = size.width, h = size.height
+        let spp = Double(m.viewEnd - m.viewStart) / Double(w)
+        let total = m.summary.peaks.max() ?? 1
+        var p = Path()
+        for x in 0..<Int(w) {
+            let a = m.viewStart + Int(Double(x) * spp) - m.stemOffset
+            let b = m.viewStart + Int(Double(x + 1) * spp) - m.stemOffset
+            guard b > 0 else { continue }
+            let pk = CGFloat(min(1, sum.peak(max(0, a), max(b, a + 1), raw: nil) / max(0.0001, total)))
+            if pk <= 0 { continue }
+            let hh = max(1, pk * (h - 4))
+            p.addRect(CGRect(x: CGFloat(x), y: (h - hh) / 2, width: 1, height: hh))
+        }
+        ctx.fill(p, with: .color(stemColors[i]))
+    }
+}

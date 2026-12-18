@@ -53,10 +53,16 @@ final class Player: ObservableObject {
     }
     @Published var volume: Double = 0.8
     @Published var shuffle = false
-    @Published var repeatAll = false
-    /// Lecture automatique toujours active (pas de touche) : en fin de morceau on enchaîne le suivant,
-    /// et en fin de liste on continue avec le reste de la bibliothèque (mélangé).
-    let autoPlay = true
+    /// Touche à icône qui fait défiler les trois modes : lecture automatique (fin de liste = suite de la
+    /// bibliothèque mélangée), répéter la liste, répéter le morceau.
+    enum RepeatMode: String { case auto, all, one
+        var next: RepeatMode { self == .auto ? .all : self == .all ? .one : .auto }
+        var help: String { self == .auto ? "Lecture automatique" : self == .all ? "Répéter la liste" : "Répéter le morceau" }
+    }
+    @Published var repeatMode: RepeatMode = RepeatMode(rawValue: UserDefaults.standard.string(forKey: "repeatMode") ?? "") ?? .auto {
+        didSet { UserDefaults.standard.set(repeatMode.rawValue, forKey: "repeatMode") }
+    }
+    func cycleRepeat() { repeatMode = repeatMode.next }
     @Published var peaks: [Float]?
     @Published var liveInfo: String = ""
     @Published var hasVideo = false
@@ -134,6 +140,7 @@ final class Player: ObservableObject {
     }
 
     private func start(_ url: URL) {
+        EditorModel.shared.stop()
         WebStore.shared.pauseAll()
         web = nil
         endedHandled = false
@@ -163,6 +170,7 @@ final class Player: ObservableObject {
             WebStore.shared.pauseAll(except: w.service)
         }
         if w.playing, vlc.isPlaying { vlc.pause(); isPlaying = false }
+        if started { EditorModel.shared.stop() }
         var key = w; key.time = 0; key.duration = 0
         if web != key { web = key }
         duration = w.duration
@@ -232,7 +240,7 @@ final class Player: ObservableObject {
         if vlc.isPlaying { vlc.pause(); isPlaying = false }
         else {
             if vlc.state == .ended || vlc.state == .stopped || vlc.state == .error, let n = now { start(n.url) }
-            else { WebStore.shared.pauseAll(); vlc.play() }
+            else { EditorModel.shared.stop(); WebStore.shared.pauseAll(); vlc.play() }
             isPlaying = true
         }
     }
@@ -241,8 +249,8 @@ final class Player: ObservableObject {
         if let w = web { WebStore.shared.control(w.service, .next); return }
         guard !queue.isEmpty else { return }
         if index + 1 < queue.count { index += 1 }
-        else if repeatAll { index = 0 }
-        else if autoPlay, extendQueue() { index += 1 }
+        else if repeatMode == .all { index = 0 }
+        else if repeatMode == .auto, extendQueue() { index += 1 }
         else { vlc.stop(); isPlaying = false; return }
         load(queue[index])
     }
@@ -301,6 +309,13 @@ final class Player: ObservableObject {
         } else {
             vlc.position = Float(f)
         }
+    }
+
+    /// L'éditeur de wave prend la main : tout le reste se tait (un seul son à la fois).
+    func pauseForEditor() {
+        if vlc.isPlaying { vlc.pause(); isPlaying = false }
+        WebStore.shared.pauseAll()
+        SpotifyApp.shared.pauseIfPlaying()
     }
 
     func setVolume(_ v: Double) {
@@ -370,7 +385,9 @@ final class Player: ObservableObject {
             || (vlc.state == .stopped && wasPlaying && duration > 0 && time >= duration - 2)
         if reachedEnd && !endedHandled {
             endedHandled = true
-            if now?.isLive == true || !autoPlay { isPlaying = false } else { next() }
+            if now?.isLive == true { isPlaying = false }
+            else if repeatMode == .one, let n = now { start(n.url) }
+            else { next() }
         }
     }
 }

@@ -72,7 +72,10 @@ struct TunerApp: App {
                     .keyboardShortcut("o")
             }
             CommandMenu("Lecture") {
-                Button(player.isPlaying ? "Pause" : "Lecture") { player.togglePlay() }
+                Button(player.isPlaying ? "Pause" : "Lecture") {
+                    // dans l'éditeur de wave, espace lit / arrête la boucle
+                    if NSApp.keyWindow?.title == "Éditeur de wave" { EditorModel.shared.togglePlay() } else { player.togglePlay() }
+                }
                     .keyboardShortcut(.space, modifiers: [])
                 Button("Suivant") { player.next() }
                     .keyboardShortcut(.rightArrow, modifiers: [.command])
@@ -85,6 +88,13 @@ struct TunerApp: App {
                     .keyboardShortcut(.downArrow, modifiers: [.command])
             }
         }
+        Window("Éditeur de wave", id: "editor") {
+            WaveEditorView()
+                .environmentObject(appearance)
+                .preferredColorScheme(.dark)
+                .frame(minWidth: 1080, minHeight: 600)
+        }
+        .defaultSize(width: 1280, height: 780)
         Settings {
             ColorSettings().environmentObject(appearance).preferredColorScheme(.dark).padding(24).frame(width: 460)
         }

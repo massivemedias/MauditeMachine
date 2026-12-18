@@ -7,6 +7,7 @@ struct LocalMusicView: View {
     @Binding var search: String
     @State private var path: String?          // dossier ouvert (nil = racine)
     @State private var selection = Set<String>()
+    @Environment(\.openWindow) private var openWindow
 
     private enum Row: Identifiable, Hashable {
         case folder(String)
@@ -161,6 +162,7 @@ struct LocalMusicView: View {
             if let t = library.track(tids[0]) {
                 Button("Lire") { player.play(tracks: shownTracks, start: t) }
                 Button("Afficher dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([t.url]) }
+                Button("Ouvrir dans l'éditeur de wave") { EditorModel.shared.open(url: t.url, title: t.name); openWindow(id: "editor") }
             }
             Menu("Ajouter à la playlist") {
                 ForEach(library.playlists) { p in Button(p.name) { library.add(tids, to: p.id) } }

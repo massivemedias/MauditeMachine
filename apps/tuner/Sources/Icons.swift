@@ -66,3 +66,62 @@ struct SideLabel: View {
         Label { Text(title) } icon: { FAIcon(glyph: glyph) }
     }
 }
+
+/// Codes Font Awesome (Free Solid) des touches.
+enum FAI {
+    static let repeatIcon: UInt32 = 0xf363
+    static let infinity: UInt32 = 0xf534
+    static let shuffle: UInt32 = 0xf074
+    static let previous: UInt32 = 0xf048
+    static let next: UInt32 = 0xf051
+    static let wave: UInt32 = 0xf83e
+    static let drum: UInt32 = 0xf569
+    static let guitar: UInt32 = 0xf7a6
+    static let microphone: UInt32 = 0xf130
+    static let music: UInt32 = 0xf001
+    static let record: UInt32 = 0xf111
+    static let stop: UInt32 = 0xf04d
+    static let play: UInt32 = 0xf04b
+    static let download: UInt32 = 0xf019
+    static let open: UInt32 = 0xf07c
+    static let magnet: UInt32 = 0xf076
+    static let zoomIn: UInt32 = 0xf00e
+    static let zoomOut: UInt32 = 0xf010
+    static let expand: UInt32 = 0xf065
+    static let cut: UInt32 = 0xf0c4
+    static let magic: UInt32 = 0xe2ca
+    static let loop: UInt32 = 0xf2f1
+    static let close: UInt32 = 0xf00d
+    static let arrows: UInt32 = 0xf0b2
+}
+
+/// Icône Font Awesome par son code ; la couleur vient de la touche qui la porte.
+struct FAGlyph: View {
+    let code: UInt32
+    var size: CGFloat = 13
+    var body: some View {
+        Text(String(UnicodeScalar(code).map(Character.init) ?? " "))
+            .font(.custom(FA.solid, size: size))
+            .tracking(0)
+    }
+}
+
+/// Icône du mode de répétition : infini (lecture auto), boucle, boucle avec un petit 1.
+struct RepeatGlyph: View {
+    let mode: Player.RepeatMode
+    var body: some View {
+        switch mode {
+        case .auto: FAGlyph(code: FAI.infinity, size: 13)
+        case .all: FAGlyph(code: FAI.repeatIcon, size: 13)
+        case .one:
+            FAGlyph(code: FAI.repeatIcon, size: 13)
+                .overlay(alignment: .topTrailing) {
+                    Text("1").font(.system(size: 8, weight: .heavy)).tracking(0)
+                        .padding(.horizontal, 2.5).padding(.vertical, 0.5)
+                        .background(Capsule().fill(Color.black.opacity(0.85)))
+                        .foregroundStyle(Color.white)
+                        .offset(x: 7, y: -6)
+                }
+        }
+    }
+}
