@@ -3,7 +3,6 @@ import SwiftUI
 struct PlayerBar: View {
     @EnvironmentObject var player: Player
     @ObservedObject private var clock = PlayClock.shared
-    @State private var showInfo = false
 
     var body: some View {
         // knob à droite sur toute la hauteur : la barre ne fait plus que la waveform + une rangée de touches
@@ -56,7 +55,7 @@ struct PlayerBar: View {
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.85)))
 
                 Spacer(minLength: 8)
-                HStack(alignment: .center, spacing: 8) {
+                HStack(alignment: .center, spacing: 12) {
                     LabeledKey(legend: "Aléatoire", led: player.shuffle, width: 44, height: 32, action: { player.toggleShuffle() }) {
                         FAGlyph(code: FAI.shuffle)
                     }
@@ -67,29 +66,21 @@ struct PlayerBar: View {
                     LabeledKey(legend: "Précédent", width: 44, height: 32, action: { player.previous() }) {
                         FAGlyph(code: FAI.previous, size: 12)
                     }
-                    PlayKey(playing: player.playingNow, action: { player.togglePlay() }, size: 44)
-                        .padding(.vertical, -6)
+                    PlayKey(playing: player.playingNow, action: { player.togglePlay() }, size: 60)
+                        .padding(.vertical, -10).padding(.horizontal, 6)
                     LabeledKey(legend: "Suivant", width: 44, height: 32, action: { player.next() }) {
                         FAGlyph(code: FAI.next, size: 12)
                     }
                 }
                 Spacer(minLength: 8)
 
-                LabeledKey(legend: "Info", led: showInfo, width: 36, height: 32, action: { showInfo.toggle() }) {
-                    Image(systemName: "info").font(.system(size: 12, weight: .bold))
-                }
-                .disabled(player.now == nil || player.web != nil)
-                .popover(isPresented: $showInfo, arrowEdge: .top) {
-                    if let n = player.now { TrackInfoView(now: n).environmentObject(player) }
-                }
-                .keyboardShortcut("i", modifiers: [.command])
 
             }
         }
             Knob(value: Binding(get: { player.volume }, set: { player.setVolume($0) }), size: 87, legend: "Main Volume")
         }
-        .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 8)
-        .background(BrushedPanel())
+        .padding(.horizontal, 26).padding(.top, 10).padding(.bottom, 10)
+        .background(DeckPlate())
     }
 
     private var titleLine: String {

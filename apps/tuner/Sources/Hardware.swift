@@ -7,6 +7,37 @@ enum Asset {
         if let ns = NSImage(named: name) { return Image(nsImage: ns) }
         return Image(systemName: "questionmark.square")
     }
+    /// Les matières de MM-DECKS (Resources/decks).
+    private static var deckCache: [String: NSImage] = [:]
+    static func deck(_ name: String, _ ext: String = "png") -> Image {
+        if let ns = deckCache[name] { return Image(nsImage: ns) }
+        if let u = Bundle.main.url(forResource: name, withExtension: ext, subdirectory: "decks"), let ns = NSImage(contentsOf: u) {
+            deckCache[name] = ns
+            return Image(nsImage: ns)
+        }
+        return Image(systemName: "questionmark.square")
+    }
+}
+
+/// La police des titres du site (Robot Radicals, sans accents : écrire en capitales sans accent).
+enum Radicals {
+    static func font(_ size: CGFloat) -> Font { .custom("RobotRadicals", size: size) }
+}
+
+/// La plaque d'alu noir de MM-DECKS, avec ses quatre vis.
+struct DeckPlate: View {
+    var body: some View {
+        ZStack {
+            Color(red: 0.045, green: 0.045, blue: 0.05)
+            Asset.deck("panel-mixer", "jpg").resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+        }
+        .clipped()
+        .overlay(alignment: .topLeading) { screw.padding(7) }
+        .overlay(alignment: .topTrailing) { screw.padding(7) }
+        .overlay(alignment: .bottomLeading) { screw.padding(7) }
+        .overlay(alignment: .bottomTrailing) { screw.padding(7) }
+    }
+    private var screw: some View { Asset.deck("screw").resizable().frame(width: 14, height: 14) }
 }
 
 /// Fond aluminium brossé sombre des faces MM.
@@ -19,8 +50,8 @@ struct BrushedPanel: View {
     }
 }
 
-/// Touche façon MM-RYTM : capuchon noir en relief, fenêtre en creux en haut, texte en capitales.
-/// lit = touche rouge allumée (comme un pas actif), led = petite LED jaune.
+/// Touche façon MM-DECKS : pad en caoutchouc, allumé à la couleur de Tuner (les images de DECK).
+/// lit ou led = allumée.
 struct HardwareKeyStyle: ButtonStyle {
     var lit = false
     var led: Bool? = nil
@@ -31,32 +62,22 @@ struct HardwareKeyStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
         let lit = self.lit || (led ?? false)
-        ZStack(alignment: .top) {
-            RoundedRectangle(cornerRadius: corner)
-                .fill(lit ? AnyShapeStyle(Theme.red) : AnyShapeStyle(Color.clear))
-                .overlay(RoundedRectangle(cornerRadius: corner).fill(LinearGradient(stops: lit ? [
-                    .init(color: Color.white.opacity(0.22), location: 0),
-                    .init(color: Color.clear, location: 0.55),
-                    .init(color: Color.black.opacity(0.18), location: 1)
-                ] : [
-                    .init(color: Color(red: 0.176, green: 0.176, blue: 0.188), location: 0),
-                    .init(color: Color(red: 0.114, green: 0.114, blue: 0.122), location: 0.55),
-                    .init(color: Color(red: 0.082, green: 0.082, blue: 0.086), location: 1)
-                ], startPoint: .top, endPoint: .bottom)))
-                .overlay(
-                    RoundedRectangle(cornerRadius: corner)
-                        .strokeBorder(LinearGradient(colors: [Color.white.opacity(lit ? 0.45 : 0.1), .clear], startPoint: .top, endPoint: .center), lineWidth: 1)
-                )
-                .overlay(RoundedRectangle(cornerRadius: corner).stroke(lit ? Color.black.opacity(0.7) : Color(white: 0.03), lineWidth: 1))
-                .shadow(color: lit ? Theme.red.opacity(0.45) : .clear, radius: 9)
-                .shadow(color: .black.opacity(pressed ? 0.5 : 0.65), radius: pressed ? 1 : 3, y: pressed ? 1 : 3)
+        let wide = width / height >= 1.6
+        let kind = wide ? "padmd" : "padsq"
+        let bw: CGFloat = wide ? 70 : 56, bh: CGFloat = 40
+        let w = width + 16 * width / bw, h = height + 16 * height / bh
+        return ZStack {
+            Asset.deck(kind + "-off").resizable().interpolation(.high).frame(width: w, height: h)
+            if lit {
+                Asset.deck(kind + "-lit").resizable().interpolation(.high).colorMultiply(Theme.red).frame(width: w, height: h)
+            }
             configuration.label
                 .font(.system(size: 10, weight: .bold))
-                .tracking(1.4)
-                .foregroundStyle(lit ? Color.white : Theme.label)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .tracking(1.2)
+                .foregroundStyle(lit ? Color(red: 0.1, green: 0.06, blue: 0.03) : Color(red: 0.85, green: 0.82, blue: 0.78))
         }
         .frame(width: width, height: height)
+        .brightness(pressed ? -0.07 : 0)
         .offset(y: pressed ? 1 : 0)
         .contentShape(Rectangle())
     }
@@ -139,14 +160,14 @@ struct TunerHeader: View {
             Text("Tuner").font(.system(size: 13, weight: .bold)).foregroundStyle(appearance.accent)
             Spacer()
             Button { showColors.toggle() } label: {
-                Image(systemName: "line.3.horizontal").font(.system(size: 14, weight: .bold))
+                FAGlyph(code: 0xf0c9, size: 13)
             }
                 .buttonStyle(HardwareKeyStyle(width: 44, height: 30, corner: 6))
                 .help("Paramètres")
                 .accessibilityLabel("Paramètres")
-                .popover(isPresented: $showColors, arrowEdge: .bottom) { SettingsMenu().frame(width: 440) }
+                .popover(isPresented: $showColors, arrowEdge: .bottom) { SettingsMenu(close: { showColors = false }).environmentObject(appearance).frame(width: 460) }
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
+                FAGlyph(code: 0xf002, size: 11).foregroundStyle(Theme.muted)
                 TextField("Rechercher", text: $search).textFieldStyle(.plain)
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
@@ -161,31 +182,40 @@ struct TunerHeader: View {
 }
 
 
-/// Grosse touche ronde LECTURE / PAUSE avec le logo M de Maudite Machine.
+/// Grosse touche ronde LECTURE / PAUSE : le bouton rond chromé de DECK, anneau de LED à la couleur de Tuner, logo M au centre.
 struct PlayKey: View {
     let playing: Bool
     let action: () -> Void
     var size: CGFloat = 60
     var body: some View {
-        VStack(spacing: 6) {
-            Button(action: action) {
-                ZStack {
-                    Circle().fill(playing ? AnyShapeStyle(Theme.red) : AnyShapeStyle(LinearGradient(colors: [Color(white: 0.18), Color(white: 0.09)], startPoint: .top, endPoint: .bottom)))
-                    Circle().fill(LinearGradient(colors: [Color.white.opacity(playing ? 0.25 : 0.06), .clear, Color.black.opacity(0.2)], startPoint: .top, endPoint: .bottom))
-                    Circle().stroke(Color.black.opacity(0.8), lineWidth: 1)
-                    Asset.image("mm-mark").resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-                        .frame(width: size * 0.46)
-                        .opacity(playing ? 1 : 0.85)
+        let r = size / 2
+        let ring = r * 0.86 - 4.5 * size / 92
+        Button(action: action) {
+            ZStack {
+                Asset.deck("round").resizable().interpolation(.high).frame(width: 108 * r / 44, height: 108 * r / 44)
+                if playing {
+                    Circle().stroke(Theme.red.opacity(0.25), lineWidth: 7).frame(width: 2 * ring, height: 2 * ring).blur(radius: 3)
+                    Circle().stroke(Theme.red, lineWidth: 2.4).frame(width: 2 * ring, height: 2 * ring)
+                    Circle().stroke(Color.white.opacity(0.35), lineWidth: 0.7).frame(width: 2 * ring, height: 2 * ring)
+                } else {
+                    Circle().stroke(Theme.red.opacity(0.22), lineWidth: 2.4).frame(width: 2 * ring, height: 2 * ring)
                 }
-                .frame(width: size, height: size)
-                .shadow(color: playing ? Theme.red.opacity(0.5) : .clear, radius: 12)
-                .shadow(color: .black.opacity(0.6), radius: 3, y: 3)
-                .contentShape(Circle())
+                Asset.image("mm-mark").resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                    .frame(width: size * 0.4)
+                    .opacity(playing ? 1 : 0.85)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(playing ? "Pause" : "Lecture")
-            .help(playing ? "Pause (espace)" : "Lecture (espace)")
+            .frame(width: size, height: size)
+            .contentShape(Circle())
         }
+        .buttonStyle(PressDown())
+        .accessibilityLabel(playing ? "Pause" : "Lecture")
+        .help(playing ? "Pause (espace)" : "Lecture (espace)")
+    }
+}
+
+private struct PressDown: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.brightness(configuration.isPressed ? -0.07 : 0).offset(y: configuration.isPressed ? 1 : 0)
     }
 }
 
@@ -223,68 +253,111 @@ struct ColorSettings: View {
 }
 
 
-/// Menu hamburger : tous les paramètres de l'app au même endroit.
+/// Menu hamburger, comme le menu du site : fond encre, liste numérotée, Robot Radicals en grand, filets fins.
 struct SettingsMenu: View {
     @ObservedObject private var library = Library.shared
+    @ObservedObject private var player = Player.shared
+    @EnvironmentObject var appearance: Appearance
     @Environment(\.openWindow) private var openWindow
+    var close: () -> Void = {}
+
+    static let ink = Color(red: 0.047, green: 0.043, blue: 0.035)
+    static let line = Color(red: 0.114, green: 0.114, blue: 0.125)
+    static let bone = Color(red: 0.965, green: 0.945, blue: 0.906)
+    static let mute = Color(red: 0.604, green: 0.588, blue: 0.557)
+
+    private var canInfo: Bool { player.now != nil && player.web == nil }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                Button { openWindow(id: "editor") } label: {
-                    HStack(spacing: 12) {
-                        FAGlyph(code: FAI.wave, size: 18).foregroundStyle(Theme.red)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("ÉDITEUR DE WAVE").font(.system(size: 13, weight: .bold)).tracking(2)
-                            Text("Loops, isolation rythmique / basse / voix, enregistrement").font(.system(size: 10)).foregroundStyle(Theme.muted)
+            VStack(alignment: .leading, spacing: 0) {
+                MenuRow(num: 1, title: "EDITEUR DE WAVE") { openWindow(id: "editor"); close() }
+                MenuRow(num: 2, title: "MM-DECKS") { openWindow(id: "decks"); close() }
+                MenuRow(num: 3, title: "INFOS DU MORCEAU", enabled: canInfo) { openWindow(id: "info"); close() }
+                    .help(canInfo ? "Fréquence, bits, niveaux, LUFS (Cmd + I)" : "Lance un morceau local pour voir ses infos")
+
+                section(4, "COULEURS").padding(.top, 22)
+                HStack(spacing: 12) {
+                    ForEach(Appearance.presets, id: \.name) { p in
+                        let on = appearance.accentHex == p.accent && appearance.highlightHex == p.highlight
+                        Button { appearance.accentHex = p.accent; appearance.highlightHex = p.highlight } label: {
+                            Circle().fill(Color(hex: p.accent)).frame(width: 22, height: 22)
+                                .padding(3)
+                                .overlay(Circle().stroke(on ? Self.bone : .clear, lineWidth: 2))
                         }
-                        Spacer()
+                        .buttonStyle(.plain)
+                        .help(p.name)
                     }
-                    .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.12)))
-                    .contentShape(Rectangle())
+                    ColorPicker("", selection: Binding(get: { appearance.accent }, set: { appearance.accentHex = $0.hex }), supportsOpacity: false)
+                        .labelsHidden().help("Couleur libre")
                 }
-                .buttonStyle(.plain)
-                Button { openWindow(id: "decks") } label: {
-                    HStack(spacing: 12) {
-                        FAGlyph(code: FAI.vinyl, size: 18).foregroundStyle(Theme.red)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("MM-DECKS").font(.system(size: 13, weight: .bold)).tracking(2)
-                            Text("Deux platines et une table pour mixer tes morceaux").font(.system(size: 10)).foregroundStyle(Theme.muted)
-                        }
-                        Spacer()
-                    }
-                    .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.12)))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                Text("PARAMÈTRES").font(.system(size: 15, weight: .bold)).tracking(3)
-                ColorSettings()
-                Divider()
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("DOSSIERS DE MUSIQUE").font(.system(size: 14, weight: .bold)).tracking(3)
+                .padding(.leading, 40).padding(.top, 10)
+
+                section(5, "DOSSIERS").padding(.top, 24)
+                VStack(alignment: .leading, spacing: 0) {
                     if library.roots.isEmpty {
-                        Text("Aucun dossier pour l'instant.").foregroundStyle(Theme.muted)
+                        Text("Aucun dossier pour l'instant.").font(.system(size: 13)).foregroundStyle(Self.mute).padding(.vertical, 7)
                     }
                     ForEach(library.roots, id: \.self) { r in
-                        HStack(spacing: 8) {
-                            Image(systemName: "folder.fill").foregroundStyle(Color(red: 0.36, green: 0.66, blue: 0.96))
-                            Text((r as NSString).lastPathComponent).lineLimit(1)
+                        HStack {
+                            Text((r as NSString).lastPathComponent).font(.system(size: 14)).foregroundStyle(Self.bone).lineLimit(1)
                             Spacer()
-                            Button("Retirer") { library.removeRoot(r) }.buttonStyle(.link)
+                            Button { library.removeRoot(r) } label: {
+                                Text("RETIRER").font(.system(size: 11, weight: .medium)).tracking(1.5).foregroundStyle(Self.mute)
+                            }
+                            .buttonStyle(.plain)
                         }
+                        .padding(.vertical, 7)
                     }
-                    Button("Ajouter un dossier ou des fichiers...") { library.openPanel() }
+                    Button { close(); library.openPanel() } label: {
+                        Text("+ AJOUTER UN DOSSIER").font(.system(size: 12, weight: .bold)).tracking(1.7).foregroundStyle(appearance.accent)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 8)
                 }
-                Divider()
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("TUNER by Maudite Machine").font(.system(size: 12, weight: .semibold))
-                    Text("Version " + ((Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "?"))
-                        .font(.system(size: 11)).foregroundStyle(Theme.muted)
-                }
+                .padding(.leading, 40)
+
+                Text("TUNER BY MAUDITE MACHINE  ·  BUILD " + ((Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "?"))
+                    .font(.system(size: 11, weight: .medium)).tracking(1.5).foregroundStyle(Self.mute)
+                    .padding(.top, 22)
             }
-            .padding(20)
+            .padding(.horizontal, 28).padding(.vertical, 24)
         }
-        .frame(maxHeight: 620)
+        .frame(maxHeight: 640)
+        .background(Self.ink)
+    }
+
+    private func section(_ n: Int, _ title: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Text(String(format: "%02d", n)).font(.system(size: 12, weight: .medium)).tracking(1.4).foregroundStyle(Self.mute).frame(width: 26, alignment: .leading)
+            Text(title).font(Radicals.font(22)).foregroundStyle(Self.bone)
+        }
+    }
+}
+
+/// Une ligne du menu : numéro gris, titre en Robot Radicals, filet dessous ; au survol, la couleur de Tuner.
+private struct MenuRow: View {
+    let num: Int
+    let title: String
+    var enabled = true
+    let action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                Text(String(format: "%02d", num)).font(.system(size: 12, weight: .medium)).tracking(1.4)
+                    .foregroundStyle(SettingsMenu.mute).frame(width: 26, alignment: .leading)
+                Text(title).font(Radicals.font(34))
+                    .foregroundStyle(!enabled ? SettingsMenu.mute.opacity(0.6) : (hover ? Theme.red : SettingsMenu.bone))
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 13)
+            .overlay(alignment: .bottom) { Rectangle().fill(SettingsMenu.line).frame(height: 1) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.15), value: hover)
     }
 }

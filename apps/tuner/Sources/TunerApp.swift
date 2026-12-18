@@ -86,6 +86,7 @@ struct TunerApp: App {
                     }
                 }
                     .keyboardShortcut(.space, modifiers: [])
+                InfoCommand()
                 Button("Suivant") { player.next() }
                     .keyboardShortcut(.rightArrow, modifiers: [.command])
                 Button("Précédent") { player.previous() }
@@ -104,6 +105,10 @@ struct TunerApp: App {
                 .frame(minWidth: 1080, minHeight: 600)
         }
         .defaultSize(width: 1280, height: 780)
+        Window("Infos du morceau", id: "info") {
+            InfoWindow().environmentObject(player).preferredColorScheme(.dark)
+        }
+        .windowResizability(.contentSize)
         Window("MM-DECKS", id: "decks") {
             DecksWindowView()
                 .preferredColorScheme(.dark)
@@ -168,4 +173,28 @@ enum Theme {
     static let muted = Color(red: 0.63, green: 0.63, blue: 0.63)
     static let label = Color(red: 0.86, green: 0.86, blue: 0.86)
     static let barIdle = Color(red: 0.2, green: 0.2, blue: 0.21)
+}
+
+
+/// Cmd + I : les infos techniques du morceau (fenêtre ouverte aussi depuis le menu hamburger).
+struct InfoCommand: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Button("Infos du morceau") { openWindow(id: "info") }.keyboardShortcut("i", modifiers: [.command])
+    }
+}
+
+struct InfoWindow: View {
+    @EnvironmentObject var player: Player
+    var body: some View {
+        Group {
+            if let n = player.now, player.web == nil {
+                TrackInfoView(now: n).id(n.url)
+            } else {
+                Text("Lance un morceau local pour voir ses infos.").foregroundStyle(Theme.muted).padding(40)
+            }
+        }
+        .background(Theme.bg)
+        .background(WindowFitter())
+    }
 }
