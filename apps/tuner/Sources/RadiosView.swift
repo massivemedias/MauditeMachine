@@ -11,7 +11,7 @@ struct RadiosView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("RADIOS").font(.system(size: 20, weight: .bold)).tracking(3)
+                    PageTitle("RADIOS", size: 24)
                     Spacer()
                     LabeledKey(legend: "Ajouter une radio", width: 70, height: 46, action: { adding = true }) {
                         Image(systemName: "plus").font(.system(size: 15, weight: .bold))

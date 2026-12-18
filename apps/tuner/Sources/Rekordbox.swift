@@ -449,7 +449,7 @@ struct RekordboxPlaylistView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .center, spacing: 12) {
                     RekordboxIcon(size: 18)
-                    Text(p.name.uppercased()).font(.system(size: 20, weight: .bold)).tracking(3).lineLimit(1)
+                    PageTitle(p.name, size: 24)
                     Spacer()
                     Text(missing > 0 ? "\(all.count) morceaux · \(missing) introuvables" : "\(all.count) morceaux · \(formatTime(all.reduce(0) { $0 + $1.info.duration }))")
                         .foregroundStyle(Theme.muted)

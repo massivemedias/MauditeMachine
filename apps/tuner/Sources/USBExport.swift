@@ -242,7 +242,7 @@ struct USBExportSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 RekordboxIcon(size: 20)
-                Text("EXPORT CLÉ USB").font(.system(size: 18, weight: .bold)).tracking(3)
+                PageTitle("EXPORT CLÉ USB", size: 22)
                 Spacer()
                 Button { m.shown = false } label: { FAGlyph(code: FAI.close, size: 12) }
                     .buttonStyle(HardwareKeyStyle(width: 36, height: 30, corner: 6)).keyboardShortcut(.cancelAction)

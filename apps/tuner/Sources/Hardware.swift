@@ -22,6 +22,20 @@ enum Asset {
 /// La police des titres du site (Robot Radicals, sans accents : écrire en capitales sans accent).
 enum Radicals {
     static func font(_ size: CGFloat) -> Font { .custom("RobotRadicals", size: size) }
+    /// Capitales sans accents (la police n'en a pas).
+    static func text(_ s: String) -> String {
+        s.folding(options: [.diacriticInsensitive], locale: nil).uppercased()
+    }
+}
+
+/// Titre de page, comme le menu du site : Robot Radicals.
+struct PageTitle: View {
+    let text: String
+    var size: CGFloat = 24
+    init(_ text: String, size: CGFloat = 24) { self.text = text; self.size = size }
+    var body: some View {
+        Text(Radicals.text(text)).font(Radicals.font(size)).lineLimit(1)
+    }
 }
 
 /// La plaque d'alu noir de MM-DECKS, avec ses quatre vis.
@@ -241,7 +255,7 @@ struct ColorSettings: View {
     @EnvironmentObject var appearance: Appearance
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("COULEURS").font(.system(size: 14, weight: .bold)).tracking(3)
+            PageTitle("COULEURS", size: 18)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 10)], spacing: 10) {
                 ForEach(Appearance.presets, id: \.name) { p in
                     Button {
