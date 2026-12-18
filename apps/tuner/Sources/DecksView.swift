@@ -10,6 +10,7 @@ struct DecksWindowView: View {
     var body: some View {
         DecksFaceRep()
             .background(Color(red: 0.027, green: 0.027, blue: 0.027))
+            .background(WindowFitter())
             .onAppear { DecksEngine.shared.start() }
             .onDisappear { DecksEngine.shared.stopAll() }
     }

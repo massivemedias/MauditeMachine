@@ -17,6 +17,8 @@ final class EditorModel: ObservableObject {
     static let shared = EditorModel()
 
     @Published var title = ""
+    /// le fichier ouvert (la ligne allumée dans la musique locale)
+    @Published var sourceURL: URL?
     @Published private(set) var clip: Clip?
     @Published private(set) var summary = WaveSummary()
     @Published private(set) var stems: Stems?
@@ -63,6 +65,7 @@ final class EditorModel: ObservableObject {
 
     func open(url: URL, title: String? = nil, at seconds: Double = 0) {
         stop()
+        sourceURL = url
         loading = true
         message = ""
         let name = title ?? url.deletingPathExtension().lastPathComponent
@@ -556,6 +559,16 @@ struct WaveEditorView: View {
     @State private var dropOn = false
 
     var body: some View {
+        HStack(spacing: 0) {
+            EditorLibrary().frame(width: 280)
+            Rectangle().fill(Color.black).frame(width: 1)
+            editor
+        }
+        .background(Theme.bg)
+        .background(WindowFitter())
+    }
+
+    private var editor: some View {
         VStack(spacing: 0) {
             topBar
             if m.clip == nil {
@@ -632,6 +645,11 @@ struct WaveEditorView: View {
                 FAGlyph(code: m.recording ? FAI.stop : FAI.record, size: 12)
                     .foregroundStyle(m.recording ? Color.white : Theme.red)
             }
+            Button { m.stop(); closeWindow(titled: "Éditeur de wave") } label: { FAGlyph(code: FAI.close, size: 13) }
+                .buttonStyle(HardwareKeyStyle(width: 40, height: 32, corner: 6))
+                .keyboardShortcut(.cancelAction)
+                .help("Fermer l'éditeur (Échap)")
+                .accessibilityLabel("Fermer l'éditeur")
         }
         .padding(.horizontal, 16).frame(height: 52)
         .background(Color(white: 0.035))
@@ -640,7 +658,7 @@ struct WaveEditorView: View {
     private var empty: some View {
         VStack(spacing: 14) {
             FAGlyph(code: FAI.wave, size: 40).foregroundStyle(appearance.accent)
-            Text("Glisse un fichier audio ici, ou clic droit sur un morceau de ta musique locale > Ouvrir dans l'éditeur.")
+            Text("Choisis un morceau à gauche, ou glisse un fichier audio ici.")
                 .foregroundStyle(Theme.label)
             Text("Pour Spotify, YouTube ou SoundCloud : lance le morceau, appuie sur REC (rond rouge en haut), puis à nouveau pour arrêter.\nL'enregistrement s'ouvre ici, prêt à découper.")
                 .font(.system(size: 11)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
@@ -973,5 +991,117 @@ private struct StemLanes: View {
             p.addRect(CGRect(x: CGFloat(x), y: (h - hh) / 2, width: 1, height: hh))
         }
         ctx.fill(p, with: .color(stemColors[i]))
+    }
+}
+
+
+/// Ferme la fenêtre de Tuner qui porte ce titre.
+@MainActor
+func closeWindow(titled title: String) {
+    NSApp.windows.first { $0.title == title }?.close()
+}
+
+/// Garde la fenêtre entière dans l'écran (barre de titre et boutons rouges toujours visibles).
+struct WindowFitter: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView()
+        DispatchQueue.main.async {
+            guard let w = v.window, let vis = (w.screen ?? NSScreen.main)?.visibleFrame else { return }
+            var f = w.frame
+            f.size.width = min(f.width, vis.width)
+            f.size.height = min(f.height, vis.height)
+            f.origin.x = max(vis.minX, min(f.minX, vis.maxX - f.width))
+            f.origin.y = max(vis.minY, min(f.minY, vis.maxY - f.height))
+            if f != w.frame { w.setFrame(f, display: true) }
+        }
+        return v
+    }
+    func updateNSView(_ v: NSView, context: Context) {}
+}
+
+/// La musique locale dans l'éditeur : tout, chaque dossier, chaque playlist ; un clic ouvre le morceau.
+struct EditorLibrary: View {
+    @ObservedObject private var library = Library.shared
+    @ObservedObject private var m = EditorModel.shared
+    @EnvironmentObject var appearance: Appearance
+    @State private var source = "all"
+    @State private var search = ""
+
+    private var sources: [(id: String, name: String, glyph: FA.Glyph)] {
+        [("all", "Toute la musique", .music)]
+            + library.folderPlaylists.map { ("f:" + $0, ($0 as NSString).lastPathComponent, .folder) }
+            + library.playlists.map { ("p:" + $0.id.uuidString, $0.name, .playlist) }
+    }
+
+    private var tracks: [Track] {
+        var list: [Track]
+        if source.hasPrefix("f:") { list = library.tracks(inFolder: String(source.dropFirst(2))) }
+        else if source.hasPrefix("p:"), let id = UUID(uuidString: String(source.dropFirst(2))), let p = library.playlists.first(where: { $0.id == id }) {
+            list = library.tracks(in: p).filter { $0.kind == .audio }
+        } else {
+            list = library.audioTracks.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
+        let q = search.trimmingCharacters(in: .whitespaces)
+        if !q.isEmpty { list = list.filter { $0.name.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil } }
+        return list
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                FAGlyph(code: 0xf002, size: 11).foregroundStyle(Theme.muted)
+                TextField("Rechercher", text: $search).textFieldStyle(.plain).font(.system(size: 12))
+            }
+            .padding(.horizontal, 10).frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Color(white: 0.1)))
+            .padding(12)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(sources, id: \.id) { s in
+                        Button { source = s.id } label: {
+                            HStack(spacing: 10) {
+                                FAGlyph(code: s.glyph.code, size: 11).foregroundStyle(source == s.id ? appearance.accent : Theme.muted).frame(width: 16)
+                                Text(s.name).font(.system(size: 12, weight: source == s.id ? .semibold : .regular)).lineLimit(1)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 10).frame(height: 26)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(source == s.id ? Color(white: 0.15) : .clear))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 8)
+            }
+            .frame(maxHeight: 220)
+            Rectangle().fill(Color.black).frame(height: 1).padding(.top, 8)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(tracks) { t in
+                        let on = m.sourceURL == t.url
+                        Button { m.open(url: t.url, title: t.name) } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(t.name).font(.system(size: 12, weight: on ? .semibold : .regular)).lineLimit(1)
+                                    .foregroundStyle(on ? appearance.accent : Theme.label)
+                                Text([t.durationText, t.format].filter { !$0.isEmpty }.joined(separator: "  ·  "))
+                                    .font(.system(size: 10)).foregroundStyle(Theme.muted)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color(white: 0.15) : .clear))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Ouvrir dans l'éditeur")
+                    }
+                    if tracks.isEmpty {
+                        Text(library.audioTracks.isEmpty ? "Ajoute un dossier de musique dans Tuner (menu hamburger)." : "Aucun morceau.")
+                            .font(.system(size: 11)).foregroundStyle(Theme.muted).padding(12)
+                    }
+                }
+                .padding(.horizontal, 8).padding(.vertical, 6)
+            }
+        }
+        .background(Color(white: 0.055))
     }
 }
