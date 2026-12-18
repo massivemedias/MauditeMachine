@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import Foundation
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     /// Retour de la connexion Spotify faite dans Chrome (tuner-login://spotify?code=...).
