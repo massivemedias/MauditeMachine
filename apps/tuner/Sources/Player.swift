@@ -10,6 +10,8 @@ struct WebNow: Equatable {
     var playing: Bool
     var time: Double
     var duration: Double
+    /// Pochette (URL https) du morceau en cours, vide si inconnue.
+    var art: String = ""
 }
 
 struct NowPlaying: Equatable {

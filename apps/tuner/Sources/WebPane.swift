@@ -196,9 +196,11 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
           var el = els.find(function(e){ return !e.paused && !e.ended; }) || els.find(function(e){ return e.currentSrc; });
           var m = navigator.mediaSession && navigator.mediaSession.metadata;
           var playing = !!(el && !el.paused && !el.ended);
+          var art = '';
+          if (m && m.artwork && m.artwork.length) { art = m.artwork[m.artwork.length - 1].src || ''; }
           window.webkit.messageHandlers.tuner.postMessage({
             t: m ? (m.title || '') : document.title, a: m ? (m.artist || '') : '',
-            p: playing, c: el ? el.currentTime : 0, d: (el && isFinite(el.duration)) ? el.duration : 0
+            p: playing, r: art, c: el ? el.currentTime : 0, d: (el && isFinite(el.duration)) ? el.duration : 0
           });
         } catch(e) {}
       }, 1000);
@@ -209,7 +211,8 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
         guard let d = message.body as? [String: Any],
               let s = views.first(where: { $0.value.configuration.userContentController === ucc })?.key else { return }
         let w = WebNow(service: s, title: d["t"] as? String ?? "", artist: d["a"] as? String ?? "",
-                       playing: d["p"] as? Bool ?? false, time: d["c"] as? Double ?? 0, duration: d["d"] as? Double ?? 0)
+                       playing: d["p"] as? Bool ?? false, time: d["c"] as? Double ?? 0, duration: d["d"] as? Double ?? 0,
+                       art: d["r"] as? String ?? "")
         if s == .spotify, w.playing { SpotifyApp.shared.isSource = false }   // le lecteur web reprend la main
         if s == .spotify, SpotifyApp.shared.isDriving { return }
         Player.shared.webUpdate(w)

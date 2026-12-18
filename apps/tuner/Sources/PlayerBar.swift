@@ -24,6 +24,7 @@ struct PlayerBar: View {
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.06), lineWidth: 1))
 
             HStack(alignment: .top, spacing: 14) {
+                if let w = player.web { Artwork(url: w.art) }
                 // écran : titre / temps, façon écran MM-RYTM
                 VStack(alignment: .leading, spacing: 3) {
                     Text(titleLine).font(.system(size: 14, weight: .bold)).lineLimit(1)
@@ -95,6 +96,23 @@ struct PlayerBar: View {
         guard let n = player.now else { return "Glisse un fichier pour commencer" }
         if n.isLive, !player.liveInfo.isEmpty { return player.liveInfo }
         return n.subtitle
+    }
+}
+
+/// Pochette du morceau web ou Spotify, à gauche de l'écran.
+struct Artwork: View {
+    let url: String
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.85))
+            if let u = URL(string: url), u.scheme == "https" {
+                AsyncImage(url: u) { img in img.resizable().scaledToFill() } placeholder: { Color.clear }
+            } else {
+                Image(systemName: "music.note").font(.system(size: 20)).foregroundStyle(Theme.muted)
+            }
+        }
+        .frame(width: 64, height: 64)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
     }
 }
 

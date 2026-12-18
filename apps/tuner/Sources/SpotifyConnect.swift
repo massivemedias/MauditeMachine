@@ -264,7 +264,11 @@ final class SpotifyApp {
         set st to player state as string
         if st is "stopped" then return "stopped"
         set t to current track
-        return st & linefeed & (name of t) & linefeed & (artist of t) & linefeed & ((duration of t) as string) & linefeed & ((player position) as string)
+        set au to ""
+        try
+            set au to artwork url of t
+        end try
+        return st & linefeed & (name of t) & linefeed & (artist of t) & linefeed & ((duration of t) as string) & linefeed & ((player position) as string) & linefeed & au
         """
         guard let out = run(s) else { return }
         let parts = out.components(separatedBy: "\n")
@@ -275,7 +279,8 @@ final class SpotifyApp {
         if playing { isSource = true }
         guard isSource else { return }
         Player.shared.webUpdate(WebNow(service: .spotify, title: parts[1], artist: parts[2], playing: playing,
-                                       time: num(parts[4]), duration: num(parts[3]) / 1000))
+                                       time: num(parts[4]), duration: num(parts[3]) / 1000,
+                                       art: parts.count > 5 ? parts[5].trimmingCharacters(in: .whitespaces) : ""))
     }
 
     func control(_ c: WebStore.Command) {
