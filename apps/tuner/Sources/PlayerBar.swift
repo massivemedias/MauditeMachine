@@ -56,7 +56,7 @@ struct PlayerBar: View {
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.85)))
 
                 Spacer(minLength: 8)
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .center, spacing: 8) {
                     LabeledKey(legend: "Aléatoire", led: player.shuffle, width: 44, height: 32, action: { player.toggleShuffle() }) {
                         Text("SHUF")
                     }
@@ -64,7 +64,7 @@ struct PlayerBar: View {
                         Image(systemName: "backward.end").font(.system(size: 12, weight: .semibold))
                     }
                     PlayKey(playing: player.playingNow, action: { player.togglePlay() }, size: 44)
-                        .padding(.top, -6)
+                        .padding(.vertical, -6)
                     LabeledKey(legend: "Suivant", width: 44, height: 32, action: { player.next() }) {
                         Image(systemName: "forward.end").font(.system(size: 12, weight: .semibold))
                     }

@@ -77,8 +77,6 @@ struct LabeledKey<Label: View>: View {
             Button(action: action, label: label)
                 .buttonStyle(HardwareKeyStyle(lit: lit, led: led, width: width, height: height))
                 .accessibilityLabel(legend)
-            Text(legend).font(.system(size: 9, weight: .medium)).foregroundStyle(Theme.muted)
-                .lineLimit(1).fixedSize()
         }
         .help(legend)
     }
@@ -124,8 +122,6 @@ struct Knob: View {
             .accessibilityAdjustableAction { dir in
                 value = max(0, min(1, value + (dir == .increment ? 0.05 : -0.05)))
             }
-            Text(legend).font(.system(size: 9, weight: .medium)).foregroundStyle(Theme.muted)
-                .lineLimit(1).fixedSize()
         }
     }
 }
@@ -189,7 +185,6 @@ struct PlayKey: View {
             .buttonStyle(.plain)
             .accessibilityLabel(playing ? "Pause" : "Lecture")
             .help(playing ? "Pause (espace)" : "Lecture (espace)")
-            Text(playing ? "Pause" : "Lecture").font(.system(size: 9, weight: .medium)).foregroundStyle(Theme.muted)
         }
     }
 }
