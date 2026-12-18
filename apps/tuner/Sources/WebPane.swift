@@ -10,6 +10,9 @@ enum WebService: String, CaseIterable, Identifiable {
     var icon: String {
         switch self { case .spotify: "headphones"; case .youtube: "play.rectangle"; case .soundcloud: "cloud"; case .bandcamp: "opticaldisc" }
     }
+    var glyph: FA.Glyph {
+        switch self { case .spotify: .spotify; case .youtube: .youtube; case .soundcloud: .soundcloud; case .bandcamp: .bandcamp }
+    }
     var home: URL {
         switch self {
         case .spotify: URL(string: "https://open.spotify.com/content-feed")!   // nouveautés des artistes suivis

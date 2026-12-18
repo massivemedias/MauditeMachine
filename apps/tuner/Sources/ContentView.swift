@@ -59,17 +59,17 @@ struct ContentView: View {
     private var sidebar: some View {
         List(selection: $section) {
             SwiftUI.Section("Bibliothèque") {
-                Label("Musique locale", systemImage: "music.note").tag(Pane.music)
-                Label("Radios", systemImage: "dot.radiowaves.left.and.right").tag(Pane.radios)
+                SideLabel(title: "Musique locale", glyph: .music).tag(Pane.music)
+                SideLabel(title: "Radios", glyph: .radio).tag(Pane.radios)
             }
             SwiftUI.Section("Web") {
                 ForEach(WebService.allCases) { s in
-                    Label(s.title, systemImage: s.icon).tag(Pane.web(s))
+                    SideLabel(title: s.title, glyph: s.glyph).tag(Pane.web(s))
                 }
             }
             SwiftUI.Section {
                 ForEach(library.folderPlaylists, id: \.self) { f in
-                    Label((f as NSString).lastPathComponent, systemImage: "music.note.list").tag(Pane.folder(f))
+                    SideLabel(title: (f as NSString).lastPathComponent, glyph: .folder).tag(Pane.folder(f))
                         .contextMenu {
                             Button("Afficher dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: f)]) }
                             if library.roots.contains(f) {
@@ -81,7 +81,7 @@ struct ContentView: View {
                         }
                 }
                 ForEach(library.playlists) { p in
-                    Label(p.name, systemImage: "music.note.list").tag(Pane.playlist(p.id))
+                    SideLabel(title: p.name, glyph: .playlist).tag(Pane.playlist(p.id))
                         .contextMenu {
                             Button("Supprimer la playlist", role: .destructive) {
                                 if section == .playlist(p.id) { section = .music }

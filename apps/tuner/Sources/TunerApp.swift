@@ -53,6 +53,8 @@ struct TunerApp: App {
     @StateObject private var player = Player.shared
     @StateObject private var appearance = Appearance.shared
 
+    init() { FA.register() }   // polices Font Awesome avant le premier dessin
+
     var body: some Scene {
         WindowGroup("Tuner") {
             ContentView()
