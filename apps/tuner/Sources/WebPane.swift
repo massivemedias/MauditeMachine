@@ -55,6 +55,8 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
               let s = views.first(where: { $0.value.configuration.userContentController === ucc })?.key else { return }
         let w = WebNow(service: s, title: d["t"] as? String ?? "", artist: d["a"] as? String ?? "",
                        playing: d["p"] as? Bool ?? false, time: d["c"] as? Double ?? 0, duration: d["d"] as? Double ?? 0)
+        if s == .spotify, w.playing { SpotifyApp.shared.isSource = false }   // le lecteur web reprend la main
+        if s == .spotify, SpotifyApp.shared.isDriving { return }
         Player.shared.webUpdate(w)
     }
 

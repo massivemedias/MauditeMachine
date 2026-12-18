@@ -236,8 +236,9 @@ final class SpotifyApp {
     private var timer: Timer?
     private(set) var lastPlaying = false
 
-    /// Tuner pilote l'app quand on est connecté et que l'app est ouverte.
-    var isDriving: Bool { SpotifyAuth.shared.connected && isRunning }
+    /// Tuner pilote l'app Spotify du Mac (sans compte ni clé) quand c'est elle qui joue en dernier.
+    var isSource = false
+    var isDriving: Bool { isSource && isRunning }
     var isRunning: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).isEmpty }
     var isInstalled: Bool { NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.bundleID) != nil }
 
@@ -258,7 +259,7 @@ final class SpotifyApp {
     }
 
     private func poll() {
-        guard isDriving else { return }
+        guard isRunning, isSource || NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.bundleID || lastPlaying || probe() else { return }
         let s = """
         set st to player state as string
         if st is "stopped" then return "stopped"
@@ -271,6 +272,8 @@ final class SpotifyApp {
         func num(_ x: String) -> Double { Double(x.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) ?? 0 }
         let playing = parts[0] == "playing"
         lastPlaying = playing
+        if playing { isSource = true }
+        guard isSource else { return }
         Player.shared.webUpdate(WebNow(service: .spotify, title: parts[1], artist: parts[2], playing: playing,
                                        time: num(parts[4]), duration: num(parts[3]) / 1000))
     }
@@ -287,10 +290,19 @@ final class SpotifyApp {
         poll()
     }
 
+    /// Coup d'oeil léger toutes les 5 s : l'app Spotify s'est-elle mise à jouer ?
+    private var probeTick = 0
+    private func probe() -> Bool {
+        probeTick += 1
+        guard probeTick % 5 == 0 else { return false }
+        return run("return player state as string") == "playing"
+    }
+
     func pauseIfPlaying() { if isDriving && lastPlaying { run("pause"); lastPlaying = false } }
 
     /// Lance un album ou un single dans l'app Spotify (l'ouvre au besoin).
     func play(_ uri: String) {
+        isSource = true
         WebStore.shared.control(.youtube, .pause)
         if isRunning {
             run("play track \"\(uri)\"")
@@ -309,7 +321,7 @@ final class SpotifyApp {
 /// Onglet Spotify : les sorties récentes des artistes suivis (lues par l'API), lecture dans l'app Spotify.
 struct SpotifyPane: View {
     @ObservedObject private var auth = SpotifyAuth.shared
-    @State private var showWeb = false
+    @State private var showWeb = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -321,8 +333,8 @@ struct SpotifyPane: View {
                         .help("Recharger les nouveautés").disabled(auth.loading)
                 }
                 Picker("", selection: $showWeb) {
+                    Text("Lecteur").tag(true)
                     Text("Nouveautés").tag(false)
-                    Text("Web").tag(true)
                 }
                 .pickerStyle(.segmented).frame(width: 190).labelsHidden()
             }
