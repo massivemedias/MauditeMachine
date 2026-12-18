@@ -68,6 +68,9 @@ struct PlayerBar: View {
                     LabeledKey(legend: "Suivant", width: 44, height: 32, action: { player.next() }) {
                         Image(systemName: "forward.end").font(.system(size: 12, weight: .semibold))
                     }
+                    LabeledKey(legend: "Lecture automatique", led: player.autoPlay, width: 44, height: 32, action: { player.autoPlay.toggle() }) {
+                        Text("AUTO")
+                    }
                     LabeledKey(legend: "Répéter", led: player.repeatAll, width: 44, height: 32, action: { player.repeatAll.toggle() }) {
                         Text("RPT")
                     }

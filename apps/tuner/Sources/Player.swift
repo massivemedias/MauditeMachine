@@ -54,6 +54,11 @@ final class Player: ObservableObject {
     @Published var volume: Double = 0.8
     @Published var shuffle = false
     @Published var repeatAll = false
+    /// Lecture automatique : en fin de morceau on enchaîne le suivant, et en fin de liste
+    /// on continue avec le reste de la bibliothèque (mélangé). Coupée : on s'arrête après chaque morceau.
+    @Published var autoPlay: Bool = UserDefaults.standard.object(forKey: "autoPlay") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(autoPlay, forKey: "autoPlay") }
+    }
     @Published var peaks: [Float]?
     @Published var liveInfo: String = ""
     @Published var hasVideo = false
@@ -239,8 +244,21 @@ final class Player: ObservableObject {
         guard !queue.isEmpty else { return }
         if index + 1 < queue.count { index += 1 }
         else if repeatAll { index = 0 }
+        else if autoPlay, extendQueue() { index += 1 }
         else { vlc.stop(); isPlaying = false; return }
         load(queue[index])
+    }
+
+    /// Fin de liste en lecture automatique : ajoute le reste de la bibliothèque (même type, mélangé).
+    private func extendQueue() -> Bool {
+        guard let cur = queue.indices.contains(index) ? queue[index] : nil else { return false }
+        let lib = Library.shared
+        let pool = cur.kind == .video ? lib.videoTracks : lib.audioTracks
+        let seen = Set(queue.map(\.id))
+        let more = pool.filter { !seen.contains($0.id) }.shuffled()
+        guard !more.isEmpty else { return false }
+        queue += more
+        return true
     }
 
     func previous() {
@@ -350,7 +368,7 @@ final class Player: ObservableObject {
         }
         if vlc.state == .ended && !endedHandled {
             endedHandled = true
-            if now?.isLive == true { isPlaying = false } else { next() }
+            if now?.isLive == true || !autoPlay { isPlaying = false } else { next() }
         }
     }
 }
