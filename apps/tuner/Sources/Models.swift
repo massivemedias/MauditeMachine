@@ -292,6 +292,25 @@ final class Library: ObservableObject {
         save()
     }
 
+    /// Les morceaux de Tuner pour ces fichiers : ceux qui existent, sinon de nouveaux avec les infos de Rekordbox
+    /// (analysés seulement quand on les écoute : rien n'est téléchargé de Drive d'avance).
+    func ensureTracks(_ items: [(path: String, title: String, artist: String, duration: Double)]) -> [Track] {
+        var out: [Track] = [], added: [Track] = []
+        var seen: [String: Track] = [:]
+        for it in items {
+            if let t = track(atPath: it.path) ?? seen[it.path] { out.append(t); continue }
+            var t = Track(path: it.path, title: it.title, artist: it.artist, duration: it.duration, kind: .audio,
+                          format: (it.path as NSString).pathExtension.uppercased(), peaks: nil)
+            if it.title.isEmpty {
+                let s = Track.split(((it.path as NSString).lastPathComponent as NSString).deletingPathExtension)
+                t.title = s.title; t.artist = s.artist
+            }
+            seen[it.path] = t; added.append(t); out.append(t)
+        }
+        if !added.isEmpty { tracks.append(contentsOf: added); reindex(); save() }
+        return out
+    }
+
     func remove(_ ids: Set<UUID>) {
         tracks.removeAll { ids.contains($0.id) }
         reindex()

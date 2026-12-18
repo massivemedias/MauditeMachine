@@ -6,6 +6,7 @@ enum Pane: Hashable {
     case web(WebService)
     case playlist(UUID)
     case folder(String)
+    case rekordbox(String)
 }
 
 struct ContentView: View {
@@ -19,6 +20,7 @@ struct ContentView: View {
     @State private var dropTargeted = false
 
     @ObservedObject private var mode = AppMode.shared
+    @ObservedObject private var usb = USBExportModel.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -52,6 +54,7 @@ struct ContentView: View {
                     .padding(8).allowsHitTesting(false)
             }
         }
+        .sheet(isPresented: $usb.shown) { USBExportSheet().environmentObject(appearance) }
         .alert("Nouvelle playlist", isPresented: $askNewPlaylist) {
             TextField("Nom", text: $newPlaylistName)
             Button("Créer") {
@@ -69,6 +72,7 @@ struct ContentView: View {
                 SideLabel(title: "Musique locale", glyph: .music).tag(Pane.music)
                 SideLabel(title: "Radios", glyph: .radio).tag(Pane.radios)
             }
+            RekordboxSidebarSection(section: $section)
             SwiftUI.Section("Web") {
                 ForEach(WebService.allCases) { s in
                     SideLabel(title: s.title, glyph: s.glyph).tag(Pane.web(s))
@@ -125,6 +129,8 @@ struct ContentView: View {
             WebPane(service: s)
         case .folder(let f):
             TrackListView(title: (f as NSString).lastPathComponent, tracks: library.tracks(inFolder: f), playlistID: nil, search: $search)
+        case .rekordbox(let id):
+            RekordboxPlaylistView(id: id, search: $search)
         case .playlist(let id):
             if let p = library.playlists.first(where: { $0.id == id }) {
                 TrackListView(title: p.name, tracks: library.tracks(in: p), playlistID: id, search: $search)

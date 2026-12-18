@@ -1,0 +1,518 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+
+// MARK: - Données
+
+/// Un morceau des playlists Rekordbox, avec les infos d'analyse de Rekordbox (BPM, tonalité).
+struct RBTrack: Codable, Hashable {
+    var path: String?          // chemin relatif au dossier Rekordbox (ex. "Indie Dance/Artiste - Titre.aiff")
+    var orig: String           // chemin d'origine dans Rekordbox
+    var title: String
+    var artist: String
+    var bpm: Double = 0
+    var key: String = ""
+    var genre: String = ""
+    var duration: Double = 0
+    var rating: Int = 0
+    var comment: String = ""
+    var year: Int = 0
+    var album: String = ""
+    var label: String = ""
+    var cues: [RBCue]? = nil
+
+    var fileName: String { ((path ?? orig) as NSString).lastPathComponent }
+    var format: String { (fileName as NSString).pathExtension.uppercased() }
+    var name: String {
+        let a = artist.trimmingCharacters(in: .whitespaces)
+        if a.isEmpty || title.lowercased().hasPrefix(a.lowercased() + " - ") { return title.isEmpty ? (fileName as NSString).deletingPathExtension : title }
+        return "\(a) - \(title)"
+    }
+}
+
+/// Hot cue (num 0 à 7 = A à H) ou mémoire (num -1), en secondes ; end = boucle.
+struct RBCue: Codable, Hashable {
+    var t: Double
+    var num: Int
+    var end: Double? = nil
+    var name: String? = nil
+}
+
+struct RBPlaylist: Codable, Identifiable, Hashable {
+    var id: String
+    var name: String
+    var tracks: [String]       // clés de RBData.tracks, dans l'ordre
+}
+
+struct RBData: Codable {
+    var version = 1
+    var source = ""
+    var tracks: [String: RBTrack] = [:]
+    var playlists: [RBPlaylist] = []
+}
+
+/// Une ligne de playlist : le morceau Rekordbox et le fichier retrouvé sur le Mac (nil = introuvable).
+struct RBRow: Identifiable, Hashable {
+    let id: String             // position + clé, une même piste peut revenir deux fois
+    let key: String
+    let number: Int
+    let info: RBTrack
+    let file: String?
+}
+
+// MARK: - Magasin
+
+@MainActor
+final class RekordboxStore: ObservableObject {
+    static let shared = RekordboxStore()
+
+    @Published var data = RBData()
+    @Published var root: String?               // dossier Rekordbox de Mika (Google Drive)
+    @Published var indexed = 0                 // fichiers trouvés dans ce dossier
+    @Published var expanded = true
+
+    private var byName: [String: [String]] = [:]   // nom de fichier normalisé -> chemins absolus
+    private var byStem: [String: [String]] = [:]
+    private var cache: [String: String] = [:]      // clé du morceau -> fichier retrouvé ("" = introuvable)
+
+    private let fileURL: URL = {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Tuner", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("rekordbox.json")
+    }()
+
+    init() {
+        expanded = UserDefaults.standard.object(forKey: "rbExpanded") as? Bool ?? true
+        root = UserDefaults.standard.string(forKey: "rbRoot") ?? Self.findRoot()
+        if let d = try? Data(contentsOf: fileURL), let rb = try? JSONDecoder().decode(RBData.self, from: d) {
+            data = rb
+        }
+        if data.playlists.isEmpty, let r = root {
+            // première fois : les playlists reconstruites depuis la sauvegarde Rekordbox
+            let seed = URL(fileURLWithPath: r).appendingPathComponent("Tuner-Rekordbox.json")
+            if let d = try? Data(contentsOf: seed), let rb = try? JSONDecoder().decode(RBData.self, from: d) {
+                data = rb; save()
+            }
+        }
+        rescan()
+    }
+
+    /// Le dossier "Maudite Machine/Rekordbox" dans Google Drive, quel que soit le compte du Mac.
+    static func findRoot() -> String? {
+        let fm = FileManager.default
+        let cloud = (NSHomeDirectory() as NSString).appendingPathComponent("Library/CloudStorage")
+        let drives = ((try? fm.contentsOfDirectory(atPath: cloud)) ?? []).filter { $0.hasPrefix("GoogleDrive") }
+        for d in drives {
+            for sub in ["My Drive/Maudite Machine/Rekordbox", "Mon disque/Maudite Machine/Rekordbox"] {
+                let p = (cloud as NSString).appendingPathComponent(d + "/" + sub)
+                if fm.fileExists(atPath: p) { return p }
+            }
+        }
+        return nil
+    }
+
+    func chooseRoot() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true; p.canChooseFiles = false
+        p.prompt = "Choisir"
+        p.message = "Le dossier où sont rangés les morceaux Rekordbox"
+        if let r = root { p.directoryURL = URL(fileURLWithPath: r) }
+        guard p.runModal() == .OK, let u = p.url else { return }
+        root = u.path
+        UserDefaults.standard.set(u.path, forKey: "rbRoot")
+        rescan()
+    }
+
+    func toggleExpanded() {
+        expanded.toggle()
+        UserDefaults.standard.set(expanded, forKey: "rbExpanded")
+    }
+
+    func save() {
+        let d = data, url = fileURL
+        DispatchQueue.global(qos: .utility).async {
+            if let j = try? JSONEncoder().encode(d) { try? j.write(to: url, options: .atomic) }
+        }
+    }
+
+    // MARK: Retrouver les fichiers
+
+    nonisolated static func norm(_ s: String) -> String { s.precomposedStringWithCanonicalMapping.lowercased() }
+    nonisolated static func stem(_ s: String) -> String {
+        let base = ((s as NSString).lastPathComponent as NSString).deletingPathExtension
+        let folded = base.folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil)
+        return String(folded.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) && $0.isASCII })
+    }
+
+    /// Liste les fichiers audio du dossier Rekordbox (sans les lire : rien n'est téléchargé de Drive).
+    func rescan() {
+        guard let r = root else { byName = [:]; byStem = [:]; indexed = 0; cache = [:]; return }
+        Task.detached(priority: .utility) {
+            let (n, s, count) = RekordboxStore.scan(r)
+            await MainActor.run {
+                self.byName = n; self.byStem = s; self.indexed = count; self.cache = [:]
+                self.objectWillChange.send()
+            }
+        }
+    }
+
+    nonisolated static func scan(_ r: String) -> ([String: [String]], [String: [String]], Int) {
+        var n: [String: [String]] = [:], s: [String: [String]] = [:], count = 0
+        guard let en = FileManager.default.enumerator(at: URL(fileURLWithPath: r), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return (n, s, 0) }
+        while let u = en.nextObject() as? URL {
+            if u.lastPathComponent == "RekordBox Backup" { en.skipDescendants(); continue }
+            guard audioExtensions.contains(u.pathExtension.lowercased()) else { continue }
+            n[norm(u.lastPathComponent), default: []].append(u.path)
+            s[stem(u.lastPathComponent), default: []].append(u.path)
+            count += 1
+        }
+        return (n, s, count)
+    }
+
+    /// Le fichier sur ce Mac : chemin relatif, ancien chemin, puis même nom de fichier (dossier Rekordbox, puis bibliothèque de Tuner).
+    func resolve(_ t: RBTrack) -> String? {
+        let fm = FileManager.default
+        if let r = root, let rel = t.path {
+            let p = (r as NSString).appendingPathComponent(rel)
+            if fm.fileExists(atPath: p) { return p }
+        }
+        if fm.fileExists(atPath: t.orig) { return t.orig }
+        // même chemin sous le dossier personnel de ce Mac (/Users/mauditemachine -> /Users/mika)
+        let parts = t.orig.split(separator: "/", omittingEmptySubsequences: true)
+        if parts.count > 2, parts[0] == "Users" {
+            let p = (NSHomeDirectory() as NSString).appendingPathComponent(parts.dropFirst(2).joined(separator: "/"))
+            if fm.fileExists(atPath: p) { return p }
+        }
+        let genre = Self.norm(((t.orig as NSString).deletingLastPathComponent as NSString).lastPathComponent)
+        func pick(_ c: [String]) -> String? {
+            c.first { Self.norm(($0 as NSString).deletingLastPathComponent).hasSuffix("/" + genre) } ?? c.first
+        }
+        if let c = byName[Self.norm(t.fileName)], let p = pick(c) { return p }
+        if let c = byStem[Self.stem(t.fileName)], let p = pick(c) { return p }
+        let st = Self.stem(t.fileName)
+        if let lt = Library.shared.tracks.first(where: { Self.stem($0.path) == st }) { return lt.path }
+        return nil
+    }
+
+    func rows(_ p: RBPlaylist) -> [RBRow] {
+        p.tracks.enumerated().compactMap { i, k in
+            guard let t = data.tracks[k] else { return nil }
+            let f: String?
+            if let c = cache[k] { f = c.isEmpty ? nil : c } else { f = resolve(t); cache[k] = f ?? "" }
+            return RBRow(id: "\(i):\(k)", key: k, number: i + 1, info: t, file: f)
+        }
+    }
+
+    func playlist(_ id: String) -> RBPlaylist? { data.playlists.first { $0.id == id } }
+
+    // MARK: Modifier
+
+    @discardableResult
+    func newPlaylist(_ name: String) -> RBPlaylist {
+        let p = RBPlaylist(id: UUID().uuidString, name: name.isEmpty ? "Nouvelle playlist" : name, tracks: [])
+        data.playlists.insert(p, at: 0); save(); return p
+    }
+    func rename(_ id: String, _ name: String) {
+        guard let i = data.playlists.firstIndex(where: { $0.id == id }), !name.isEmpty else { return }
+        data.playlists[i].name = name; save()
+    }
+    func delete(_ id: String) { data.playlists.removeAll { $0.id == id }; save() }
+    func remove(rows: Set<String>, from id: String) {
+        guard let i = data.playlists.firstIndex(where: { $0.id == id }) else { return }
+        let positions = Set(rows.compactMap { Int($0.split(separator: ":").first ?? "") })
+        data.playlists[i].tracks = data.playlists[i].tracks.enumerated().filter { !positions.contains($0.offset) }.map(\.element)
+        save()
+    }
+    func move(_ id: String, from: IndexSet, to: Int) {
+        guard let i = data.playlists.firstIndex(where: { $0.id == id }) else { return }
+        data.playlists[i].tracks.move(fromOffsets: from, toOffset: to); save()
+    }
+    /// Ajoute des morceaux de Tuner (glissés ou par le menu) à une playlist Rekordbox.
+    func add(libraryTracks ids: [UUID], to id: String) {
+        guard let i = data.playlists.firstIndex(where: { $0.id == id }) else { return }
+        for tid in ids {
+            guard let t = Library.shared.track(tid) else { continue }
+            let key = existingKey(for: t.path) ?? {
+                let k = "t-" + t.id.uuidString
+                var rel: String?
+                if let r = root, t.path.hasPrefix(r + "/") { rel = String(t.path.dropFirst(r.count + 1)) }
+                data.tracks[k] = RBTrack(path: rel, orig: t.path, title: t.title, artist: t.artist, duration: t.duration)
+                return k
+            }()
+            data.playlists[i].tracks.append(key)
+        }
+        save()
+    }
+    private func existingKey(for path: String) -> String? {
+        let n = Self.norm((path as NSString).lastPathComponent)
+        return data.tracks.first { Self.norm($0.value.fileName) == n && resolve($0.value) == path }?.key
+    }
+
+    /// Les morceaux de la playlist dans la bibliothèque de Tuner (créés au besoin, analysés quand on les écoute).
+    func libraryTracks(_ rows: [RBRow]) -> [Track] {
+        Library.shared.ensureTracks(rows.compactMap { r in
+            r.file.map { (path: $0, title: r.info.title, artist: r.info.artist, duration: r.info.duration) }
+        })
+    }
+
+    // MARK: Importer un export XML de Rekordbox (Fichier > Exporter la collection au format xml)
+
+    func importXMLPanel() {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [.xml, .json]
+        p.prompt = "Importer"
+        p.message = "rekordbox.xml (Fichier > Exporter la collection) ou Tuner-Rekordbox.json"
+        guard p.runModal() == .OK, let u = p.url, let d = try? Data(contentsOf: u) else { return }
+        if u.pathExtension.lowercased() == "json", let rb = try? JSONDecoder().decode(RBData.self, from: d) {
+            merge(rb)
+        } else if let rb = RekordboxXML.parse(d, root: root) {
+            merge(rb)
+        }
+    }
+
+    /// Remplace les playlists du même nom, garde celles créées dans Tuner.
+    private func merge(_ rb: RBData) {
+        for (k, v) in rb.tracks { data.tracks[k] = v }
+        let names = Set(rb.playlists.map { $0.name })
+        data.playlists.removeAll { names.contains($0.name) }
+        data.playlists.append(contentsOf: rb.playlists)
+        save()
+    }
+}
+
+
+// MARK: - Lecture d'un rekordbox.xml
+
+enum RekordboxXML {
+    static func parse(_ d: Data, root: String?) -> RBData? {
+        let h = Handler(root: root)
+        let p = XMLParser(data: d)
+        p.delegate = h
+        guard p.parse() else { return nil }
+        var out = RBData(); out.source = "rekordbox.xml"
+        out.tracks = h.tracks
+        out.playlists = h.playlists
+        return out
+    }
+
+    final class Handler: NSObject, XMLParserDelegate {
+        let root: String?
+        var tracks: [String: RBTrack] = [:]
+        var playlists: [RBPlaylist] = []
+        var inCollection = false
+        var current: RBPlaylist?
+        init(root: String?) { self.root = root }
+
+        func parser(_ parser: XMLParser, didStartElement el: String, namespaceURI: String?, qualifiedName: String?, attributes a: [String: String] = [:]) {
+            switch el {
+            case "COLLECTION": inCollection = true
+            case "TRACK" where inCollection:
+                guard let id = a["TrackID"], let loc = a["Location"],
+                      let path = URL(string: loc)?.path.removingPercentEncoding ?? URL(string: loc)?.path else { return }
+                var rel: String?
+                if let r = root, path.hasPrefix(r + "/") { rel = String(path.dropFirst(r.count + 1)) }
+                else {
+                    // dossier de genre : "…/Rekordbox/Indie Dance/x.aiff" -> "Indie Dance/x.aiff"
+                    let parts = path.split(separator: "/").map(String.init)
+                    if let i = parts.lastIndex(where: { $0.lowercased() == "rekordbox" }), i < parts.count - 1 {
+                        rel = parts[(i + 1)...].joined(separator: "/")
+                    }
+                }
+                tracks["x" + id] = RBTrack(path: rel, orig: path, title: a["Name"] ?? "", artist: a["Artist"] ?? "",
+                                           bpm: Double(a["AverageBpm"] ?? "") ?? 0, key: a["Tonality"] ?? "",
+                                           genre: a["Genre"] ?? "", duration: Double(a["TotalTime"] ?? "") ?? 0,
+                                           rating: (Int(a["Rating"] ?? "") ?? 0) / 51, comment: a["Comments"] ?? "",
+                                           year: Int(a["Year"] ?? "") ?? 0, album: a["Album"] ?? "", label: a["Label"] ?? "")
+            case "NODE" where a["Type"] == "1":
+                current = RBPlaylist(id: "x" + UUID().uuidString, name: a["Name"] ?? "Playlist", tracks: [])
+            case "TRACK" where current != nil:
+                if let k = a["Key"] { current?.tracks.append("x" + k) }
+            default: break
+            }
+        }
+        func parser(_ parser: XMLParser, didEndElement el: String, namespaceURI: String?, qualifiedName: String?) {
+            if el == "COLLECTION" { inCollection = false }
+            if el == "NODE", let c = current {
+                if !c.tracks.isEmpty { playlists.append(c) }
+                current = nil
+            }
+        }
+    }
+}
+
+// MARK: - Icône
+
+/// Icône Rekordbox dessinée : disque, sillon et bras, dans la couleur d'accent.
+struct RekordboxIcon: View {
+    var size: CGFloat = 15
+    @EnvironmentObject var appearance: Appearance
+    var body: some View {
+        Canvas { ctx, s in
+            let c = CGPoint(x: s.width / 2, y: s.height / 2)
+            let r = min(s.width, s.height) / 2
+            let col = appearance.accent
+            ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r + 0.8, y: c.y - r + 0.8, width: 2 * r - 1.6, height: 2 * r - 1.6)), with: .color(col), lineWidth: 1.6)
+            ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r * 0.55, y: c.y - r * 0.55, width: r * 1.1, height: r * 1.1)), with: .color(col.opacity(0.55)), lineWidth: 1)
+            ctx.fill(Path(ellipseIn: CGRect(x: c.x - r * 0.22, y: c.y - r * 0.22, width: r * 0.44, height: r * 0.44)), with: .color(col))
+        }
+        .frame(width: size, height: size)
+        .frame(width: size + 7)
+    }
+}
+
+// MARK: - Barre de gauche : menu accordéon
+
+struct RekordboxSidebarSection: View {
+    @ObservedObject var rb = RekordboxStore.shared
+    @Binding var section: Pane?
+    @State private var renaming: RBPlaylist?
+    @State private var newName = ""
+
+    private var currentPlaylist: String? {
+        if case .rekordbox(let id)? = section { return id }
+        return nil
+    }
+
+    var body: some View {
+        SwiftUI.Section {
+            if rb.expanded {
+                ForEach(rb.data.playlists) { p in
+                    Label { Text(p.name).lineLimit(1) } icon: { FAIcon(glyph: .playlist, size: 12) }
+                        .padding(.leading, 6)
+                        .tag(Pane.rekordbox(p.id))
+                        .contextMenu {
+                            Button("Exporter vers une clé USB") { USBExportModel.shared.present(playlists: [p.id]) }
+                            Button("Renommer") { newName = p.name; renaming = p }
+                            Divider()
+                            Button("Supprimer la playlist", role: .destructive) {
+                                if section == .rekordbox(p.id) { section = .music }
+                                rb.delete(p.id)
+                            }
+                        }
+                        .dropDestination(for: String.self) { items, _ in
+                            rb.add(libraryTracks: items.compactMap(UUID.init(uuidString:)), to: p.id); return true
+                        }
+                }
+                if rb.data.playlists.isEmpty {
+                    Button("Importer des playlists…") { rb.importXMLPanel() }.buttonStyle(.plain).foregroundStyle(Theme.muted)
+                }
+            }
+        } header: {
+            HStack(spacing: 6) {
+                Button { withAnimation(.easeOut(duration: 0.18)) { rb.toggleExpanded() } } label: {
+                    HStack(spacing: 6) {
+                        RekordboxIcon(size: 13)
+                        Text("Rekordbox")
+                        FAGlyph(code: rb.expanded ? 0xf078 : 0xf054, size: 8).foregroundStyle(Theme.muted)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                Button { USBExportModel.shared.present(playlists: currentPlaylist.map { [$0] } ?? []) } label: {
+                    FAGlyph(code: 0xf287, size: 11)   // usb
+                }
+                .buttonStyle(.plain).foregroundStyle(Theme.yellow).help("Exporter vers une clé USB")
+                Menu {
+                    Button("Nouvelle playlist") { let p = rb.newPlaylist("Nouvelle playlist"); section = .rekordbox(p.id); newName = p.name; renaming = p }
+                    Button("Importer rekordbox.xml…") { rb.importXMLPanel() }
+                    Button("Dossier des morceaux…") { rb.chooseRoot() }
+                } label: { Image(systemName: "plus") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .foregroundStyle(Theme.yellow).help("Nouvelle playlist, import, dossier")
+            }
+        }
+        .alert("Nom de la playlist", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Nom", text: $newName)
+            Button("OK") { if let p = renaming { rb.rename(p.id, newName) }; renaming = nil }
+            Button("Annuler", role: .cancel) { renaming = nil }
+        }
+    }
+}
+
+// MARK: - Playlist
+
+struct RekordboxPlaylistView: View {
+    @ObservedObject var rb = RekordboxStore.shared
+    @EnvironmentObject var player: Player
+    @Environment(\.openWindow) private var openWindow
+    let id: String
+    @Binding var search: String
+    @State private var selection = Set<String>()
+
+    var body: some View {
+        if let p = rb.playlist(id) {
+            let all = rb.rows(p)
+            let rows = search.isEmpty ? all : all.filter { $0.info.name.localizedCaseInsensitiveContains(search) }
+            let missing = all.filter { $0.file == nil }.count
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .center, spacing: 12) {
+                    RekordboxIcon(size: 18)
+                    Text(p.name.uppercased()).font(.system(size: 20, weight: .bold)).tracking(3).lineLimit(1)
+                    Spacer()
+                    Text(missing > 0 ? "\(all.count) morceaux · \(missing) introuvables" : "\(all.count) morceaux · \(formatTime(all.reduce(0) { $0 + $1.info.duration }))")
+                        .foregroundStyle(Theme.muted)
+                    Button { USBExportModel.shared.present(playlists: [p.id]) } label: {
+                        HStack(spacing: 6) { FAGlyph(code: 0xf287, size: 12); Text("USB") }
+                    }
+                    .buttonStyle(HardwareKeyStyle(width: 70, height: 32, corner: 6))
+                    .help("Exporter cette playlist vers une clé USB")
+                }
+                .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 10)
+
+                Table(rows, selection: $selection) {
+                    TableColumn("#") { r in Text("\(r.number)").monospacedDigit().foregroundStyle(Theme.muted) }.width(34)
+                    TableColumn("Artiste - Titre") { r in
+                        let playing = r.file != nil && player.now?.url.path == r.file
+                        Text(r.info.name).fontWeight(.medium).lineLimit(1)
+                            .foregroundStyle(r.file == nil ? Theme.muted.opacity(0.5) : (playing ? Theme.yellow : .primary))
+                            .strikethrough(r.file == nil, color: Theme.muted.opacity(0.5))
+                            .help(r.file == nil ? "Introuvable : \(r.info.fileName)" : r.file!)
+                    }
+                    TableColumn("BPM") { r in Text(r.info.bpm > 0 ? String(format: "%.1f", r.info.bpm) : "").monospacedDigit().foregroundStyle(.secondary) }.width(52)
+                    TableColumn("Clé") { r in Text(r.info.key).foregroundStyle(.secondary) }.width(48)
+                    TableColumn("Genre") { r in Text(r.info.genre).lineLimit(1).foregroundStyle(.secondary) }.width(min: 60, ideal: 110)
+                    TableColumn("Format") { r in Text(r.info.format).font(.caption).foregroundStyle(.secondary) }.width(52)
+                    TableColumn("Durée") { r in Text(r.info.duration > 0 ? formatTime(r.info.duration) : "").monospacedDigit().foregroundStyle(.secondary) }.width(56)
+                }
+                .contextMenu(forSelectionType: String.self) { ids in menu(ids, rows: all, p: p) } primaryAction: { ids in
+                    if let first = ids.first, let r = all.first(where: { $0.id == first }) { play(r, in: all) }
+                }
+                .scrollContentBackground(.hidden)
+            }
+            .onChange(of: id) { _ in selection = [] }
+        } else {
+            Text("Playlist introuvable").foregroundStyle(Theme.muted).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func play(_ r: RBRow, in rows: [RBRow]) {
+        guard r.file != nil else { return }
+        let list = rb.libraryTracks(rows)
+        if let start = list.first(where: { $0.path == r.file }) { player.play(tracks: list, start: start) }
+    }
+
+    @ViewBuilder private func menu(_ ids: Set<String>, rows: [RBRow], p: RBPlaylist) -> some View {
+        if let first = ids.first, let r = rows.first(where: { $0.id == first }) {
+            if let f = r.file {
+                Button("Lire") { play(r, in: rows) }
+                Button("Afficher dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: f)]) }
+                Button("Ouvrir dans l'éditeur de wave") { EditorModel.shared.open(url: URL(fileURLWithPath: f), title: r.info.name); openWindow(id: "editor") }
+            } else {
+                Text("Introuvable : \(r.info.fileName)")
+            }
+        }
+        Menu("Ajouter à une playlist Rekordbox") {
+            ForEach(rb.data.playlists.filter { $0.id != p.id }) { q in
+                Button(q.name) {
+                    if let i = rb.data.playlists.firstIndex(where: { $0.id == q.id }) {
+                        rb.data.playlists[i].tracks += rows.filter { ids.contains($0.id) }.map(\.key); rb.save()
+                    }
+                }
+            }
+        }
+        Divider()
+        Button("Retirer de la playlist", role: .destructive) { rb.remove(rows: ids, from: p.id); selection = [] }
+    }
+}
