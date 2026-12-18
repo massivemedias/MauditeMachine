@@ -92,7 +92,8 @@ final class Player: ObservableObject {
 
     init() {
         vlc.drawable = videoView
-        setVolume(volume)
+        let a: VLCAudio? = vlc.audio
+        a?.volume = Int32((volume * 100).rounded())
         timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
@@ -172,7 +173,9 @@ final class Player: ObservableObject {
         }
     }
 
-    /// Avance dans un morceau web : affichage tout de suite, ordre au site au plus toutes les 0,12 s.
+    /// Avance dans un morceau web : affichage et ordre au site tout de suite, une seule fois par position
+    /// (un clic = un seul ordre ; pendant un glissé, au plus un ordre toutes les 0,25 s).
+    private var webSeekSent = -1.0
     private func webSeek(_ s: WebService, _ fraction: Double) {
         let f = max(0, min(1, fraction))
         if duration > 0 {
@@ -180,17 +183,20 @@ final class Player: ObservableObject {
             clock.time = seekTarget
             seekHoldUntil = Date().addingTimeInterval(2.5)
         }
-        if Date().timeIntervalSince(webSeekLast) >= 0.12 {
-            webSeekLast = Date(); webSeekPending = nil
+        guard abs(f - webSeekSent) > 0.003 else { return }
+        if Date().timeIntervalSince(webSeekLast) >= 0.25 {
+            webSeekLast = Date(); webSeekPending = nil; webSeekSent = f
             WebStore.shared.control(s, .seek(f))
         } else {
             let first = webSeekPending == nil
             webSeekPending = f
             if first {
                 Task { @MainActor [weak self] in
-                    try? await Task.sleep(nanoseconds: 130_000_000)
+                    try? await Task.sleep(nanoseconds: 260_000_000)
                     guard let self, let p = self.webSeekPending else { return }
-                    self.webSeekPending = nil; self.webSeekLast = Date()
+                    self.webSeekPending = nil
+                    guard abs(p - self.webSeekSent) > 0.003 else { return }
+                    self.webSeekLast = Date(); self.webSeekSent = p
                     WebStore.shared.control(s, .seek(p))
                 }
             }
@@ -269,6 +275,8 @@ final class Player: ObservableObject {
         volume = v
         let a: VLCAudio? = vlc.audio
         a?.volume = Int32((v * 100).rounded())
+        WebStore.shared.setVolume(v)          // onglets web
+        SpotifyApp.shared.setVolume(v)        // app Spotify du Mac
     }
 
     func toggleShuffle() {

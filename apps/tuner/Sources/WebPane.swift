@@ -255,6 +255,9 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
       setInterval(function(){
         try {
           var els = media();
+          if (typeof window.__tunerVol === 'number') {
+            els.forEach(function(e){ if (Math.abs(e.volume - window.__tunerVol) > 0.005) e.volume = window.__tunerVol; });
+          }
           var el = els.find(function(e){ return !e.paused && !e.ended; }) || els.find(function(e){ return e.currentSrc || e.src; });
           var ms = navigator.mediaSession, m = ms && ms.metadata;
           var playing = !!(el && !el.paused && !el.ended) || (ms && ms.playbackState === 'playing');
@@ -332,6 +335,14 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
         v.evaluateJavaScript(js, completionHandler: nil)
     }
 
+    /// Volume de Tuner appliqué aux sons des onglets web (repris à chaque nouveau morceau par le script).
+    private(set) var volume: Double = 0.8
+    func setVolume(_ v: Double) {
+        volume = v
+        let js = "window.__tunerVol = \(String(format: "%.3f", v)); Array.from(document.querySelectorAll('video,audio')).concat(window.__tunerMedia||[]).forEach(function(e){ e.volume = window.__tunerVol; });"
+        for wv in views.values { wv.evaluateJavaScript(js, completionHandler: nil) }
+    }
+
     func pauseAll() {
         for s in views.keys where s != .spotify || !SpotifyApp.shared.isDriving { control(s, .pause) }
         SpotifyApp.shared.pauseIfPlaying()
@@ -398,6 +409,7 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
         cfg.preferences.isElementFullscreenEnabled = true
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = true
         cfg.userContentController.addUserScript(WKUserScript(source: WebStore.hook, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        cfg.userContentController.addUserScript(WKUserScript(source: "window.__tunerVol = \(String(format: "%.3f", Player.shared.volume));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         cfg.userContentController.addUserScript(WKUserScript(source: WebStore.watcher, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         cfg.userContentController.add(self, name: "tuner")
         let v = WKWebView(frame: .zero, configuration: cfg)

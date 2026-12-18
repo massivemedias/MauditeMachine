@@ -303,6 +303,15 @@ final class SpotifyApp {
         return run("return player state as string") == "playing"
     }
 
+    /// Volume de Tuner appliqué à l'app Spotify (0 à 100).
+    private var lastVolume = -1
+    func setVolume(_ v: Double) {
+        let n = Int((v * 100).rounded())
+        guard n != lastVolume, isDriving else { return }
+        lastVolume = n
+        run("set sound volume to \(n)")
+    }
+
     func pauseIfPlaying() { if isDriving && lastPlaying { run("pause"); lastPlaying = false } }
 
     /// Lance un album ou un single dans l'app Spotify (l'ouvre au besoin).
