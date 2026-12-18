@@ -6,7 +6,9 @@ struct PlayerBar: View {
     @State private var showInfo = false
 
     var body: some View {
-        VStack(spacing: 12) {
+        // knob à droite sur toute la hauteur : la barre ne fait plus que la waveform + une rangée de touches
+        HStack(alignment: .center, spacing: 16) {
+        VStack(spacing: 8) {
             Group {
                 if let w = player.web, let p = player.webPeaks, clock.duration > 0 {
                     WaveformView(peaks: p, progress: player.progress) { player.seek(to: $0) }
@@ -21,17 +23,17 @@ struct PlayerBar: View {
                     SimpleProgress(progress: player.progress) { player.seek(to: $0) }
                 }
             }
-            .frame(height: 54)
-            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(height: 38)
+            .padding(.horizontal, 10).padding(.vertical, 6)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.75)))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.06), lineWidth: 1))
 
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .center, spacing: 12) {
                 if let w = player.web { Artwork(url: w.art) }
                 // écran : titre / temps, façon écran MM-RYTM
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(titleLine).font(.system(size: 14, weight: .bold)).lineLimit(1)
-                    Text(subtitle).font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text(titleLine).font(.system(size: 12, weight: .bold)).lineLimit(1)
+                    Text(subtitle).font(.system(size: 10)).foregroundStyle(Theme.muted).lineLimit(1)
                     HStack(spacing: 8) {
                         if player.web != nil {
                             Text(formatTime(clock.time)).monospacedDigit()
@@ -47,33 +49,33 @@ struct PlayerBar: View {
                             Text(formatTime(player.duration)).monospacedDigit().foregroundStyle(Theme.muted)
                         }
                     }
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                 }
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .frame(width: 300, height: 64, alignment: .leading)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .frame(width: 280, height: 50, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.85)))
 
                 Spacer(minLength: 8)
-                HStack(alignment: .top, spacing: 10) {
-                    LabeledKey(legend: "Aléatoire", led: player.shuffle, width: 58, height: 44, action: { player.toggleShuffle() }) {
+                HStack(alignment: .top, spacing: 8) {
+                    LabeledKey(legend: "Aléatoire", led: player.shuffle, width: 44, height: 32, action: { player.toggleShuffle() }) {
                         Text("SHUF")
                     }
-                    LabeledKey(legend: "Précédent", width: 58, height: 44, action: { player.previous() }) {
-                        Image(systemName: "backward.end").font(.system(size: 15, weight: .semibold))
+                    LabeledKey(legend: "Précédent", width: 44, height: 32, action: { player.previous() }) {
+                        Image(systemName: "backward.end").font(.system(size: 12, weight: .semibold))
                     }
-                    PlayKey(playing: player.playingNow, action: { player.togglePlay() })
-                        .padding(.top, -8)
-                    LabeledKey(legend: "Suivant", width: 58, height: 44, action: { player.next() }) {
-                        Image(systemName: "forward.end").font(.system(size: 15, weight: .semibold))
+                    PlayKey(playing: player.playingNow, action: { player.togglePlay() }, size: 44)
+                        .padding(.top, -6)
+                    LabeledKey(legend: "Suivant", width: 44, height: 32, action: { player.next() }) {
+                        Image(systemName: "forward.end").font(.system(size: 12, weight: .semibold))
                     }
-                    LabeledKey(legend: "Répéter", led: player.repeatAll, width: 58, height: 44, action: { player.repeatAll.toggle() }) {
+                    LabeledKey(legend: "Répéter", led: player.repeatAll, width: 44, height: 32, action: { player.repeatAll.toggle() }) {
                         Text("RPT")
                     }
                 }
                 Spacer(minLength: 8)
 
-                LabeledKey(legend: "Info", led: showInfo, width: 46, height: 44, action: { showInfo.toggle() }) {
-                    Image(systemName: "info").font(.system(size: 15, weight: .bold))
+                LabeledKey(legend: "Info", led: showInfo, width: 36, height: 32, action: { showInfo.toggle() }) {
+                    Image(systemName: "info").font(.system(size: 12, weight: .bold))
                 }
                 .disabled(player.now == nil || player.web != nil)
                 .popover(isPresented: $showInfo, arrowEdge: .top) {
@@ -81,11 +83,11 @@ struct PlayerBar: View {
                 }
                 .keyboardShortcut("i", modifiers: [.command])
 
-                Knob(value: Binding(get: { player.volume }, set: { player.setVolume($0) }), size: 87, legend: "Main Volume")
-                    .frame(width: 240, alignment: .trailing)
             }
         }
-        .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 12)
+            Knob(value: Binding(get: { player.volume }, set: { player.setVolume($0) }), size: 87, legend: "Main Volume")
+        }
+        .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 8)
         .background(BrushedPanel())
     }
 
@@ -114,7 +116,7 @@ struct Artwork: View {
                 Image(systemName: "music.note").font(.system(size: 20)).foregroundStyle(Theme.muted)
             }
         }
-        .frame(width: 64, height: 64)
+        .frame(width: 50, height: 50)
         .clipShape(RoundedRectangle(cornerRadius: 6))
     }
 }
