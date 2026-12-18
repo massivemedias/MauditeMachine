@@ -360,7 +360,20 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
         let js: String
         switch c {
         case .toggle: js = "var b=document.querySelector('\(sel.toggle)'); if(b){b.click()} else {var e=\(media); if(e){e.paused?e.play():e.pause()}}"
-        case .pause: js = "Array.from(document.querySelectorAll('video,audio')).concat(window.__tunerMedia||[]).forEach(function(e){e.pause()})"
+        case .pause: js = """
+            (function(){
+              var els = Array.from(document.querySelectorAll('video,audio')).concat(window.__tunerMedia || []);
+              els.forEach(function(e){ e.pause(); });
+              // si le site relance le son (ou joue autrement), on passe par sa propre touche pause
+              setTimeout(function(){
+                var b = document.querySelector('\(sel.toggle)');
+                var still = els.some(function(e){ return !e.paused; }) || (navigator.mediaSession && navigator.mediaSession.playbackState === 'playing');
+                if (b && /pause/i.test(b.getAttribute('aria-label') || b.getAttribute('title') || '')) still = true;
+                if (\(s == .soundcloud ? "b && b.classList.contains('playing')" : "false")) still = true;
+                if (still && b) b.click();
+              }, 350);
+            })();
+            """
         case .next: js = "var b=document.querySelector('\(sel.next)'); if(b){b.click()}"
         case .previous: js = "var b=document.querySelector('\(sel.prev)'); if(b){b.click()}"
         case .seek(let f):
@@ -396,9 +409,10 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
         for wv in views.values { wv.evaluateJavaScript(js, completionHandler: nil) }
     }
 
-    func pauseAll() {
-        for s in views.keys where s != .spotify || !SpotifyApp.shared.isDriving { control(s, .pause) }
-        SpotifyApp.shared.pauseIfPlaying()
+    /// Coupe tous les sons web (et l'app Spotify), sauf la source donnée.
+    func pauseAll(except keep: WebService? = nil) {
+        for s in views.keys where s != keep && (s != .spotify || !SpotifyApp.shared.isDriving) { control(s, .pause) }
+        if keep != .spotify { SpotifyApp.shared.pauseIfPlaying() }
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,

@@ -141,8 +141,24 @@ final class Player: ObservableObject {
     }
 
     /// Appelé par l'onglet web chaque seconde.
+    /// Un seul son à la fois : la source qui vient de démarrer prend la main, les autres sont mises en pause.
+    private var webWasPlaying: [WebService: Bool] = [:]
+
     func webUpdate(_ w: WebNow) {
-        guard w.playing || web?.service == w.service else { return }
+        let was = webWasPlaying[w.service] ?? false
+        webWasPlaying[w.service] = w.playing
+        let started = w.playing && !was
+        if let cur = web, cur.service != w.service {
+            guard started else {
+                // ancienne source qui joue encore : on la coupe
+                if w.playing { WebStore.shared.control(w.service, .pause) }
+                return
+            }
+            WebStore.shared.pauseAll(except: w.service)
+        } else if web == nil {
+            guard w.playing else { return }
+            WebStore.shared.pauseAll(except: w.service)
+        }
         if w.playing, vlc.isPlaying { vlc.pause(); isPlaying = false }
         var key = w; key.time = 0; key.duration = 0
         if web != key { web = key }
@@ -213,7 +229,7 @@ final class Player: ObservableObject {
         if vlc.isPlaying { vlc.pause(); isPlaying = false }
         else {
             if vlc.state == .ended || vlc.state == .stopped || vlc.state == .error, let n = now { start(n.url) }
-            else { vlc.play() }
+            else { WebStore.shared.pauseAll(); vlc.play() }
             isPlaying = true
         }
     }
