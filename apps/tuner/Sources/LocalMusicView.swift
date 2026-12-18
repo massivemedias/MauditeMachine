@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Musique locale en dossiers, comme le Finder : dossiers d'abord, puis les morceaux "Artiste - Titre".
+/// Musique locale : tous les morceaux "Artiste - Titre" (chaque dossier est une playlist dans la barre de gauche).
 struct LocalMusicView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var player: Player
@@ -49,11 +49,10 @@ struct LocalMusicView: View {
                 .prefix(2000).map { Row.track($0) }
         }
         if path == nil {
-            let folders = topFolders.map { Row.folder($0) }
-            // fichiers ajoutés seuls (hors dossiers) à la racine
-            let loose = library.audioTracks.filter { t in !library.roots.contains { t.path.hasPrefix($0 + "/") } }
-            let rootTracks = library.roots.count == 1 ? tracks(in: library.roots[0]) : []
-            return folders + (rootTracks + loose).map { Row.track($0) }
+            // première page : tous les morceaux ; les dossiers sont dans la barre de gauche, sous Playlists
+            return library.audioTracks
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                .map { Row.track($0) }
         }
         guard let dir = current else { return [] }
         return subfolders(of: dir).map { Row.folder($0) } + tracks(in: dir).map { Row.track($0) }
@@ -68,7 +67,7 @@ struct LocalMusicView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             if library.tracks.isEmpty {
-                EmptyState(text: "Glisse tes dossiers de musique ici, ou fais Cmd + O.\nIls s'affichent comme dans le Finder.")
+                EmptyState(text: "Glisse tes dossiers de musique ici, ou fais Cmd + O.\nChaque dossier devient une playlist.")
             } else {
                 List(selection: $selection) {
                     ForEach(list) { row in
@@ -192,5 +191,31 @@ struct TrackRow: View {
             Text(track.durationText).font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.muted).frame(width: 52, alignment: .trailing)
         }
         .padding(.vertical, 2)
+    }
+}
+
+
+extension Library {
+    /// Les dossiers de musique, montrés comme des playlists : si un seul dossier a été ajouté, ses sous-dossiers.
+    var folderPlaylists: [String] {
+        let tops: [String]
+        if roots.count == 1, let r = roots.first {
+            let prefix = r + "/"
+            var set = Set<String>()
+            for t in audioTracks where t.path.hasPrefix(prefix) {
+                let rest = t.path.dropFirst(prefix.count)
+                if let slash = rest.firstIndex(of: "/") { set.insert(prefix + rest[..<slash]) }
+            }
+            tops = Array(set)
+        } else {
+            tops = roots
+        }
+        return tops.sorted { ($0 as NSString).lastPathComponent.localizedStandardCompare(($1 as NSString).lastPathComponent) == .orderedAscending }
+    }
+
+    /// Tous les morceaux d'un dossier et de ses sous-dossiers, dans l'ordre du Finder.
+    func tracks(inFolder f: String) -> [Track] {
+        audioTracks.filter { $0.path.hasPrefix(f + "/") }
+            .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
     }
 }

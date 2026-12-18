@@ -5,6 +5,7 @@ enum Pane: Hashable {
     case music, videos, radios
     case web(WebService)
     case playlist(UUID)
+    case folder(String)
 }
 
 struct ContentView: View {
@@ -67,6 +68,18 @@ struct ContentView: View {
                 }
             }
             SwiftUI.Section {
+                ForEach(library.folderPlaylists, id: \.self) { f in
+                    Label((f as NSString).lastPathComponent, systemImage: "music.note.list").tag(Pane.folder(f))
+                        .contextMenu {
+                            Button("Afficher dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: f)]) }
+                            if library.roots.contains(f) {
+                                Button("Retirer ce dossier de Tuner", role: .destructive) {
+                                    if section == .folder(f) { section = .music }
+                                    library.removeRoot(f)
+                                }
+                            }
+                        }
+                }
                 ForEach(library.playlists) { p in
                     Label(p.name, systemImage: "music.note.list").tag(Pane.playlist(p.id))
                         .contextMenu {
@@ -103,6 +116,8 @@ struct ContentView: View {
             RadiosView()
         case .web(let s):
             WebPane(service: s)
+        case .folder(let f):
+            TrackListView(title: (f as NSString).lastPathComponent, tracks: library.tracks(inFolder: f), playlistID: nil, search: $search)
         case .playlist(let id):
             if let p = library.playlists.first(where: { $0.id == id }) {
                 TrackListView(title: p.name, tracks: library.tracks(in: p), playlistID: id, search: $search)

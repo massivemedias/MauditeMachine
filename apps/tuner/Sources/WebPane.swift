@@ -185,23 +185,59 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
 
     enum Command { case toggle, next, previous, seek(Double), pause }
 
-    /// Lit titre / artiste (mediaSession) et l'état de l'élément audio ou vidéo, chaque seconde.
+    /// Note chaque élément audio/vidéo qui joue, même hors de la page (Spotify en crée un détaché).
+    private static let hook = """
+    (function(){
+      if (window.__tunerHook) return; window.__tunerHook = 1; window.__tunerMedia = [];
+      var op = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function(){
+        if (window.__tunerMedia.indexOf(this) < 0) window.__tunerMedia.push(this);
+        return op.apply(this, arguments);
+      };
+    })();
+    """
+
+    /// Lit titre / artiste / pochette / temps chaque seconde : barre de lecture de Spotify,
+    /// sinon mediaSession et l'élément audio ou vidéo.
     private static let watcher = """
     (function(){
       if (window.__tuner) return; window.__tuner = 1;
-      function media(){ return Array.from(document.querySelectorAll('video,audio')); }
+      function media(){
+        var a = Array.from(document.querySelectorAll('video,audio'));
+        (window.__tunerMedia || []).forEach(function(e){ if (a.indexOf(e) < 0) a.push(e); });
+        return a;
+      }
+      function q(sel){ return document.querySelector(sel); }
+      function txt(sel){ var e = q(sel); return e ? (e.textContent || '').trim() : ''; }
+      function secs(t){
+        if (!t) return 0; var n = t.replace('-', '').split(':').map(Number);
+        return n.reduce(function(a, b){ return a * 60 + (isNaN(b) ? 0 : b); }, 0);
+      }
       setInterval(function(){
         try {
           var els = media();
-          var el = els.find(function(e){ return !e.paused && !e.ended; }) || els.find(function(e){ return e.currentSrc; });
+          var el = els.find(function(e){ return !e.paused && !e.ended; }) || els.find(function(e){ return e.currentSrc || e.src; });
           var m = navigator.mediaSession && navigator.mediaSession.metadata;
-          var playing = !!(el && !el.paused && !el.ended);
-          var art = '';
-          if (m && m.artwork && m.artwork.length) { art = m.artwork[m.artwork.length - 1].src || ''; }
-          window.webkit.messageHandlers.tuner.postMessage({
-            t: m ? (m.title || '') : document.title, a: m ? (m.artist || '') : '',
-            p: playing, r: art, c: el ? el.currentTime : 0, d: (el && isFinite(el.duration)) ? el.duration : 0
-          });
+          var playing = !!(el && !el.paused && !el.ended) || (navigator.mediaSession && navigator.mediaSession.playbackState === 'playing');
+          var t = m ? (m.title || '') : '', a = m ? (m.artist || '') : '', art = '';
+          if (m && m.artwork && m.artwork.length) art = m.artwork[m.artwork.length - 1].src || '';
+          var c = el ? el.currentTime : 0, d = (el && isFinite(el.duration)) ? el.duration : 0;
+          // Spotify : la barre « en cours » de la page fait foi
+          var bar = q('[data-testid=now-playing-widget]');
+          if (bar) {
+            var bt = txt('[data-testid=context-item-info-title]'), ba = txt('[data-testid=context-item-info-subtitles]');
+            if (bt) { t = bt; a = ba || a; }
+            var img = bar.querySelector('img'); if (img && img.src) art = img.src;
+            var pos = txt('[data-testid=playback-position]'), dur = txt('[data-testid=playback-duration]');
+            if (dur) { c = secs(pos); d = secs(dur); }
+            var pp = q('[data-testid=control-button-playpause]');
+            if (pp) {
+              var lab = (pp.getAttribute('aria-label') || '').toLowerCase();
+              playing = /pause/.test(lab);
+            }
+          }
+          if (!t) t = document.title;
+          window.webkit.messageHandlers.tuner.postMessage({ t: t, a: a, p: playing, r: art, c: c, d: d });
         } catch(e) {}
       }, 1000);
     })();
@@ -229,14 +265,21 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
         case .soundcloud: sel = (".playControls__play", ".skipControl__next", ".skipControl__previous")
         case .bandcamp: sel = (".playbutton, .play-pause, .playpause", ".nextbutton, .next-track", ".prevbutton, .prev-track")
         }
-        let media = "Array.from(document.querySelectorAll('video,audio')).find(function(e){return e.currentSrc;})"
+        let media = "Array.from(document.querySelectorAll('video,audio')).concat(window.__tunerMedia||[]).find(function(e){return e.currentSrc||e.src;})"
         let js: String
         switch c {
         case .toggle: js = "var b=document.querySelector('\(sel.toggle)'); if(b){b.click()} else {var e=\(media); if(e){e.paused?e.play():e.pause()}}"
-        case .pause: js = "Array.from(document.querySelectorAll('video,audio')).forEach(function(e){e.pause()})"
+        case .pause: js = "Array.from(document.querySelectorAll('video,audio')).concat(window.__tunerMedia||[]).forEach(function(e){e.pause()})"
         case .next: js = "var b=document.querySelector('\(sel.next)'); if(b){b.click()}"
         case .previous: js = "var b=document.querySelector('\(sel.prev)'); if(b){b.click()}"
-        case .seek(let f): js = "var e=\(media); if(e&&isFinite(e.duration)){e.currentTime=e.duration*\(f)}"
+        case .seek(let f): js = """
+            var r = document.querySelector('[data-testid=playback-progressbar] input[type=range]');
+            if (r) {
+              var set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+              set.call(r, String(Math.round((Number(r.max) || 0) * \(f))));
+              r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true }));
+            } else { var e = \(media); if (e && isFinite(e.duration)) { e.currentTime = e.duration * \(f); } }
+            """
         }
         v.evaluateJavaScript(js, completionHandler: nil)
     }
@@ -306,6 +349,7 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.preferences.isElementFullscreenEnabled = true
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = true
+        cfg.userContentController.addUserScript(WKUserScript(source: WebStore.hook, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         cfg.userContentController.addUserScript(WKUserScript(source: WebStore.watcher, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         cfg.userContentController.add(self, name: "tuner")
         let v = WKWebView(frame: .zero, configuration: cfg)
