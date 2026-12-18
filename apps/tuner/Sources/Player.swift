@@ -106,6 +106,7 @@ final class Player: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
+        Task { @MainActor in MediaKeys.setup() }   // touches lecture / suivant / précédent du clavier
     }
 
     // MARK: Lecture
