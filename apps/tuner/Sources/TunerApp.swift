@@ -5,12 +5,26 @@ import Foundation
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// Sauvegarde les connexions web (cookies) avant de quitter.
+    private var quitting = false
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        quitting = false
+        Task { @MainActor in await WebStore.shared.saveCookies(); self.finishQuit() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.finishQuit() }
+        return .terminateLater
+    }
+    private func finishQuit() {
+        guard !quitting else { return }
+        quitting = true
+        NSApp.reply(toApplicationShouldTerminate: true)
+    }
     /// Retour de la connexion Spotify faite dans Chrome (tuner-login://spotify?code=...).
     /// Capté ici avant SwiftUI, pour ne pas ouvrir une deuxième fenêtre.
     func applicationWillFinishLaunching(_ notification: Notification) { installURLHandler() }
     func applicationDidFinishLaunching(_ notification: Notification) {
         installURLHandler()   // reposé après SwiftUI, qui installe aussi le sien
         SpotifyApp.shared.start()
+        WebStore.shared.prepareCookies()
     }
     private func installURLHandler() {
         NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleURL(_:reply:)),
