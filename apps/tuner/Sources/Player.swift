@@ -54,11 +54,9 @@ final class Player: ObservableObject {
     @Published var volume: Double = 0.8
     @Published var shuffle = false
     @Published var repeatAll = false
-    /// Lecture automatique : en fin de morceau on enchaîne le suivant, et en fin de liste
-    /// on continue avec le reste de la bibliothèque (mélangé). Coupée : on s'arrête après chaque morceau.
-    @Published var autoPlay: Bool = UserDefaults.standard.object(forKey: "autoPlay") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(autoPlay, forKey: "autoPlay") }
-    }
+    /// Lecture automatique toujours active (pas de touche) : en fin de morceau on enchaîne le suivant,
+    /// et en fin de liste on continue avec le reste de la bibliothèque (mélangé).
+    let autoPlay = true
     @Published var peaks: [Float]?
     @Published var liveInfo: String = ""
     @Published var hasVideo = false
@@ -359,6 +357,7 @@ final class Player: ObservableObject {
         if let l = len, l.intValue > 0 { duration = Double(l.intValue) / 1000 }
         let hv = vlc.hasVideoOut
         if hv != hasVideo { hasVideo = hv }
+        let wasPlaying = isPlaying
         let playing = vlc.isPlaying
         if playing != isPlaying && vlc.state != .opening && vlc.state != .buffering { isPlaying = playing }
         if now?.isLive == true, let media = cur {
@@ -366,7 +365,10 @@ final class Player: ObservableObject {
             let info = raw ?? ""
             if info != liveInfo { liveInfo = info }
         }
-        if vlc.state == .ended && !endedHandled {
+        // fin du morceau : VLC passe à « ended », ou parfois directement à « stopped » tout près de la fin
+        let reachedEnd = vlc.state == .ended
+            || (vlc.state == .stopped && wasPlaying && duration > 0 && time >= duration - 2)
+        if reachedEnd && !endedHandled {
             endedHandled = true
             if now?.isLive == true || !autoPlay { isPlaying = false } else { next() }
         }

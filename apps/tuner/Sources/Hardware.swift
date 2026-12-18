@@ -132,11 +132,11 @@ struct TunerHeader: View {
     @EnvironmentObject var appearance: Appearance
     @State private var showColors = false
     var body: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 10) {
             Asset.image("mm-logo").resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                 .frame(height: 17)
                 .accessibilityLabel("Maudite Machine")
-            Text("Tuner").font(.system(size: 19, weight: .bold)).foregroundStyle(appearance.accent)
+            Text("Tuner").font(.system(size: 13, weight: .bold)).foregroundStyle(appearance.accent)
             Spacer()
             Button { showColors.toggle() } label: {
                 Image(systemName: "line.3.horizontal").font(.system(size: 14, weight: .bold))
