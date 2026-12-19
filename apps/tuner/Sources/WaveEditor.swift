@@ -128,6 +128,12 @@ final class EditorModel: ObservableObject {
         loading = false
         bpm = nil
         firstBeat = 0
+        // la grille de Rekordbox ou de l'analyse de Tuner, si le morceau en a une
+        if let u = sourceURL, let g = BeatGrid.forPath(u.path) {
+            bpm = g.bpm
+            firstBeat = g.first.truncatingRemainder(dividingBy: 4 * g.beat)
+            return
+        }
         let id = clipID
         Task.detached(priority: .utility) {
             let r = BeatDetector.detect(c)
@@ -547,6 +553,7 @@ final class EditorModel: ObservableObject {
                 let name = recTitle.isEmpty ? "Enregistrement " + df.string(from: Date()) : recTitle
                 let url = dir.appendingPathComponent(safe(name) + " (" + df.string(from: Date()) + ").wav")
                 let s = WaveSummary(l: c.l, r: c.r, detailed: true, sampleRate: c.sampleRate)
+                sourceURL = url
                 setClip(c, summary: s, title: name, at: 0)
                 let l = c.l, r = c.r, sr = c.sampleRate
                 Task.detached(priority: .utility) { try? Clip.writeWAV(l: l[...], r: r[...], sampleRate: sr, to: url) }
