@@ -89,11 +89,24 @@ final class RekordboxStore: ObservableObject {
         if let d = try? Data(contentsOf: fileURL), let rb = try? JSONDecoder().decode(RBData.self, from: d) {
             data = rb
         }
-        if data.playlists.isEmpty, let r = root {
-            // première fois : les playlists reconstruites depuis la sauvegarde Rekordbox
+        if let r = root {
             let seed = URL(fileURLWithPath: r).appendingPathComponent("Tuner-Rekordbox.json")
             if let d = try? Data(contentsOf: seed), let rb = try? JSONDecoder().decode(RBData.self, from: d) {
-                data = rb; save()
+                if data.playlists.isEmpty {
+                    // première fois : les playlists reconstruites depuis la sauvegarde Rekordbox
+                    data = rb; save()
+                } else {
+                    // morceaux retrouvés depuis : on reprend leur chemin, sans toucher aux playlists
+                    var changed = false
+                    for (k, t) in rb.tracks {
+                        guard var cur = data.tracks[k], cur.orig != t.orig || cur.path != t.path,
+                              FileManager.default.fileExists(atPath: t.orig) || t.path != nil else { continue }
+                        if !FileManager.default.fileExists(atPath: cur.orig) || cur.path == nil {
+                            cur.orig = t.orig; cur.path = t.path; data.tracks[k] = cur; changed = true
+                        }
+                    }
+                    if changed { save() }
+                }
             }
         }
         rescan()
