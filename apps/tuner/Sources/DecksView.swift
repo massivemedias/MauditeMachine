@@ -452,6 +452,10 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
 
     private let eng = DecksEngine.shared
     private var timer: Timer?
+    /// Face au repos : redessinée 2 fois par seconde au lieu de 30 (CPU). Toute action de la souris la réveille.
+    private var quietTicks = 0
+    private var awakeUntil: TimeInterval = 0
+    private func poke() { awakeUntil = ProcessInfo.processInfo.systemUptime + 1.5 }
     private var background: CGImage?
     private var bgKey = CGSize.zero
     private var scale: CGFloat = 1, origin = CGPoint.zero
@@ -571,7 +575,13 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             let on = showList(d)
             if search[d].isHidden == on { search[d].isHidden = !on }
         }
-        needsDisplay = true
+        // rien ne bouge (platines arrêtées, vu-mètres retombés, pas d'enregistrement) : 2 images/s suffisent
+        let busy = anyPlaying || s.contains { $0.loading || $0.rec || $0.samplePlaying }
+            || recMixOn || looperState == .recording || looperState == .playing || looperState == .overdub || looperState == .armed
+            || meterLevel.contains { $0 > 0.001 } || masterLevel.contains { $0 > 0.001 }
+            || ProcessInfo.processInfo.systemUptime < awakeUntil
+        if busy { quietTicks = 0; needsDisplay = true }
+        else { quietTicks += 1; if quietTicks % 15 == 1 { needsDisplay = true } }
     }
     private func level(_ pk: Float) -> Float { pk <= 0 ? 0 : max(0, min(1, (20 * log10(pk) + 48) / 51)) }
 
@@ -598,6 +608,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
     }
     func controlTextDidChange(_ n: Notification) {
         if let f = n.object as? NSTextField { scroll[f.tag] = 0 }
+        poke()
         needsDisplay = true
     }
 
@@ -1176,6 +1187,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
     }
 
     override func mouseDown(with e: NSEvent) {
+        poke()
         window?.makeFirstResponder(self)
         press(face(convert(e.locationInWindow, from: nil)), e, right: false)
     }
@@ -1260,6 +1272,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
     }
 
     override func mouseDragged(with e: NSEvent) {
+        poke()
         let p = face(convert(e.locationInWindow, from: nil))
         let fine = e.modifierFlags.contains(.shift)
         drag.moved = true
@@ -1292,6 +1305,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
     }
 
     override func mouseUp(with e: NSEvent) {
+        poke()
         let t = drag
         if t.deck >= 0 {
             let deck = eng.decks[t.deck]
@@ -1308,6 +1322,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
     }
 
     override func scrollWheel(with e: NSEvent) {
+        poke()
         let p = face(convert(e.locationInWindow, from: nil))
         let t = findTarget(p)
         let dy = e.hasPreciseScrollingDeltas ? e.scrollingDeltaY / 10 : e.scrollingDeltaY

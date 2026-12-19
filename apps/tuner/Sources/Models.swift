@@ -153,6 +153,7 @@ final class Library: ObservableObject {
     private var byPath: [String: Int] = [:]
     private var queue: [UUID] = []            // morceaux à analyser
     private var running = 0
+    private var urgentID: UUID?
     private var results: [UUID: (MediaInfo.Meta, Waveform.Analysis?)] = [:]
     private var flushTimer: Timer?
     private var saveTimer: Timer?
@@ -189,7 +190,8 @@ final class Library: ObservableObject {
         reindex()
         for t in tracks where t.needsAnalysis { queue.append(t.id) }
         importing = queue.count
-        flushTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
+        // résultats appliqués toutes les 2 s (le morceau écouté, lui, tout de suite) : chaque paquet redessine les listes
+        flushTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.flush() }
         }
         pump()
@@ -303,13 +305,17 @@ final class Library: ObservableObject {
     }
 
     /// Analyse en tâche de fond, 2 fichiers à la fois, résultats appliqués par paquets (liste fluide).
-    private func pump() {
+    /// Priorité « arrière-plan » : sur Apple Silicon elle reste sur les cœurs économes (pas de ventilateur).
+    /// En pause quand Mika le demande (compteur CPU) ou pendant l'isolation IA ; seul le morceau écouté passe.
+    func pump() {
         while running < 2, !queue.isEmpty {
+            if BackgroundWork.holding, let first = queue.first, first != urgentID, Player.shared.now?.trackID != first { return }
             let id = queue.removeFirst()
             guard let t = track(id), t.needsAnalysis else { continue }
             running += 1
             let url = t.url, kind = t.kind
-            Task.detached(priority: .utility) {
+            let urgent = id == urgentID || Player.shared.now?.trackID == id
+            Task.detached(priority: urgent ? .userInitiated : .background) {
                 let meta = await MediaInfo.read(url)
                 let peaks = kind == .audio ? Waveform.analyze(url, count: Waveform.bars) : nil
                 await MainActor.run {
@@ -327,11 +333,13 @@ final class Library: ObservableObject {
         guard let t = track(id), t.needsAnalysis else { return }
         queue.removeAll { $0 == id }
         queue.insert(id, at: 0)
+        urgentID = id
         pump()
     }
 
     private func flush() {
-        importing = queue.count + running
+        let pending = queue.count + running
+        if importing != pending { importing = pending }
         guard !results.isEmpty else { return }
         var copy = tracks
         for (id, r) in results {

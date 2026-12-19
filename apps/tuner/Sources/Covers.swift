@@ -75,6 +75,9 @@ final class Covers: ObservableObject {
             scanning = true; scanTotal = items.count; scanDone = 0
             Task.detached(priority: .background) {
                 for (path, artist, title) in items {
+                    while await MainActor.run(body: { BackgroundWork.holding }) {
+                        try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    }
                     let playing = await MainActor.run { Player.shared.now?.url.path == path }
                     if !playing {
                         _ = await Covers.find(path: path, artist: artist, title: title, online: true)

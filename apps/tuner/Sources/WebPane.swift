@@ -130,6 +130,16 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
     /// Un champ de texte du site a le focus (recherche, login) : la barre d'espace y tape un espace.
     private var editing: Set<WebService> = []
 
+    /// Processus WebKit des sites ouverts (compteur CPU). Propriété privée lue seulement si elle existe.
+    var processIDs: [Int32] {
+        var out = Set<Int32>()
+        let key = "_webProcessIdentifier"
+        for v in views.values where v.responds(to: NSSelectorFromString(key)) {
+            if let n = v.value(forKey: key) as? NSNumber, n.int32Value > 0 { out.insert(n.int32Value) }
+        }
+        return Array(out)
+    }
+
     /// Barre d'espace : vrai si la vue web qui a le focus doit garder la touche (champ de saisie, popup de connexion).
     func wantsSpace(_ v: WKWebView) -> Bool {
         guard let s = views.first(where: { $0.value === v })?.key else { return true }
@@ -351,7 +361,11 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
             if (typeof o.p === 'boolean') playing = o.p;
           }
           if (!t) t = document.title;
-          window.webkit.messageHandlers.tuner.postMessage({ t: t, a: a, p: playing, r: art, c: c, d: d, s: src, k: link });
+          // rien n'a changé (site en pause) : pas de message, Tuner ne redessine rien (un rappel toutes les 5 s)
+          var msg = { t: t, a: a, p: playing, r: art, c: c, d: d, s: src, k: link }, key = JSON.stringify(msg), now = Date.now();
+          if (key === window.__tunerLast && now - (window.__tunerSent || 0) < 5000) return;
+          window.__tunerLast = key; window.__tunerSent = now;
+          window.webkit.messageHandlers.tuner.postMessage(msg);
         } catch(e) {}
       }, 500);
     })();

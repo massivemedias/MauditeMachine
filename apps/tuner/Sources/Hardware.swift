@@ -178,6 +178,7 @@ struct TunerHeader: View {
                 .frame(height: 17)
                 .accessibilityLabel("Maudite Machine")
             Text("Tuner").font(.system(size: 13, weight: .bold)).foregroundStyle(appearance.accent)
+            CPUBadge()
             Spacer()
             if mode.decks {
                 Button { mode.decks = false } label: { FAGlyph(code: FAI.close, size: 13) }

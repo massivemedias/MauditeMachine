@@ -44,6 +44,8 @@ enum AISeparator {
     private static let running = Running()
 
     static func cancel() { running.cancel() }
+    /// Processus tuner-demucs en cours (compteur CPU, pause de l'analyse en fond).
+    nonisolated static var runningPID: Int32? { running.pid }
 
     // MARK: Modèle
 
@@ -232,6 +234,11 @@ private final class Running: @unchecked Sendable {
     private var p: Process?
     func set(_ x: Process) { lock.lock(); p = x; lock.unlock() }
     func clear(_ x: Process) { lock.lock(); if p === x { p = nil }; lock.unlock() }
+    var pid: Int32? {
+        lock.lock(); defer { lock.unlock() }
+        guard let p, p.isRunning else { return nil }
+        return p.processIdentifier
+    }
     func cancel() {
         lock.lock(); let x = p; p = nil; lock.unlock()
         if let x, x.isRunning { x.terminate() }
