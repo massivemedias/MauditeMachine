@@ -72,17 +72,8 @@ struct TunerApp: App {
                     .keyboardShortcut("o")
             }
             CommandMenu("Lecture") {
-                Button(player.isPlaying ? "Pause" : "Lecture") {
-                    // dans un champ de texte, espace reste un espace
-                    if let tv = NSApp.keyWindow?.firstResponder as? NSTextView, tv.isEditable {
-                        tv.insertText(" ", replacementRange: tv.selectedRange())
-                        return
-                    }
-                    // dans l'éditeur de wave, espace lit / arrête la boucle ; dans MM-DECKS, la dernière platine touchée
-                    if AppMode.shared.editor { EditorModel.shared.togglePlay() }
-                    else if AppMode.shared.decks { DecksUI.spaceKey() } else { player.togglePlay() }
-                }
-                    .keyboardShortcut(.space, modifiers: [])
+                // la barre d'espace est gérée par SpaceKey (une seule bascule, sans passer par le site web)
+                Button(player.isPlaying ? "Pause (espace)" : "Lecture (espace)") { SpaceKey.toggle() }
                 InfoCommand()
                 Button("Suivant") { player.next() }
                     .keyboardShortcut(.rightArrow, modifiers: [.command])

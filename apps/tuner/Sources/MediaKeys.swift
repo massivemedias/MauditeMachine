@@ -34,7 +34,7 @@ enum MediaKeys {
     private static var playing: Bool { AppMode.shared.decks ? DecksEngine.shared.anyPlaying : Player.shared.playingNow }
 
     private static func toggle() {
-        if AppMode.shared.decks { DecksUI.spaceKey() } else { Player.shared.togglePlay() }
+        SpaceKey.toggle()
     }
 
     private static func update() {

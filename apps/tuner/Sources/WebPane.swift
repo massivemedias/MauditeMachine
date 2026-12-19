@@ -127,6 +127,29 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
     private var cookiesLoading = false
     private var pendingLoads: [(WKWebView, URL)] = []
     private var saveTask: Task<Void, Never>?
+    /// Un champ de texte du site a le focus (recherche, login) : la barre d'espace y tape un espace.
+    private var editing: Set<WebService> = []
+
+    /// Barre d'espace : vrai si la vue web qui a le focus doit garder la touche (champ de saisie, popup de connexion).
+    func wantsSpace(_ v: WKWebView) -> Bool {
+        guard let s = views.first(where: { $0.value === v })?.key else { return true }
+        return editing.contains(s)
+    }
+
+    /// Signale à Tuner si un champ éditable du site a le focus.
+    private static let focusScript = """
+    (function(){
+      function ed(){ var e=document.activeElement; if(!e) return false;
+        if(e.isContentEditable) return true;
+        var t=(e.tagName||'').toLowerCase();
+        if(t==='textarea'||t==='select') return true;
+        if(t==='input'){ var y=(e.type||'text').toLowerCase(); return ['button','checkbox','radio','range','submit','reset','image','file','color'].indexOf(y)<0; }
+        return false; }
+      function send(){ try{ window.webkit.messageHandlers.tuner.postMessage({ edit: ed() }); }catch(e){} }
+      document.addEventListener('focusin', send, true);
+      document.addEventListener('focusout', function(){ setTimeout(send, 0); }, true);
+    })();
+    """
 
     private func service(of v: WKWebView) -> WebService? {
         views.first(where: { $0.value === v })?.key ?? popupOwner[ObjectIdentifier(v)]
@@ -337,6 +360,7 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let d = message.body as? [String: Any],
               let s = views.first(where: { $0.value.configuration.userContentController === ucc })?.key else { return }
+        if let e = d["edit"] as? Bool { if e { editing.insert(s) } else { editing.remove(s) }; return }
         let w = WebNow(service: s, title: d["t"] as? String ?? "", artist: d["a"] as? String ?? "",
                        playing: d["p"] as? Bool ?? false, time: d["c"] as? Double ?? 0, duration: d["d"] as? Double ?? 0,
                        art: d["r"] as? String ?? "", src: d["s"] as? String ?? "", link: d["k"] as? String ?? "")
@@ -479,6 +503,7 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
         cfg.userContentController.addUserScript(WKUserScript(source: WebStore.hideBarsScript(hideSiteBars), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         cfg.userContentController.addUserScript(WKUserScript(source: "window.__tunerVol = \(String(format: "%.3f", Player.shared.volume));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         cfg.userContentController.addUserScript(WKUserScript(source: WebStore.watcher, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        cfg.userContentController.addUserScript(WKUserScript(source: WebStore.focusScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         cfg.userContentController.add(self, name: "tuner")
         let v = WKWebView(frame: .zero, configuration: cfg)
         v.uiDelegate = self
