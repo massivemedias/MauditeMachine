@@ -376,12 +376,17 @@ private enum G {
     static let fxToC = CGPoint(x: MX(556), y: 272 - OY)
     static let faderTop: CGFloat = 800 - OY, faderBot: CGFloat = 975 - OY
     static func faderX(_ c: Int) -> CGFloat { kChX[c] - 12 }
-    static let masterC = CGPoint(x: MX(430), y: 400 - OY)
-    static let recMixPad = R(MX(384), 476, 92, 40)
-    static let looperScreen = R(MX(380), 596, 164, 52)
-    static let looperLevelC = CGPoint(x: MX(578), y: 622 - OY)
-    static func barsPad(_ i: Int) -> CGRect { R(MX(380 + CGFloat(i) * 56), 676, 48, 34) }
-    static func looperPad(_ i: Int) -> CGRect { R(MX(380 + CGFloat(i) * 74), 736, 66, 40) }
+    // colonne de droite de la table, remontée pour laisser la place au navigateur Rekordbox
+    static let masterC = CGPoint(x: MX(412), y: 398 - OY)
+    static let recMixPad = R(MX(460), 380, 92, 34)
+    static let vuX = MX(566), vuTop: CGFloat = 352, vuStep: CGFloat = 13
+    static let looperScreen = R(MX(380), 520, 164, 44)
+    static let looperLevelC = CGPoint(x: MX(578), y: 542 - OY)
+    static func barsPad(_ i: Int) -> CGRect { R(MX(380 + CGFloat(i) * 56), 580, 48, 30) }
+    static func looperPad(_ i: Int) -> CGRect { R(MX(380 + CGFloat(i) * 74), 632, 66, 34) }
+    static let rbBox = R(MX(376), 684, 236, 174)
+    static let rbHead: CGFloat = 20, rbRowH: CGFloat = 15, rbLeftW: CGFloat = 80
+    static var rbRows: Int { Int((rbBox.height - rbHead - 4) / rbRowH) }
     static let machinesC = CGPoint(x: MX(430), y: 931 - OY)
     static let syncC = CGPoint(x: MX(540), y: 931 - OY)
     static func knobY(_ row: Int) -> CGFloat { [389, 466, 554, 645, 732][row] - OY }
@@ -408,7 +413,8 @@ private struct DeckSnap {
 
 final class DecksFaceView: NSView, NSTextFieldDelegate {
     private enum Hit { case none, knob, fader, pitch, jog, jogCentre, cue, bend, pitchPad, list, tab, hotCue, loop, sampler, recDeck, recMix, time, fxTo,
-                       machines, sync, play, back, overview, wave, zoom, looperBars, looperPad }
+                       machines, sync, play, back, overview, wave, zoom, looperBars, looperPad,
+                       rbPlaylist, rbTrack }
     private enum Param: Equatable { case gain(Int), hi(Int), mid(Int), low(Int), filter(Int), fader(Int), master, fx(Int), looperLevel, pitch(Int), fxTo }
     private struct Target {
         var type = Hit.none, param: Param?, deck = -1, index = -1
@@ -693,17 +699,19 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             }
             g.recess(CGRect(x: cx + 62 - 9, y: (728 - OY) - 16 * 20.5 + 3, width: 18, height: 16 * 20.5 + 3), 3)
         }
-        g.text("MASTER", G.masterC.x, 354 - OY, 11, 700, labelC, .center, 0.2)
+        g.text("MASTER", G.masterC.x, 356 - OY, 11, 700, labelC, .center, 0.2)
         g.knobScale(G.masterC.x, G.masterC.y, 28)
-        g.recess(CGRect(x: MX(511), y: 362 - OY, width: 46, height: 10 * 20 + 2), 3)
-        g.text("L", MX(521), 576 - OY, 10, 700, Col.grey, .center)
-        g.text("R", MX(547), 576 - OY, 10, 700, Col.grey, .center)
-        g.text("LOOPER", MX(380), 580 - OY, 16, 700, Col.orange, .left, 0.24)
+        g.recess(CGRect(x: G.vuX, y: G.vuTop - OY, width: 46, height: 10 * G.vuStep + 6), 3)
+        g.text("L", G.vuX + 10, G.vuTop + 10 * G.vuStep + 16 - OY, 9, 700, Col.grey, .center)
+        g.text("R", G.vuX + 36, G.vuTop + 10 * G.vuStep + 16 - OY, 9, 700, Col.grey, .center)
+        g.text("LOOPER", MX(380), 506 - OY, 15, 700, Col.orange, .left, 0.24)
         g.recess(G.looperScreen.insetBy(dx: -2, dy: -2), 5)
         g.fillRound(G.looperScreen.insetBy(dx: 4, dy: 4), 2, Col.screen)
         g.knobScale(G.looperLevelC.x, G.looperLevelC.y, 22)
-        g.text("LEVEL", G.looperLevelC.x, 664 - OY, 10, 700, labelC, .center, 0.18)
-        g.bracket(MX(380), MX(596), 722 - OY, "BARS")
+        g.text("LEVEL", G.looperLevelC.x, 576 - OY, 9, 700, labelC, .center, 0.18)
+        g.bracket(MX(380), MX(596), 619 - OY, "BARS", 10)
+        g.recess(G.rbBox.insetBy(dx: -2, dy: -2), 6)
+        g.fillRound(G.rbBox.insetBy(dx: 3, dy: 3), 3, Col.screen)
         g.roundButton(G.machinesC.x, G.machinesC.y, 36)
         g.roundButton(G.syncC.x, G.syncC.y, 32)
         g.text("BOTH DECKS", G.machinesC.x, 878 - OY, 11, 700, Col.orange, .center, 0.2)
@@ -972,17 +980,18 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         }
         g.knob(G.masterC.x, G.masterC.y, 28, CGFloat(mix.master))
         for sd in 0..<2 {
-            let lvl = masterLevel[sd], mx = MX(521) + CGFloat(sd) * 26
+            let lvl = masterLevel[sd], mx = G.vuX + 10 + CGFloat(sd) * 26
             for i in 0..<10 {
-                let y = (564 - OY) - CGFloat(i + 1) * 20 + 4
+                let y = (G.vuTop + 10 * G.vuStep + 3 - OY) - CGFloat(i + 1) * G.vuStep + 1.5
                 let on = i >= 9 ? Col.red : (i >= 7 ? Col.orange : argb(0xffe9e2cf))
-                g.led(CGRect(x: mx - 6.5, y: y, width: 13, height: 14), on, lvl > Float(i) / 10 + 0.001)
+                g.led(CGRect(x: mx - 6.5, y: y, width: 13, height: G.vuStep - 3), on, lvl > Float(i) / 10 + 0.001)
             }
         }
         g.pad(G.recMixPad, recMixOn ? blink : 0, red: true, "REC MIX", 13, off: argb(0xffff6a50))
         let rs = recMixOn ? clock(recMixSec) : (hasRecording ? "SAVED" : "~/MUSIC/MM-DECKS")
-        g.text(rs, G.recMixPad.midX, G.recMixPad.maxY + 14, recMixOn ? 15 : 9, 700, recMixOn ? Col.red : Col.grey, .center, 0.12)
+        g.text(rs, G.recMixPad.midX, G.recMixPad.maxY + 12, recMixOn ? 13 : 8, 700, recMixOn ? Col.red : Col.grey, .center, 0.12)
         paintLooper(g)
+        paintRekordbox(g)
         let m = G.machinesC
         g.ledRing(m.x, m.y, 36, argb(0xffd9bd34), snaps[0].playing || snaps[1].playing ? 1 : 0)
         let tri = CGMutablePath()
@@ -1002,17 +1011,17 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         let sc = G.looperScreen.insetBy(dx: 10, dy: 8)
         let names = ["EMPTY", "WAITING BEAT", "RECORDING", "PLAYING", "STOPPED", "OVERDUB"]
         let cs = [Col.dim, Col.yellow, Col.red, Col.orange, Col.bone, Col.red]
-        g.text(names[st.rawValue], sc.minX, sc.minY + 8, 13, 700, cs[st.rawValue], .left, 0.12)
+        g.text(names[st.rawValue], sc.minX, sc.minY + 7, 12, 700, cs[st.rawValue], .left, 0.12)
         let barsN = DecksEngine.looperBarsValues[barsIdx]
         let len = looperLength > 0 && st != .armed && st != .recording ? String(format: "%.1fs", looperLength) : "\(barsN)" + (barsIdx == 0 ? " BAR" : " BARS")
-        g.tab(len, sc.maxX, sc.minY + 8, 12, 600, Col.dim, .right)
-        let bar = CGRect(x: sc.minX, y: sc.maxY - 9, width: sc.width, height: 6)
+        g.tab(len, sc.maxX, sc.minY + 7, 11, 600, Col.dim, .right)
+        let bar = CGRect(x: sc.minX, y: sc.maxY - 7, width: sc.width, height: 5)
         g.fillRound(bar, 3, Col.faint)
         if st == .recording || st == .playing || st == .overdub {
             g.fillRound(CGRect(x: bar.minX, y: bar.minY, width: max(6, bar.width * CGFloat(max(0, min(1, looperProgress)))), height: bar.height), 3, cs[st.rawValue])
         }
         g.knobSmall(G.looperLevelC.x, G.looperLevelC.y, 22, CGFloat(mix.looperLevel))
-        for i in 0..<4 { g.pad(G.barsPad(i), i == barsIdx ? 1 : 0, ["1", "2", "4", "8"][i], 16) }
+        for i in 0..<4 { g.pad(G.barsPad(i), i == barsIdx ? 1 : 0, ["1", "2", "4", "8"][i], 14) }
         let playingish = st == .playing || st == .overdub
         g.pad(G.looperPad(0), st == .recording || st == .overdub ? 1 : (st == .armed ? blink : 0), red: true, playingish ? "DUB" : "REC", 14, off: argb(0xffff6a50))
         g.pad(G.looperPad(1), playingish ? 1 : 0, playingish ? "STOP" : "PLAY", 14)
@@ -1061,6 +1070,14 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         if inCircle(p, G.masterC, 33) { t.type = .knob; t.param = .master; return t }
         if inCircle(p, G.looperLevelC, 27) { t.type = .knob; t.param = .looperLevel; return t }
         if G.recMixPad.insetBy(dx: -3, dy: -3).contains(p) { t.type = .recMix; return t }
+        if G.rbBox.contains(p) {
+            let row = Int((p.y - G.rbBox.minY - G.rbHead) / G.rbRowH)
+            guard p.y > G.rbBox.minY + G.rbHead, row >= 0 else { return t }
+            if p.x < G.rbBox.minX + G.rbLeftW { t.type = .rbPlaylist; t.index = rbScrollP + row; return t }
+            t.type = .rbTrack; t.index = rbScrollT + row
+            t.deck = p.x >= G.rbBox.maxX - 24 ? 1 : (p.x >= G.rbBox.maxX - 44 ? 0 : -1)
+            return t
+        }
         for i in 0..<4 where G.barsPad(i).insetBy(dx: -3, dy: -3).contains(p) { t.type = .looperBars; t.index = i; return t }
         for i in 0..<3 where G.looperPad(i).insetBy(dx: -3, dy: -3).contains(p) { t.type = .looperPad; t.index = i; return t }
         if inCircle(p, G.machinesC, 36) { t.type = .machines; return t }
@@ -1168,6 +1185,8 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             if t.type == .fxTo { selectFxTo(p) }
             return
         }
+        if t.type == .rbPlaylist { selectRB(t.index); return }
+        if t.type == .rbTrack { clickRB(t.index, deck: t.deck); return }
         if t.deck >= 0 { DecksUI.lastDeck = t.deck }
         let d = max(0, t.deck)
         let deck = eng.decks[d]
@@ -1268,7 +1287,12 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         let p = face(convert(e.locationInWindow, from: nil))
         let t = findTarget(p)
         let dy = e.hasPreciseScrollingDeltas ? e.scrollingDeltaY / 10 : e.scrollingDeltaY
-        if t.type == .list {
+        if t.type == .rbPlaylist || t.type == .rbTrack {
+            rbWheel -= dy
+            let steps = Int(rbWheel); rbWheel -= CGFloat(steps)
+            if t.type == .rbPlaylist { rbScrollP = max(0, min(max(0, rbPlaylists().count - G.rbRows), rbScrollP + steps)) }
+            else { rbScrollT = max(0, min(max(0, rbCache.count - G.rbRows), rbScrollT + steps)) }
+        } else if t.type == .list {
             wheelAcc[t.deck] -= dy
             let steps = Int(wheelAcc[t.deck])
             wheelAcc[t.deck] -= CGFloat(steps)
@@ -1282,6 +1306,116 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             eng.locked { eng.decks[t.deck].jogPending += Double(dy) * 0.02 }
         }
         needsDisplay = true
+    }
+
+    // MARK: Navigateur Rekordbox (table de mixage)
+
+    private struct RBLine { let name: String; let bpm: String; let path: String?; let title: String }
+    private var rbSel = 0, rbScrollP = 0, rbScrollT = 0, rbWheel: CGFloat = 0
+    private var rbCache: [RBLine] = [], rbCacheID = "", rbNames: [String] = [], rbNamesN = -1
+    private var rbConfirm = (deck: -1, row: -1, at: 0.0), rbMsg = ""
+
+    private func rbPlaylists() -> [RBPlaylist] { RekordboxStore.shared.data.playlists }
+
+    private func selectRB(_ i: Int) {
+        let pls = rbPlaylists()
+        guard i >= 0, i < pls.count else { return }
+        rbSel = i; rbScrollT = 0; rbConfirm = (-1, -1, 0); rbMsg = ""
+        UserDefaults.standard.set(pls[i].id, forKey: "decksRBPlaylist")
+    }
+
+    private func refreshRB() {
+        let pls = rbPlaylists()
+        if rbNamesN != pls.count {
+            rbNamesN = pls.count
+            rbNames = pls.map { Pen.fit($0.name, G.rbLeftW - 12, 10.5, 500) }
+            if let id = UserDefaults.standard.string(forKey: "decksRBPlaylist"), let i = pls.firstIndex(where: { $0.id == id }) { rbSel = i }
+        }
+        guard rbSel < pls.count else { rbCache = []; rbCacheID = ""; return }
+        let p = pls[rbSel], id = p.id + ":\(p.tracks.count)"
+        guard id != rbCacheID else { return }
+        rbCacheID = id
+        let w = G.rbBox.width - G.rbLeftW - 72
+        rbCache = RekordboxStore.shared.rows(p).map { r in
+            let b = r.info.bpm
+            let bpm = b > 0 ? (abs(b - b.rounded()) < 0.05 ? String(Int(b.rounded())) : String(format: "%.1f", b)) : ""
+            return RBLine(name: Pen.fit(r.info.name, w, 10.5, 500), bpm: bpm, path: r.file, title: r.info.name)
+        }
+    }
+
+    private func clickRB(_ row: Int, deck: Int) {
+        refreshRB()
+        guard row >= 0, row < rbCache.count else { return }
+        let l = rbCache[row]
+        guard let path = l.path else { rbMsg = "INTROUVABLE"; return }
+        // nom cliqué : la platine qui ne joue pas (la vide d'abord)
+        var d = deck
+        if d < 0 {
+            if !snaps[0].playing && snaps[0].track == nil { d = 0 }
+            else if !snaps[1].playing && snaps[1].track == nil { d = 1 }
+            else if !snaps[0].playing { d = 0 }
+            else if !snaps[1].playing { d = 1 }
+            else { rbMsg = "A ET B JOUENT"; return }
+        }
+        // une platine qui joue : il faut cliquer deux fois (jamais de chargement par erreur en plein set)
+        let now = Date().timeIntervalSince1970
+        if snaps[d].playing && !(rbConfirm.deck == d && rbConfirm.row == row && now - rbConfirm.at < 3) {
+            rbConfirm = (d, row, now); rbMsg = d == 0 ? "A JOUE : RECLIQUE" : "B JOUE : RECLIQUE"; return
+        }
+        rbConfirm = (-1, -1, 0); rbMsg = ""
+        DecksUI.lastDeck = d
+        eng.load(d, path: path, title: l.title, grid: BeatGrid.forPath(path))
+        browsing[d] = false
+        snaps[d].loading = true
+    }
+
+    private func paintRekordbox(_ g: Pen) {
+        refreshRB()
+        let b = G.rbBox.insetBy(dx: 3, dy: 3)
+        let purple = argb(0xff9b6cf2)
+        // en-tête : disque Rekordbox, nom de la playlist, nombre de titres
+        g.c.setStrokeColor(purple); g.c.setLineWidth(1.6)
+        g.c.strokeEllipse(in: CGRect(x: b.minX + 5, y: b.minY + 4, width: 10, height: 10))
+        g.c.setFillColor(purple); g.c.fillEllipse(in: CGRect(x: b.minX + 8.5, y: b.minY + 7.5, width: 3, height: 3))
+        g.text("REKORDBOX", b.minX + 19, b.minY + 9, 9, 700, Col.bone, .left, 0.08)
+        let pls = rbPlaylists()
+        let head = rbMsg.isEmpty ? (rbSel < pls.count ? pls[rbSel].name.uppercased() : "AUCUNE PLAYLIST") : rbMsg
+        g.text(Pen.fit(head, b.width - G.rbLeftW - 40, 9, 700), b.minX + G.rbLeftW + 4, b.minY + 9, 9, 700, rbMsg.isEmpty ? Col.orange : Col.red, .left, 0.04)
+        if rbMsg.isEmpty { g.text("\(rbCache.count)", b.maxX - 4, b.minY + 9, 9, 600, Col.grey, .right) }
+        let top = G.rbBox.minY + G.rbHead
+        g.fill(CGRect(x: b.minX + G.rbLeftW - 3, y: top, width: 1, height: b.maxY - top - 2), Col.faint)
+        let n = G.rbRows
+        // playlists
+        for r in 0..<n {
+            let i = rbScrollP + r
+            guard i < rbNames.count else { break }
+            let y = top + CGFloat(r) * G.rbRowH
+            if i == rbSel { g.fillRound(CGRect(x: b.minX + 2, y: y + 1, width: G.rbLeftW - 7, height: G.rbRowH - 2), 3, Col.orange.a(0.22)) }
+            g.text(rbNames[i], b.minX + 5, y + G.rbRowH / 2, 9.5, 500, i == rbSel ? Col.orange : Col.label)
+        }
+        // morceaux de la playlist choisie : nom, BPM, A / B
+        let x0 = b.minX + G.rbLeftW + 2
+        let loaded = [snaps[0].track?.path, snaps[1].track?.path]
+        for r in 0..<n {
+            let i = rbScrollT + r
+            guard i < rbCache.count else { break }
+            let l = rbCache[i], y = top + CGFloat(r) * G.rbRowH, cy = y + G.rbRowH / 2
+            let isLoaded = l.path != nil && loaded.contains(l.path)
+            if isLoaded { g.fillRound(CGRect(x: x0, y: y + 1, width: b.maxX - x0 - 1, height: G.rbRowH - 2), 3, Col.faint) }
+            g.text(l.name, x0 + 2, cy, 9.5, 500, l.path == nil ? Col.grey.a(0.6) : Col.bone)
+            g.tab(l.bpm, b.maxX - 44, cy, 8.5, 500, Col.grey, .right)
+            for k in 0..<2 {
+                let r = CGRect(x: b.maxX - 40 + CGFloat(k) * 20, y: y + 2, width: 17, height: G.rbRowH - 4)
+                let wait = rbConfirm.deck == k && rbConfirm.row == i
+                g.fillRound(r, 2.5, wait ? Col.red.a(0.5) : argb(0xff342c28))
+                g.text(k == 0 ? "A" : "B", r.midX, r.midY, 8.5, 700, l.path == nil ? Col.grey : Col.orange, .center)
+            }
+        }
+        if rbCache.count > n {
+            let h = (b.maxY - top - 4) * CGFloat(n) / CGFloat(rbCache.count)
+            let y = top + (b.maxY - top - 4 - h) * CGFloat(rbScrollT) / CGFloat(max(1, rbCache.count - n))
+            g.fillRound(CGRect(x: b.maxX + 0.5, y: y, width: 1.5, height: h), 1, Col.dim)
+        }
     }
 
     // MARK: L'écran : onglets, liste, ajout
