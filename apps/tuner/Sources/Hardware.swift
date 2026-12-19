@@ -118,7 +118,7 @@ struct LabeledKey<Label: View>: View {
     }
 }
 
-/// Bouton rotatif k1 (le même PNG que MM-ARP / MM-RYTM), anneau ARC blanc. Glisser vers le haut / bas.
+/// Bouton rotatif k1 (le même PNG que MM-ARP / MM-RYTM), sans anneau autour (Mika, 19 dec). Glisser vers le haut / bas.
 struct Knob: View {
     @Binding var value: Double   // 0...1
     var size: CGFloat = 54
@@ -132,12 +132,6 @@ struct Knob: View {
     var body: some View {
         VStack(spacing: 4) {
             ZStack {
-                Circle().trim(from: 0, to: 0.75)
-                    .stroke(Color.white.opacity(0.12), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    .rotationEffect(.degrees(135))
-                Circle().trim(from: 0, to: 0.75 * value)
-                    .stroke(Color.white.opacity(0.92), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    .rotationEffect(.degrees(135))
                 Asset.image("k1").resizable().interpolation(.high)
                     .frame(width: size * 0.86, height: size * 0.86)
                     .rotationEffect(.degrees(-135 + 270 * value - ref), anchor: UnitPoint(x: 142.1 / 288, y: 143.5 / 288))
