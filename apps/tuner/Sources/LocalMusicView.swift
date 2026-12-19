@@ -58,12 +58,22 @@ struct LocalMusicView: View {
         return subfolders(of: dir).map { Row.folder($0) } + tracks(in: dir).map { Row.track($0) }
     }
 
+    /// Morceaux dans l'ordre normal : c'est la liste donnée au lecteur, qui la mélange lui-même.
     private var shownTracks: [Track] {
         rows.compactMap { if case .track(let t) = $0 { return t } else { return nil } }
     }
 
+    /// Ce qu'on affiche : en aléatoire, les morceaux dans l'ordre où ils vont jouer (dossiers en tête).
+    private var displayRows: [Row] {
+        let base = rows
+        guard player.shuffle else { return base }
+        let folders = base.filter { if case .folder = $0 { return true } else { return false } }
+        let tracks = player.shuffled(base.compactMap { if case .track(let t) = $0 { return t } else { return nil } })
+        return folders + tracks.map { Row.track($0) }
+    }
+
     var body: some View {
-        let list = rows
+        let list = displayRows
         VStack(alignment: .leading, spacing: 0) {
             header
             if library.tracks.isEmpty {

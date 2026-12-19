@@ -178,6 +178,8 @@ struct TrackListView: View {
         }
         return sorted ? list.sorted(using: sortOrder) : list
     }
+    /// En aléatoire, la liste montre l'ordre de lecture.
+    private var displayed: [Track] { player.shuffled(shown) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -198,7 +200,7 @@ struct TrackListView: View {
                            ? "Glisse tes fichiers ou dossiers audio ici, ou fais Cmd + O."
                            : "Playlist vide. Clic droit sur un morceau > Ajouter à la playlist, ou glisse-le sur son nom.")
             } else {
-                Table(shown, selection: $selection, sortOrder: $sortOrder) {
+                Table(displayed, selection: $selection, sortOrder: $sortOrder) {
                     TableColumn("Artiste - Titre", value: \.name) { t in
                         Text(t.name).fontWeight(.medium).lineLimit(1)
                             .foregroundStyle(player.now?.trackID == t.id ? Theme.yellow : .primary)
@@ -211,7 +213,10 @@ struct TrackListView: View {
                     }
                     .width(60)
                 }
-                .onChange(of: sortOrder) { _ in sorted = true }
+                .onChange(of: sortOrder) { _ in
+                    sorted = true
+                    if player.shuffle { player.toggleShuffle() }   // trier une colonne = revenir à l'ordre
+                }
                 .contextMenu(forSelectionType: UUID.self) { ids in
                     menu(for: ids)
                 } primaryAction: { ids in

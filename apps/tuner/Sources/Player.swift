@@ -53,6 +53,9 @@ final class Player: ObservableObject {
     }
     @Published var volume: Double = 0.8
     @Published var shuffle = false
+    /// Tirage du mode aléatoire : chaque pression en refait un. Les listes affichent les morceaux dans
+    /// l'ordre de lecture (ce qu'on voit = ce qui joue), et la lecture suit ce même ordre.
+    @Published private(set) var shuffleSeed = UInt64.random(in: 0...UInt64.max)
     /// Touche à icône qui fait défiler les trois modes : lecture automatique (fin de liste = suite de la
     /// bibliothèque mélangée), répéter la liste, répéter le morceau.
     enum RepeatMode: String { case auto, all, one
@@ -88,6 +91,8 @@ final class Player: ObservableObject {
 
     private let vlc = VLCMediaPlayer()
     private var queue: [Track] = []
+    /// La liste dans son ordre normal (celui de l'écran sans aléatoire) : sert à revenir en arrière.
+    private var baseQueue: [Track] = []
     private var index = 0
     private var timer: Timer?
     private var endedHandled = false
@@ -116,9 +121,10 @@ final class Player: ObservableObject {
 
     func play(tracks: [Track], start: Track) {
         MMCatalog.shared.release()
-        queue = tracks
-        index = tracks.firstIndex(of: start) ?? 0
-        if shuffle { reshuffleKeepingCurrent() }
+        baseQueue = tracks
+        queue = shuffled(tracks)
+        index = queue.firstIndex(of: start) ?? 0
+        guard queue.indices.contains(index) else { return }
         load(queue[index])
     }
 
@@ -126,7 +132,7 @@ final class Player: ObservableObject {
         guard let url = URL(string: radio.url) else { return }
         MMCatalog.shared.release()
         web = nil
-        queue = []
+        queue = []; baseQueue = []
         peaks = nil
         Covers.shared.show(path: nil, artist: "", title: "")
         liveInfo = ""
@@ -137,7 +143,7 @@ final class Player: ObservableObject {
 
     /// Un fichier local de la playlist MAUDITE MACHINE (c'est elle qui enchaîne les morceaux).
     func playFromMM(_ t: Track) {
-        queue = [t]; index = 0
+        queue = [t]; baseQueue = [t]; index = 0
         load(t)
     }
 
@@ -261,7 +267,8 @@ final class Player: ObservableObject {
         if let w = web { WebStore.shared.control(w.service, .toggle); return }
         guard now != nil else {
             let lib = Library.shared
-            if let first = lib.audioTracks.first { play(tracks: lib.audioTracks, start: first) }
+            let all = lib.sortedAudioTracks
+            if let first = shuffled(all).first { play(tracks: all, start: first) }
             return
         }
         if vlc.isPlaying { vlc.pause(); isPlaying = false }
@@ -292,6 +299,7 @@ final class Player: ObservableObject {
         let more = pool.filter { !seen.contains($0.id) }.shuffled()
         guard !more.isEmpty else { return false }
         queue += more
+        baseQueue += more
         return true
     }
 
@@ -358,16 +366,29 @@ final class Player: ObservableObject {
         SpotifyApp.shared.setVolume(v)        // app Spotify du Mac
     }
 
+    /// Aléatoire : nouveau tirage à chaque activation. Le morceau en cours continue ; la suite prend
+    /// l'ordre mélangé affiché dans la liste. En désactivant, on revient à l'ordre normal, à partir du morceau en cours.
     func toggleShuffle() {
+        if !shuffle { shuffleSeed = UInt64.random(in: 0...UInt64.max) }
         shuffle.toggle()
-        if shuffle { reshuffleKeepingCurrent() }
+        guard !queue.isEmpty else { return }
+        let cur = queue.indices.contains(index) ? queue[index] : nil
+        queue = shuffled(baseQueue)
+        index = cur.flatMap { c in queue.firstIndex(of: c) } ?? 0
     }
 
-    private func reshuffleKeepingCurrent() {
-        guard !queue.isEmpty else { return }
-        let cur = queue[index]
-        var rest = queue; rest.remove(at: index); rest.shuffle()
-        queue = [cur] + rest; index = 0
+    /// Clé de tirage d'un morceau (stable pour un tirage donné).
+    func shuffleKey(_ id: UUID) -> Int {
+        var h = Hasher()
+        h.combine(shuffleSeed)
+        h.combine(id)
+        return h.finalize()
+    }
+
+    /// La liste dans l'ordre du tirage en cours (inchangée si l'aléatoire est coupé).
+    func shuffled(_ list: [Track]) -> [Track] {
+        guard shuffle else { return list }
+        return list.map { (shuffleKey($0.id), $0) }.sorted { $0.0 < $1.0 }.map(\.1)
     }
 
     func refreshPeaks(for t: Track) {
