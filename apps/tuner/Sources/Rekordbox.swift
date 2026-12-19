@@ -140,7 +140,13 @@ final class RekordboxStore: ObservableObject {
 
     nonisolated static func norm(_ s: String) -> String { s.precomposedStringWithCanonicalMapping.lowercased() }
     nonisolated static func stem(_ s: String) -> String {
-        let base = ((s as NSString).lastPathComponent as NSString).deletingPathExtension
+        var base = ((s as NSString).lastPathComponent as NSString).deletingPathExtension
+        // "(Original Mix)", "(Extended Mix)", "(Original)" : souvent retirés du nom de fichier après coup
+        for suffix in ["original mix", "extended mix", "original", "extended", "radio edit"] {
+            for (o, c) in [("(", ")"), ("[", "]")] {
+                if let r = base.range(of: o + suffix + c, options: [.caseInsensitive, .diacriticInsensitive]) { base.removeSubrange(r) }
+            }
+        }
         let folded = base.folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil)
         return String(folded.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) && $0.isASCII })
     }
@@ -190,6 +196,8 @@ final class RekordboxStore: ObservableObject {
         }
         if let c = byName[Self.norm(t.fileName)], let p = pick(c) { return p }
         if let c = byStem[Self.stem(t.fileName)], let p = pick(c) { return p }
+        // nom refait à partir de "Artiste - Titre" de Rekordbox
+        if !t.artist.isEmpty, let c = byStem[Self.stem(t.artist + " - " + t.title + ".x")], let p = pick(c) { return p }
         let st = Self.stem(t.fileName)
         if let lt = Library.shared.tracks.first(where: { Self.stem($0.path) == st }) { return lt.path }
         return nil
