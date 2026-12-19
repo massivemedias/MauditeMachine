@@ -33,7 +33,8 @@ done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
 ditto Resources/decks "$APP/Contents/Resources/decks"
-cp Resources/mm-logo.png Resources/mm-mark.png Resources/k1.png Resources/alu-dark.jpg Resources/fa-solid-900.ttf Resources/fa-brands-400.ttf Resources/RobotRadicals.ttf Resources/PlusJakartaSans-ExtraBold.ttf Resources/PlusJakartaSans-OFL.txt Resources/FontAwesome-LICENSE.txt "$APP/Contents/Resources/"
+ditto Resources/mm "$APP/Contents/Resources/mm"
+cp Resources/mm-logo.png Resources/mm-mark.png Resources/k1.png Resources/alu-dark.jpg Resources/fa-solid-900.ttf Resources/fa-brands-400.ttf Resources/RobotRadicals.ttf Resources/PlusJakartaSans-ExtraBold.ttf Resources/PlusJakartaSans-OFL.txt Resources/FontAwesome-LICENSE.txt Resources/mm-releases.json "$APP/Contents/Resources/"
 
 codesign --force --deep --sign - "$APP"
 echo "OK : $APP"

@@ -115,6 +115,7 @@ final class Player: ObservableObject {
     // MARK: Lecture
 
     func play(tracks: [Track], start: Track) {
+        MMCatalog.shared.release()
         queue = tracks
         index = tracks.firstIndex(of: start) ?? 0
         if shuffle { reshuffleKeepingCurrent() }
@@ -123,6 +124,7 @@ final class Player: ObservableObject {
 
     func play(radio: Radio) {
         guard let url = URL(string: radio.url) else { return }
+        MMCatalog.shared.release()
         web = nil
         queue = []
         peaks = nil
@@ -131,6 +133,21 @@ final class Player: ObservableObject {
         now = NowPlaying(title: radio.name, subtitle: radio.note.isEmpty ? "Radio" : radio.note, url: url,
                          isLive: true, trackID: nil, radioID: radio.id, kind: .audio)
         start(url)
+    }
+
+    /// Un fichier local de la playlist MAUDITE MACHINE (c'est elle qui enchaîne les morceaux).
+    func playFromMM(_ t: Track) {
+        queue = [t]; index = 0
+        load(t)
+    }
+
+    /// La playlist MAUDITE MACHINE passe sur un site : le fichier local et les autres sons se taisent.
+    func stopLocalForWeb() {
+        if vlc.isPlaying { vlc.pause() }
+        isPlaying = false
+        EditorModel.shared.stop()
+        DecksEngine.shared.stopAll()
+        SpotifyApp.shared.pauseIfPlaying()
     }
 
     private func load(_ t: Track) {
@@ -164,6 +181,7 @@ final class Player: ObservableObject {
     private var webWasPlaying: [WebService: Bool] = [:]
 
     func webUpdate(_ w: WebNow) {
+        MMCatalog.shared.webTick(w)
         let was = webWasPlaying[w.service] ?? false
         webWasPlaying[w.service] = w.playing
         let started = w.playing && !was
@@ -255,6 +273,7 @@ final class Player: ObservableObject {
     }
 
     func next() {
+        if MMCatalog.shared.active { MMCatalog.shared.next(); return }
         if let w = web { WebStore.shared.control(w.service, .next); return }
         guard !queue.isEmpty else { return }
         if index + 1 < queue.count { index += 1 }
@@ -277,6 +296,10 @@ final class Player: ObservableObject {
     }
 
     func previous() {
+        if MMCatalog.shared.active {
+            if web == nil, time > 3 { seek(to: 0) } else { MMCatalog.shared.previous() }
+            return
+        }
         if let w = web { WebStore.shared.control(w.service, .previous); return }
         guard !queue.isEmpty else { return }
         if time > 3 { seek(to: 0); return }

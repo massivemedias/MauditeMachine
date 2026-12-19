@@ -7,6 +7,7 @@ enum Pane: Hashable {
     case playlist(UUID)
     case folder(String)
     case rekordbox(String)
+    case maudite
 }
 
 struct ContentView: View {
@@ -85,6 +86,7 @@ struct ContentView: View {
             }
             SwiftUI.Section {
                 RekordboxSidebarSection(section: $section)
+                MMSideLabel().tag(Pane.maudite)
                 ForEach(library.folderPlaylists, id: \.self) { f in
                     SideLabel(title: (f as NSString).lastPathComponent, glyph: .folder).tag(Pane.folder(f))
                         .contextMenu {
@@ -137,6 +139,8 @@ struct ContentView: View {
             TrackListView(title: (f as NSString).lastPathComponent, tracks: library.tracks(inFolder: f), playlistID: nil, search: $search)
         case .rekordbox(let id):
             RekordboxPlaylistView(id: id, search: $search)
+        case .maudite:
+            MauditeMachineView(search: $search)
         case .playlist(let id):
             if let p = library.playlists.first(where: { $0.id == id }) {
                 TrackListView(title: p.name, tracks: library.tracks(in: p), playlistID: id, search: $search)
