@@ -361,7 +361,7 @@ struct SettingsMenu: View {
     private func section(_ n: Int, _ title: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Text(String(format: "%02d", n)).font(.system(size: 12, weight: .medium)).tracking(1.4).foregroundStyle(Self.mute).frame(width: 26, alignment: .leading)
-            Text(title).font(Radicals.font(22)).foregroundStyle(Self.bone)
+            Text(title).font(Radicals.font(18)).foregroundStyle(Self.bone)
         }
     }
 }
@@ -378,7 +378,7 @@ private struct MenuRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 14) {
                 Text(String(format: "%02d", num)).font(.system(size: 12, weight: .medium)).tracking(1.4)
                     .foregroundStyle(SettingsMenu.mute).frame(width: 26, alignment: .leading)
-                Text(title).font(Radicals.font(34))
+                Text(title).font(Radicals.font(27))
                     .foregroundStyle(!enabled ? SettingsMenu.mute.opacity(0.6) : (hover ? Theme.red : SettingsMenu.bone))
                 Spacer(minLength: 0)
             }

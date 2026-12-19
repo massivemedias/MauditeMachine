@@ -172,7 +172,7 @@ struct TrackListView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                PageTitle(title, size: 24)
+                PageTitle(title, size: 21)
                 Spacer()
                 if library.importing > 0 {
                     ProgressView().controlSize(.small)
