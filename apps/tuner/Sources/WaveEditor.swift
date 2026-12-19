@@ -27,6 +27,10 @@ final class EditorModel: ObservableObject {
     @Published private(set) var stemOffset = 0
     @Published var stemOn: [Bool] = [true, true, true, true]
     @Published var separating: Double?
+    /// Étape de l'isolation en cours ("Téléchargement du modèle IA", "Isolation IA"...).
+    @Published var sepStage = ""
+    /// Parties obtenues par l'IA (Demucs) plutôt que par le traitement du signal.
+    @Published private(set) var stemsAI = false
     @Published var bpm: Double?
     @Published var firstBeat: Double = 0
     @Published var snap = true
@@ -52,6 +56,8 @@ final class EditorModel: ObservableObject {
     @Published var recLevel: Float = 0
 
     private var clipID = UUID()
+    /// Change à chaque isolation lancée ou arrêtée : un résultat périmé est ignoré.
+    private var sepID = UUID()
     private var sepRunning = false
     private lazy var engine = AVAudioEngine()
     private lazy var node = AVAudioPlayerNode()
@@ -112,8 +118,10 @@ final class EditorModel: ObservableObject {
 
     private func setClip(_ c: Clip, summary s: WaveSummary, title name: String, at seconds: Double) {
         clipID = UUID()
+        AISeparator.cancel()
         sepRunning = false
         separating = nil
+        sepStage = ""
         clip = c
         summary = s
         stems = nil
@@ -289,7 +297,17 @@ final class EditorModel: ObservableObject {
     // MARK: Isolation des parties
 
     func separate() {
-        guard let c = clip, !sepRunning else { return }
+        guard let c = clip else { return }
+        if sepRunning {
+            // deuxième pression : arrêter
+            AISeparator.cancel()
+            sepID = UUID()
+            sepRunning = false
+            separating = nil
+            sepStage = ""
+            message = "Isolation arrêtée."
+            return
+        }
         var range = 0..<c.count
         if let s = selection, Double(s.len) > c.sampleRate { range = s.a..<s.b }
         if Double(range.count) / c.sampleRate > Separator.maxSeconds {
@@ -298,26 +316,51 @@ final class EditorModel: ObservableObject {
         }
         sepRunning = true
         separating = 0
+        sepStage = AISeparator.modelReady ? "Isolation IA" : "Téléchargement du modèle IA (80 Mo, une seule fois)"
         message = ""
-        let id = clipID
+        sepID = UUID()
+        let id = clipID, sid = sepID
         let l = Array(c.l[range]), r = Array(c.r[range]), sr = c.sampleRate
         Task.detached(priority: .userInitiated) {
-            let st = Separator.run(l: l, r: r, sampleRate: sr) { p in
+            @Sendable func show(_ stage: String, _ p: Double) {
                 Task { @MainActor in
                     let m = EditorModel.shared
-                    if m.sepRunning && m.clipID == id { m.separating = p }
+                    if m.sepRunning && m.clipID == id && m.sepID == sid { m.sepStage = stage; m.separating = p }
                 }
             }
+            var st: Stems
+            var ai = false
+            var note = ""
+            do {
+                st = try await AISeparator.run(l: l, r: r, sampleRate: sr) { stage in
+                    switch stage {
+                    case .download(let p): show("Téléchargement du modèle IA (80 Mo, une seule fois)", p)
+                    case .separate(let p): show("Isolation IA", p)
+                    }
+                }
+                ai = true
+            } catch {
+                // arrêtée par l'utilisateur ou autre morceau ouvert : rien à faire
+                let gone = await MainActor.run { EditorModel.shared.clipID != id || EditorModel.shared.sepID != sid }
+                if gone { return }
+                note = (error.localizedDescription) + " Isolation sans IA à la place."
+                show("Isolation (sans IA)", 0)
+                st = Separator.run(l: l, r: r, sampleRate: sr) { p in show("Isolation (sans IA)", p) }
+            }
             let sums = (0..<StemKind.allCases.count).map { WaveSummary(l: st.l[$0], r: st.r[$0]) }
+            let result = st, usedAI = ai, msg = note
             await MainActor.run {
                 let m = EditorModel.shared
-                guard m.clipID == id else { return }
+                guard m.clipID == id, m.sepID == sid else { return }
                 m.sepRunning = false
                 m.separating = nil
-                m.stems = st
+                m.sepStage = ""
+                m.stems = result
+                m.stemsAI = usedAI
                 m.stemOffset = range.lowerBound
                 m.stemSummaries = sums
                 m.stemOn = [true, true, true, true]
+                if !msg.isEmpty { m.message = msg }
                 if m.playing { m.restart(from: m.currentFrame()) }
             }
         }
@@ -768,18 +811,18 @@ struct WaveEditorView: View {
 
             // isolation des parties
             HStack(spacing: 8) {
-                EdKey(help: m.selection != nil ? "Isoler les parties de la sélection" : "Isoler les parties du morceau (jusqu'à 8 min)",
+                EdKey(help: m.separating != nil ? "Arrêter l'isolation" : m.selection != nil ? "Isoler les parties de la sélection (IA Demucs)" : "Isoler les parties du morceau, jusqu'à 8 min (IA Demucs)",
                       lit: m.separating != nil, width: 44, action: { m.separate() }) { FAGlyph(code: FAI.magic) }
                 if let p = m.separating {
                     ProgressView(value: p).frame(width: 160)
-                    Text("Isolation... \(Int(p * 100)) %").font(.system(size: 11)).foregroundStyle(Theme.muted)
+                    Text("\(m.sepStage)... \(Int(p * 100)) %").font(.system(size: 11)).foregroundStyle(Theme.muted)
                 } else if let st = m.stems {
                     ForEach(StemKind.allCases) { k in
                         StemKey(kind: k, on: m.stemOn[k.rawValue], share: st.share[k.rawValue], color: stemColors[k.rawValue]) { solo in
                             m.toggleStem(k.rawValue, solo: solo)
                         }
                     }
-                    Text("Clic : couper / remettre  ·  Option + clic : solo").font(.system(size: 10)).foregroundStyle(Theme.muted)
+                    Text((m.stemsAI ? "IA  ·  " : "") + "Clic : couper / remettre  ·  Option + clic : solo").font(.system(size: 10)).foregroundStyle(Theme.muted)
                 } else {
                     Text("Isoler rythmique, basse, voix et mélodie" + (m.selection != nil ? " de la sélection" : ""))
                         .font(.system(size: 11)).foregroundStyle(Theme.muted)

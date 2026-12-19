@@ -23,6 +23,8 @@ done
 lipo -create "${BINS[@]}" -output "$APP/Contents/MacOS/Tuner"
 
 ditto "$FW" "$APP/Contents/Frameworks/VLCKit.framework"
+# moteur d'isolation IA (demucs/build_demucs.sh)
+if [ -x "$VLC_DIR/demucs-bin/tuner-demucs" ]; then cp "$VLC_DIR/demucs-bin/tuner-demucs" "$APP/Contents/MacOS/"; else echo "tuner-demucs absent : isolation sans IA seulement"; fi
 sed "s/BUILD_NUMBER/${BUILD_NUMBER:-1}/" Resources/Info.plist > "$APP/Contents/Info.plist"
 
 ICONSET="$OUT/AppIcon.iconset"; mkdir -p "$ICONSET"

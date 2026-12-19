@@ -18,6 +18,26 @@ jobs:
           key: vlckit-3-v1
       - name: VLCKit
         run: '[ -d apps/tuner/vendor/VLCKit.framework ] || apps/tuner/fetch_vlckit.sh'
+      - name: Cache moteur IA
+        uses: actions/cache@v4
+        with:
+          path: apps/tuner/vendor/demucs-bin
+          key: demucs-${{ hashFiles('apps/tuner/demucs/**') }}-v1
+      - name: Moteur IA (demucs.cpp)
+        run: '[ -x apps/tuner/vendor/demucs-bin/tuner-demucs ] || apps/tuner/demucs/build_demucs.sh'
+      - name: Modèle IA (release tuner-models)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          M=ggml-model-htdemucs-4s-f16.bin
+          if ! gh release view tuner-models --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "$M"; then
+            curl -fL --retry 3 -o "/tmp/$M" "https://huggingface.co/datasets/Retrobear/demucs.cpp/resolve/main/$M"
+            gh release view tuner-models >/dev/null 2>&1 || gh release create tuner-models --title "Tuner - modèles IA" --notes "Demucs v4 htdemucs (Meta, MIT), poids ggml de demucs.cpp. Téléchargé par Tuner au premier usage de l'isolation." --prerelease --target ${{ github.sha }}
+            gh release upload tuner-models "/tmp/$M" --clobber
+          fi
+          [ -f "/tmp/$M" ] || gh release download tuner-models -p "$M" -D /tmp
+      - name: Banc du moteur IA
+        run: python3 apps/tuner/tests/demucstest.py apps/tuner/vendor/demucs-bin/tuner-demucs /tmp/ggml-model-htdemucs-4s-f16.bin /tmp/demucstest
       - name: Banc TagWriter (pochettes dans les tags)
         run: |
           cd apps/tuner
