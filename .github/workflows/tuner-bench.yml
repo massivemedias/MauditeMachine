@@ -1,0 +1,33 @@
+name: tuner-bench
+on:
+  push:
+    branches: [claude/tuner-bench]
+jobs:
+  bench:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bench
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd apps/tuner
+          sysctl -n hw.ncpu hw.perflevel0.physicalcpu machdep.cpu.brand_string || true
+          REV=4edae497a114de1ccb17ac9b4a2b8fc0144714d7
+          git clone -q https://github.com/sevagh/demucs.cpp /tmp/d && git -C /tmp/d checkout -q $REV && git -C /tmp/d submodule update --init --depth 1 vendor/eigen
+          gh release download tuner-models -R ${{ github.repository }} -p ggml-model-htdemucs-4s-f16.bin -D /tmp
+          B=(-std=c++17 -O3 -DNDEBUG -fno-math-errno -freciprocal-math -fno-signed-zeros -ffp-contract=fast -w -I /tmp/d/vendor/eigen -I /tmp/d/src /tmp/d/src/*.cpp demucs/tuner-demucs.cpp)
+          clang++ "${B[@]}" -DEIGEN_USE_BLAS -framework Accelerate -o /tmp/A &
+          clang++ "${B[@]}" -mcpu=apple-m1 -o /tmp/B &
+          clang++ "${B[@]}" -mcpu=apple-m1 -DEIGEN_USE_BLAS -framework Accelerate -o /tmp/C &
+          clang++ "${B[@]}" -mcpu=apple-m1 -DEIGEN_DONT_PARALLELIZE -fno-signed-zeros -ffast-math -o /tmp/D &
+          wait
+          python3 - <<'PY'
+          import array, math, random
+          sr=44100; n=sr*8; random.seed(1)
+          a=array.array('f',[0.0])*(2*n)
+          for i in range(2*n): a[i]=0.3*math.sin(i*0.01)+0.1*(random.random()-0.5)
+          a.tofile(open('/tmp/in.f32','wb'))
+          PY
+          for v in A B C D; do mkdir -p /tmp/o$v; /usr/bin/time -p env VECLIB_MAXIMUM_THREADS=1 /tmp/$v /tmp/ggml-model-htdemucs-4s-f16.bin /tmp/in.f32 /tmp/o$v 1 2>&1 | grep -E "^real|DONE"; echo "== $v"; done
+          mkdir -p /tmp/oT; /usr/bin/time -p /tmp/A /tmp/ggml-model-htdemucs-4s-f16.bin /tmp/in.f32 /tmp/oT 1 2>&1 | grep -E "^real"; echo "== A sans limite veclib"
