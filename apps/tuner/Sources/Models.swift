@@ -47,7 +47,7 @@ struct Track: Identifiable, Codable, Hashable {
     }
 
     // Peaks stockés en base64 de 0 à 255 : fichier de bibliothèque léger même avec des milliers de morceaux.
-    enum CodingKeys: String, CodingKey { case id, path, title, artist, duration, kind, format, peaks8, rgb8, analyzed }
+    enum CodingKeys: String, CodingKey { case id, path, title, artist, duration, kind, format, peaks8, rgb9, analyzed }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
@@ -61,7 +61,7 @@ struct Track: Identifiable, Codable, Hashable {
         if let b = try? c.decode(String.self, forKey: .peaks8), let data = Data(base64Encoded: b) {
             peaks = data.map { Float($0) / 255 }
         }
-        if let b = try? c.decode(String.self, forKey: .rgb8), let data = Data(base64Encoded: b) { rgb = [UInt8](data) }
+        if let b = try? c.decode(String.self, forKey: .rgb9), let data = Data(base64Encoded: b) { rgb = [UInt8](data) }
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
@@ -69,7 +69,7 @@ struct Track: Identifiable, Codable, Hashable {
         try c.encode(artist, forKey: .artist); try c.encode(duration, forKey: .duration); try c.encode(kind, forKey: .kind)
         try c.encode(format, forKey: .format); try c.encode(analyzed, forKey: .analyzed)
         if let p = peaks { try c.encode(Data(p.map { UInt8(max(0, min(255, $0 * 255))) }).base64EncodedString(), forKey: .peaks8) }
-        if let r = rgb { try c.encode(Data(r).base64EncodedString(), forKey: .rgb8) }
+        if let r = rgb { try c.encode(Data(r).base64EncodedString(), forKey: .rgb9) }
     }
 }
 

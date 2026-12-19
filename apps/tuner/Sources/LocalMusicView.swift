@@ -5,6 +5,7 @@ struct LocalMusicView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var player: Player
     @Binding var search: String
+    @ObservedObject private var covers = Covers.shared
     @State private var path: String?          // dossier ouvert (nil = racine)
     @State private var selection = Set<String>()
     @Environment(\.openWindow) private var openWindow
@@ -109,6 +110,10 @@ struct LocalMusicView: View {
             }
             PageTitle(title, size: 20)
             Spacer()
+            if covers.scanning {
+                Text("Pochettes \(covers.scanDone) / \(covers.scanTotal)").foregroundStyle(Theme.muted)
+                    .help("Tuner cherche les pochettes manquantes et les écrit dans les tags (\(covers.written) ajoutée(s))")
+            }
             if library.importing > 0 {
                 ProgressView().controlSize(.small)
                 Text("Analyse : \(library.importing) fichier(s)").foregroundStyle(Theme.muted)

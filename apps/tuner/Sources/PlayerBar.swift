@@ -34,7 +34,7 @@ struct PlayerBar: View {
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.06), lineWidth: 1))
 
             HStack(alignment: .center, spacing: 12) {
-                if let w = player.web { Artwork(url: w.art) }
+                if let w = player.web { Artwork(url: w.art) } else { CoverSquare() }
                 // écran : titre / temps, façon écran MM-RYTM
                 VStack(alignment: .leading, spacing: 3) {
                     Text(titleLine).font(.system(size: 12, weight: .bold)).lineLimit(1)

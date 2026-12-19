@@ -18,7 +18,7 @@ enum Waveform {
         let chunk: AVAudioFrameCount = 65536
         guard let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: chunk) else { return nil }
         var peak = [Float](repeating: 0, count: count)
-        var lo = [Float](repeating: 0, count: count), mi = lo, hi = lo
+        var lo = [Float](repeating: 0, count: count), mi = lo, hi = lo, sq = lo, cnt = lo
         // filtres à un pôle : graves < 200 Hz, médiums 200 Hz - 2,5 kHz, aigus au-dessus
         let a1 = 1 - exp(-2 * Float.pi * 200 / sr), a2 = 1 - exp(-2 * Float.pi * 2500 / sr)
         var l1: Float = 0, l2: Float = 0, l1b: Float = 0
@@ -37,6 +37,7 @@ enum Waveform {
                 l2 += a2 * (m - l2)
                 let bin = min(count - 1, (frameIndex + i) / perBin)
                 if v > peak[bin] { peak[bin] = v }
+                sq[bin] += m * m; cnt[bin] += 1
                 lo[bin] += l1b * l1b
                 mi[bin] += (l2 - l1b) * (l2 - l1b)
                 hi[bin] += (m - l2) * (m - l2)
@@ -48,13 +49,16 @@ enum Waveform {
         // poids : les aigus ont bien moins d'énergie, on les remonte pour que les charleys se voient
         var rgb = [UInt8](repeating: 0, count: count * 3)
         for b in 0..<count {
-            let r = sqrt(lo[b]) * 1.0, g = sqrt(mi[b]) * 1.6, bl = sqrt(hi[b]) * 3.2
+            let r = sqrt(lo[b]) * 1.0, g = sqrt(mi[b]) * 1.25, bl = sqrt(hi[b]) * 3.2
             let top = max(r, g, bl, 1e-9)
             rgb[b * 3] = UInt8(max(0, min(255, pow(r / top, 0.9) * 255)))
             rgb[b * 3 + 1] = UInt8(max(0, min(255, pow(g / top, 0.9) * 255)))
             rgb[b * 3 + 2] = UInt8(max(0, min(255, pow(bl / top, 0.9) * 255)))
         }
-        return Analysis(peaks: peak.map { pow($0 / mx, 0.8) }, rgb: rgb)
+        // hauteur = niveau RMS (comme Rekordbox) : les breaks et les drops se lisent, pas un bloc plein
+        let rms = (0..<count).map { cnt[$0] > 0 ? sqrt(sq[$0] / cnt[$0]) : 0 }
+        let rmax = max(rms.max() ?? 0, 1e-9)
+        return Analysis(peaks: rms.map { pow($0 / rmax, 1.4) }, rgb: rgb)
     }
 
     /// Peaks normalisés 0...1, calculés avec AVAudioFile (WAV, AIFF, MP3, M4A, FLAC, ALAC, CAF).

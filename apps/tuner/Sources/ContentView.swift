@@ -54,6 +54,7 @@ struct ContentView: View {
                     .padding(8).allowsHitTesting(false)
             }
         }
+        .onAppear { Covers.shared.startScan() }
         .sheet(isPresented: $usb.shown) { USBExportSheet().environmentObject(appearance) }
         .alert("Nouvelle playlist", isPresented: $askNewPlaylist) {
             TextField("Nom", text: $newPlaylistName)

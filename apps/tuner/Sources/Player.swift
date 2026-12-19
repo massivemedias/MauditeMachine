@@ -126,6 +126,7 @@ final class Player: ObservableObject {
         web = nil
         queue = []
         peaks = nil
+        Covers.shared.show(path: nil, artist: "", title: "")
         liveInfo = ""
         now = NowPlaying(title: radio.name, subtitle: radio.note.isEmpty ? "Radio" : radio.note, url: url,
                          isLive: true, trackID: nil, radioID: radio.id, kind: .audio)
@@ -136,6 +137,7 @@ final class Player: ObservableObject {
         peaks = t.peaks
         rgb = t.rgb
         cues = RekordboxStore.shared.cues(forPath: t.path)
+        Covers.shared.show(path: t.kind == .audio ? t.path : nil, artist: t.artist, title: t.title)
         if t.needsAnalysis { Library.shared.prioritize(t.id) }
         web = nil
         liveInfo = ""
