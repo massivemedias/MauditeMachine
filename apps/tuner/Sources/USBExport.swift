@@ -102,7 +102,7 @@ final class USBExportModel: ObservableObject {
         let kind = ["mp3": "MP3 File", "wav": "WAV File", "aif": "AIFF File", "aiff": "AIFF File", "m4a": "M4A File", "flac": "FLAC File"][ext] ?? "\(ext.uppercased()) File"
         var loc = URL(fileURLWithPath: file).absoluteString
         if loc.hasPrefix("file:///") { loc = "file://localhost/" + loc.dropFirst("file:///".count) }
-        var a = "    <TRACK TrackID=\"\(id)\" Name=\"\(esc(t.title))\" Artist=\"\(esc(t.artist))\" Album=\"\(esc(t.album))\""
+        var a = "    <TRACK TrackID=\"\(id)\" Name=\"\(esc(cleanMix(t.title)))\" Artist=\"\(esc(t.artist))\" Album=\"\(esc(t.album))\""
         a += " Genre=\"\(esc(t.genre))\" Kind=\"\(kind)\" TotalTime=\"\(Int(t.duration.rounded()))\""
         if t.year > 0 { a += " Year=\"\(t.year)\"" }
         if t.bpm > 0 { a += String(format: " AverageBpm=\"%.2f\"", t.bpm) }

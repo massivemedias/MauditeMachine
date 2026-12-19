@@ -25,8 +25,9 @@ struct RBTrack: Codable, Hashable {
     var format: String { (fileName as NSString).pathExtension.uppercased() }
     var name: String {
         let a = artist.trimmingCharacters(in: .whitespaces)
-        if a.isEmpty || title.lowercased().hasPrefix(a.lowercased() + " - ") { return title.isEmpty ? (fileName as NSString).deletingPathExtension : title }
-        return "\(a) - \(title)"
+        let t = cleanMix(title)
+        if a.isEmpty || t.lowercased().hasPrefix(a.lowercased() + " - ") { return t.isEmpty ? cleanMix((fileName as NSString).deletingPathExtension) : t }
+        return "\(a) - \(t)"
     }
 }
 

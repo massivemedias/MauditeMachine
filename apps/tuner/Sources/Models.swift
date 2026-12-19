@@ -25,8 +25,8 @@ struct Track: Identifiable, Codable, Hashable {
     /// "Artiste - Titre", sans répéter l'artiste quand le titre le contient déjà ("Artiste - Artiste - Titre").
     var name: String {
         let a = artist.trimmingCharacters(in: .whitespaces)
-        guard !a.isEmpty else { return title }
-        var t = title
+        guard !a.isEmpty else { return cleanMix(title) }
+        var t = cleanMix(title)
         while t.lowercased().hasPrefix(a.lowercased() + " - ") { t = String(t.dropFirst(a.count + 3)) }
         if t.contains(" - ") { return t }  // le titre porte déjà son propre "Artiste - Titre"
         return "\(a) - \(t)"
@@ -91,6 +91,18 @@ struct LibraryData: Codable {
     var playlists: [Playlist] = []
     var radios: [Radio] = []
     var roots: [String]? = []
+}
+
+/// Mika ne veut jamais voir "(Original Mix)", "(Extended Mix)" et compagnie dans les titres.
+func cleanMix(_ s: String) -> String {
+    var o = s
+    for suffix in ["original mix", "extended mix", "original", "extended", "extended version", "original version"] {
+        for (a, b) in [("(", ")"), ("[", "]")] {
+            while let r = o.range(of: a + suffix + b, options: [.caseInsensitive, .diacriticInsensitive]) { o.removeSubrange(r) }
+        }
+    }
+    while o.contains("  ") { o = o.replacingOccurrences(of: "  ", with: " ") }
+    return o.trimmingCharacters(in: .whitespaces)
 }
 
 func formatTime(_ s: Double) -> String {
