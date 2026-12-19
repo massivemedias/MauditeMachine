@@ -18,6 +18,11 @@ jobs:
           key: vlckit-3-v1
       - name: VLCKit
         run: '[ -d apps/tuner/vendor/VLCKit.framework ] || apps/tuner/fetch_vlckit.sh'
+      - name: Banc TagWriter (pochettes dans les tags)
+        run: |
+          cd apps/tuner
+          swiftc -O -parse-as-library Sources/TagWriter.swift tests/tagtest.swift -o /tmp/tagtest
+          /tmp/tagtest tests/fixtures
       - name: Build
         run: BUILD_NUMBER=${{ github.run_number }} apps/tuner/build.sh
       - name: Zip
