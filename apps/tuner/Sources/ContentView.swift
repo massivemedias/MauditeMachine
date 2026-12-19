@@ -32,8 +32,10 @@ struct ContentView: View {
                 NavigationSplitView {
                     sidebar
                 } detail: {
-                    detail
-                        .background(Theme.bg)
+                    Group {
+                        if mode.editor { WaveEditorView(embedded: true) } else { detail }
+                    }
+                    .background(Theme.bg)
                 }
                 .toolbar(.hidden)
                 .id(appearance.key)
@@ -55,6 +57,9 @@ struct ContentView: View {
             }
         }
         .onAppear { Covers.shared.startScan() }
+        .onChange(of: section) { s in if s != nil { mode.editor = false } }
+        // éditeur ouvert : aucune entrée sélectionnée à gauche, un clic sur n'importe laquelle ramène à Tuner
+        .onChange(of: mode.editor) { on in if on { section = nil } else if section == nil { section = .music } }
         .sheet(isPresented: $usb.shown) { USBExportSheet().environmentObject(appearance) }
         .alert("Nouvelle playlist", isPresented: $askNewPlaylist) {
             TextField("Nom", text: $newPlaylistName)
@@ -232,7 +237,7 @@ struct TrackListView: View {
         if let id = ids.first, let t = tracks.first(where: { $0.id == id }) {
             Button("Afficher dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([t.url]) }
             if t.kind == .audio {
-                Button("Ouvrir dans l'éditeur de wave") { EditorModel.shared.open(url: t.url, title: t.name); openWindow(id: "editor") }
+                Button("Ouvrir dans l'éditeur de wave") { EditorModel.shared.open(url: t.url, title: t.name); AppMode.shared.openEditor() }
             }
         }
         Divider()

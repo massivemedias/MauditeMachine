@@ -557,15 +557,16 @@ struct WaveEditorView: View {
     @ObservedObject private var m = EditorModel.shared
     @EnvironmentObject var appearance: Appearance
     @State private var dropOn = false
+    /// Dans la fenêtre de Tuner : le menu de gauche de Tuner sert de navigation, la colonne garde seulement les morceaux.
+    var embedded = false
 
     var body: some View {
         HStack(spacing: 0) {
-            EditorLibrary().frame(width: 280)
+            EditorLibrary(showSources: !embedded).frame(width: embedded ? 260 : 280)
             Rectangle().fill(Color.black).frame(width: 1)
             editor
         }
         .background(Theme.bg)
-        .background(WindowFitter())
     }
 
     private var editor: some View {
@@ -645,7 +646,7 @@ struct WaveEditorView: View {
                 FAGlyph(code: m.recording ? FAI.stop : FAI.record, size: 12)
                     .foregroundStyle(m.recording ? Color.white : Theme.red)
             }
-            Button { m.stop(); closeWindow(titled: "Éditeur de wave") } label: { FAGlyph(code: FAI.close, size: 13) }
+            Button { m.stop(); AppMode.shared.editor = false } label: { FAGlyph(code: FAI.close, size: 13) }
                 .buttonStyle(HardwareKeyStyle(width: 40, height: 32, corner: 6))
                 .keyboardShortcut(.cancelAction)
                 .help("Fermer l'éditeur (Échap)")
@@ -1026,6 +1027,7 @@ struct EditorLibrary: View {
     @EnvironmentObject var appearance: Appearance
     @State private var source = "all"
     @State private var search = ""
+    var showSources = true
 
     private var sources: [(id: String, name: String, glyph: FA.Glyph)] {
         [("all", "Toute la musique", .music)]
@@ -1055,6 +1057,7 @@ struct EditorLibrary: View {
             .padding(.horizontal, 10).frame(height: 30)
             .background(RoundedRectangle(cornerRadius: 7).fill(Color(white: 0.1)))
             .padding(12)
+            if showSources {
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
                     ForEach(sources, id: \.id) { s in
@@ -1075,6 +1078,7 @@ struct EditorLibrary: View {
             }
             .frame(maxHeight: 220)
             Rectangle().fill(Color.black).frame(height: 1).padding(.top, 8)
+            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(tracks) { t in

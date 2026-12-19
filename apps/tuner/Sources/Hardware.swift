@@ -168,6 +168,9 @@ struct Knob: View {
 final class AppMode: ObservableObject {
     static let shared = AppMode()
     @Published var decks = false
+    /// Éditeur de wave dans la fenêtre de Tuner, à droite du menu de gauche (Mika, 19 dec).
+    @Published var editor = false
+    func openEditor() { decks = false; editor = true }
 }
 
 struct TunerHeader: View {
@@ -302,8 +305,8 @@ struct SettingsMenu: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                MenuRow(num: 1, title: "EDITEUR DE WAVE") { openWindow(id: "editor"); close() }
-                MenuRow(num: 2, title: AppMode.shared.decks ? "RETOUR A TUNER" : "MM-DECKS") { AppMode.shared.decks.toggle(); close() }
+                MenuRow(num: 1, title: AppMode.shared.editor ? "RETOUR A TUNER" : "EDITEUR DE WAVE") { if AppMode.shared.editor { AppMode.shared.editor = false } else { AppMode.shared.openEditor() }; close() }
+                MenuRow(num: 2, title: AppMode.shared.decks ? "RETOUR A TUNER" : "MM-DECKS") { AppMode.shared.editor = false; AppMode.shared.decks.toggle(); close() }
                 MenuRow(num: 3, title: "INFOS DU MORCEAU", enabled: canInfo) { openWindow(id: "info"); close() }
                     .help(canInfo ? "Fréquence, bits, niveaux, LUFS (Cmd + I)" : "Lance un morceau local pour voir ses infos")
 

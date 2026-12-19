@@ -3,6 +3,8 @@ import SwiftUI
 struct PlayerBar: View {
     @EnvironmentObject var player: Player
     @ObservedObject private var clock = PlayClock.shared
+    @State private var bigCover = false
+    private let coverSide: CGFloat = 104
 
     private var cueMarks: [CueMark] {
         let d = clock.duration
@@ -13,6 +15,13 @@ struct PlayerBar: View {
     var body: some View {
         // knob à droite sur toute la hauteur : la barre ne fait plus que la waveform + une rangée de touches
         HStack(alignment: .center, spacing: 16) {
+        // pochette à gauche sur toute la hauteur ; clic = en grand
+        Button { bigCover = true } label: {
+            if let w = player.web { Artwork(url: w.art, side: coverSide) } else { CoverSquare(side: coverSide) }
+        }
+        .buttonStyle(.plain)
+        .help("Voir la pochette en grand")
+        .popover(isPresented: $bigCover, arrowEdge: .top) { BigCover(webArt: player.web?.art) }
         VStack(spacing: 8) {
             Group {
                 if let w = player.web, let p = player.webPeaks, clock.duration > 0 {
@@ -34,7 +43,6 @@ struct PlayerBar: View {
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.06), lineWidth: 1))
 
             HStack(alignment: .center, spacing: 12) {
-                if let w = player.web { Artwork(url: w.art) } else { CoverSquare() }
                 // écran : titre / temps, façon écran MM-RYTM
                 VStack(alignment: .leading, spacing: 3) {
                     Text(titleLine).font(.system(size: 12, weight: .bold)).lineLimit(1)
@@ -83,7 +91,8 @@ struct PlayerBar: View {
 
             }
         }
-            Knob(value: Binding(get: { player.volume }, set: { player.setVolume($0) }), size: 87, legend: "Main Volume")
+            Knob(value: Binding(get: { player.volume }, set: { player.setVolume($0) }), size: 122, legend: "Main Volume")
+                .padding(.vertical, -8)
         }
         .padding(.horizontal, 26).padding(.top, 10).padding(.bottom, 10)
         .background(DeckPlate())
@@ -105,17 +114,41 @@ struct PlayerBar: View {
 /// Pochette du morceau web ou Spotify, à gauche de l'écran.
 struct Artwork: View {
     let url: String
+    var side: CGFloat = 50
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.85))
             if let u = URL(string: url), u.scheme == "https" {
                 AsyncImage(url: u) { img in img.resizable().scaledToFill() } placeholder: { Color.clear }
             } else {
-                Image(systemName: "music.note").font(.system(size: 20)).foregroundStyle(Theme.muted)
+                FAGlyph(code: FAI.music, size: 18).foregroundStyle(Theme.muted)
             }
         }
-        .frame(width: 50, height: 50)
+        .frame(width: side, height: side)
         .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+/// La pochette en grand (clic sur la pochette de la barre). Clic dedans ou Échap pour fermer.
+struct BigCover: View {
+    let webArt: String?
+    @ObservedObject private var covers = Covers.shared
+    @Environment(\.dismiss) private var dismiss
+    private let side: CGFloat = 560
+    var body: some View {
+        ZStack {
+            Color.black
+            if let a = webArt, let u = URL(string: a), u.scheme == "https" {
+                AsyncImage(url: u) { img in img.resizable().interpolation(.high).scaledToFit() } placeholder: { ProgressView() }
+            } else if webArt == nil, let im = covers.current {
+                Image(nsImage: im).resizable().interpolation(.high).scaledToFit()
+            } else {
+                FAGlyph(code: FAI.music, size: 60).foregroundStyle(Theme.muted)
+            }
+        }
+        .frame(width: side, height: side)
+        .contentShape(Rectangle())
+        .onTapGesture { dismiss() }
     }
 }
 

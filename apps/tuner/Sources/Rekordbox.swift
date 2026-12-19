@@ -618,7 +618,7 @@ struct RekordboxPlaylistView: View {
             if let f = r.file {
                 Button("Lire") { play(r, in: rows) }
                 Button("Afficher dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: f)]) }
-                Button("Ouvrir dans l'éditeur de wave") { EditorModel.shared.open(url: URL(fileURLWithPath: f), title: r.info.name); openWindow(id: "editor") }
+                Button("Ouvrir dans l'éditeur de wave") { EditorModel.shared.open(url: URL(fileURLWithPath: f), title: r.info.name); AppMode.shared.openEditor() }
             } else {
                 Text("Introuvable : \(r.info.fileName)")
             }

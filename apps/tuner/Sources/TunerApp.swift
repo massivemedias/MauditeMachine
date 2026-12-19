@@ -98,13 +98,6 @@ struct TunerApp: App {
                     .keyboardShortcut(.downArrow, modifiers: [.command])
             }
         }
-        Window("Éditeur de wave", id: "editor") {
-            WaveEditorView()
-                .environmentObject(appearance)
-                .preferredColorScheme(.dark)
-                .frame(minWidth: 1080, minHeight: 600)
-        }
-        .defaultSize(width: 1280, height: 780)
         Window("Infos du morceau", id: "info") {
             InfoWindow().environmentObject(player).preferredColorScheme(.dark)
         }
