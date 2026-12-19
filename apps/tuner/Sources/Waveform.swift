@@ -337,5 +337,23 @@ enum AccentTone {
         return (a.r + (1 - a.r) * k, a.g + (1 - a.g) * k, a.b + (1 - a.b) * k)
     }
     static func color(_ t: CGFloat) -> Color { let c = shade(t); return Color(red: c.r, green: c.g, blue: c.b) }
+    /// La couleur d'accompagnement de la couleur d'interface (Mika) : mauve -> jaune, vert -> bleu,
+    /// rouge -> fuchsia, orange -> orange plus clair.
+    static func partner() -> CGColor {
+        let c = NSColor(Theme.red).usingColorSpace(.sRGB) ?? .orange
+        let h = c.hueComponent * 360, sat = c.saturationComponent
+        func rgb(_ v: UInt32) -> CGColor {
+            CGColor(srgbRed: CGFloat((v >> 16) & 255) / 255, green: CGFloat((v >> 8) & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+        }
+        if sat < 0.15 { return cg(0.8) }                       // gris / blanc : un ton plus clair
+        switch h {
+        case ..<14, 340...: return rgb(0xFF3DB4)               // rouge -> fuchsia
+        case 14..<45: return cg(0.82)                          // orange -> orange plus clair
+        case 45..<70: return rgb(0xFFB347)                     // jaune -> orange doux
+        case 70..<170: return rgb(0x4DA3FF)                    // vert -> bleu
+        case 170..<250: return rgb(0x5CF2C6)                   // bleu -> vert d'eau
+        default: return rgb(0xFFD84D)                          // mauve / violet -> jaune
+        }
+    }
     static func cg(_ t: CGFloat) -> CGColor { let c = shade(t); return CGColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1) }
 }
