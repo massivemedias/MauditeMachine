@@ -97,10 +97,12 @@ enum AISeparator {
 
         let p = Process()
         p.executableURL = bin
-        p.arguments = [localModel.path, input.path, work.path, String(threadCount(seconds: Double(n) / rate))]
+        let threads = threadCount(seconds: Double(n) / rate)
+        p.arguments = [localModel.path, input.path, work.path, String(threads)]
         var env = ProcessInfo.processInfo.environment
-        // un fil de calcul par segment : le BLAS d'Accelerate ne doit pas en ajouter
-        env["VECLIB_MAXIMUM_THREADS"] = "1"
+        // plusieurs segments en parallèle : un seul fil BLAS chacun. Un seul segment (boucle courte) : Accelerate
+        // peut répartir ses calculs (banc CI : 33 s au lieu de 39 s pour 8 s de son)
+        if threads > 1 { env["VECLIB_MAXIMUM_THREADS"] = "1" }
         env["OMP_NUM_THREADS"] = "1"
         p.environment = env
         let out = Pipe(), err = Pipe()

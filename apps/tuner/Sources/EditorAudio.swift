@@ -300,6 +300,20 @@ struct Stems {
     var r: [[Float]]
     /// Part d'énergie de chaque partie (0...1) : ce qui est détecté dans le morceau.
     var share: [Float]
+
+    /// Les parties sur [r) seulement (part d'énergie recalculée).
+    func cropped(_ r: Range<Int>) -> Stems {
+        let nl = l.map { Array($0[r]) }, nr = self.r.map { Array($0[r]) }
+        var e = [Float]()
+        for s in 0..<nl.count {
+            var a: Float = 0, b: Float = 0
+            vDSP_svesq(nl[s], 1, &a, vDSP_Length(r.count))
+            vDSP_svesq(nr[s], 1, &b, vDSP_Length(r.count))
+            e.append(a + b)
+        }
+        let tot = max(1e-12, e.reduce(0, +))
+        return Stems(l: nl, r: nr, share: e.map { $0 / tot })
+    }
 }
 
 /// Isolation des parties par traitement du signal (sans IA) :

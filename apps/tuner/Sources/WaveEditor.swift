@@ -321,6 +321,12 @@ final class EditorModel: ObservableObject {
         sepID = UUID()
         let id = clipID, sid = sepID
         let l = Array(c.l[range]), r = Array(c.r[range]), sr = c.sampleRate
+        // l'IA calcule par tranches de 7,8 s : une boucle courte est isolée avec le son autour (même durée de calcul,
+        // le modèle entend le contexte et sépare mieux), puis recoupée
+        let want = Int(8 * sr)
+        let pad = max(Int(sr), (want - range.count) / 2)
+        let ctx = max(0, range.lowerBound - pad)..<min(c.count, range.upperBound + pad)
+        let cl = Array(c.l[ctx]), cr = Array(c.r[ctx]), cut = (range.lowerBound - ctx.lowerBound)..<(range.upperBound - ctx.lowerBound)
         Task.detached(priority: .userInitiated) {
             @Sendable func show(_ stage: String, _ p: Double) {
                 Task { @MainActor in
@@ -332,12 +338,13 @@ final class EditorModel: ObservableObject {
             var ai = false
             var note = ""
             do {
-                st = try await AISeparator.run(l: l, r: r, sampleRate: sr) { stage in
+                let full = try await AISeparator.run(l: cl, r: cr, sampleRate: sr) { stage in
                     switch stage {
                     case .download(let p): show("Téléchargement du modèle IA (80 Mo, une seule fois)", p)
                     case .separate(let p): show("Isolation IA", p)
                     }
                 }
+                st = full.cropped(cut)
                 ai = true
             } catch {
                 // arrêtée par l'utilisateur ou autre morceau ouvert : rien à faire
