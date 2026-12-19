@@ -1112,7 +1112,38 @@ private struct MainWave: View {
                 continue
             }
 
+            if spp <= 48 {
+                // zoom moyen : un seul trait continu et lissé qui passe par le min et le max de chaque colonne,
+                // dans l'ordre du temps (plus de bâtonnets de 1 px hachés, Mika : "plus net")
+                let i0 = max(0, m.viewStart - 1), i1 = min(c.count - 1, m.viewEnd + 1)
+                guard i1 > i0 else { continue }
+                let mc = m.summary.column((i0 + i1) / 2, (i0 + i1) / 2 + 1)
+                let k = mc.map { Self.key($0.r, $0.g, $0.b) } ?? 6
+                var line = Path()
+                var started = false
+                func add(_ p: CGPoint) { if started { line.addLine(to: p) } else { line.move(to: p); started = true } }
+                for x in -1...Int(w) + 1 {
+                    let a = max(i0, m.viewStart + Int((Double(x) * spp).rounded(.down)))
+                    let b = min(i1 + 1, max(a + 1, m.viewStart + Int((Double(x + 1) * spp).rounded(.down))))
+                    guard a < b else { continue }
+                    var mn: Float = 2, mx: Float = -2, imn = a, imx = a
+                    for i in a..<b {
+                        let v: Float = lane.ch == 0 ? c.l[i] : lane.ch == 1 ? c.r[i] : (c.l[i] + c.r[i]) * 0.5
+                        if v < mn { mn = v; imn = i }
+                        if v > mx { mx = v; imx = i }
+                    }
+                    let pMin = CGPoint(x: xOf(imn, w), y: Y(mn)), pMax = CGPoint(x: xOf(imx, w), y: Y(mx))
+                    if imn == imx { add(pMin) }
+                    else if imn < imx { add(pMin); add(pMax) }
+                    else { add(pMax); add(pMin) }
+                }
+                ctx.stroke(line, with: .color(Self.color(k, 1)),
+                           style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round))
+                continue
+            }
+
             var outer: [Int: Path] = [:], inner: [Int: Path] = [:]
+            var prevLo: CGFloat?, prevHi: CGFloat?
             let useRaw = spp < Double(WaveSummary.block)
             for x in 0..<Int(w) {
                 let a = m.viewStart + Int(Double(x) * spp), b = max(a + 1, m.viewStart + Int(Double(x + 1) * spp))
@@ -1140,7 +1171,11 @@ private struct MainWave: View {
                     lo = mn; hi = mx; rms = sqrt(q / Float(max(1, e - a)))
                 }
                 let y0 = Y(hi), y1 = Y(lo)
-                outer[kc, default: Path()].addRect(CGRect(x: CGFloat(x), y: y0, width: 1, height: max(1, y1 - y0)))
+                // relie à la colonne d'avant : pas de trou entre deux colonnes sur une pente raide
+                var e0 = y0, e1 = y1
+                if let ph = prevHi, let pl = prevLo { e0 = min(e0, pl); e1 = max(e1, ph) }
+                prevHi = y0; prevLo = y1
+                outer[kc, default: Path()].addRect(CGRect(x: CGFloat(x), y: e0, width: 1, height: max(1, e1 - e0)))
                 // corps RMS : ce qu'on entend, centré sur le milieu de la crête
                 let c0 = (y0 + y1) / 2
                 let rh = min(y1 - y0, CGFloat(rms) * half * gain * 2)
