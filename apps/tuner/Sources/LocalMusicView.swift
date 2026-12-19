@@ -178,10 +178,14 @@ struct LocalMusicView: View {
     }
 }
 
-/// Une ligne de morceau : "Artiste - Titre", format, durée, mini waveform.
+/// Une ligne de morceau : "Artiste - Titre", BPM de la grille, format, durée, mini waveform.
 struct TrackRow: View {
     let track: Track
     let playing: Bool
+    private var bpmText: String {
+        guard let g = track.grid, g.count > 1, g[1] > 0 else { return "" }
+        return abs(g[1] - g[1].rounded()) < 0.05 ? String(Int(g[1].rounded())) : String(format: "%.1f", g[1])
+    }
     var body: some View {
         HStack(spacing: 12) {
             Text(track.name).font(.system(size: 14, weight: .medium)).lineLimit(1)
@@ -192,6 +196,7 @@ struct TrackRow: View {
                     .frame(width: 90, height: 16)
                     .opacity(0.8)
             }
+            Text(bpmText).font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.muted).frame(width: 44, alignment: .trailing)
             Text(track.format).font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted).frame(width: 40, alignment: .leading)
             Text(track.durationText).font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.muted).frame(width: 52, alignment: .trailing)
         }

@@ -20,6 +20,8 @@ struct RBTrack: Codable, Hashable {
     var album: String = ""
     var label: String = ""
     var cues: [RBCue]? = nil
+    /// La grille de Rekordbox (fichier ANLZ) : [premier temps en s, BPM exact, numéro de ce temps dans la mesure 1-4]
+    var grid: [Double]? = nil
 
     var fileName: String { ((path ?? orig) as NSString).lastPathComponent }
     var format: String { (fileName as NSString).pathExtension.uppercased() }
@@ -98,6 +100,10 @@ final class RekordboxStore: ObservableObject {
                 } else {
                     // morceaux retrouvés depuis : on reprend leur chemin, sans toucher aux playlists
                     var changed = false
+                    // grilles de Rekordbox ajoutées depuis : on les reprend
+                    for (k, t) in rb.tracks where t.grid != nil && data.tracks[k] != nil && data.tracks[k]!.grid == nil {
+                        data.tracks[k]!.grid = t.grid; changed = true
+                    }
                     for (k, t) in rb.tracks {
                         guard var cur = data.tracks[k], cur.orig != t.orig || cur.path != t.path,
                               FileManager.default.fileExists(atPath: t.orig) || t.path != nil else { continue }
@@ -232,6 +238,16 @@ final class RekordboxStore: ObservableObject {
         let cands = data.tracks.filter { Self.norm($0.value.fileName) == n && !($0.value.cues ?? []).isEmpty }
         if cands.count <= 1 { return cands.first?.value.cues ?? [] }
         return (cands.first { resolve($0.value) == path } ?? cands.first!).value.cues ?? []
+    }
+
+    /// La grille Rekordbox d'un fichier (temps 1 réel, même si le premier temps de Rekordbox est un 2, 3 ou 4).
+    func grid(forPath path: String) -> BeatGrid? {
+        let n = Self.norm((path as NSString).lastPathComponent)
+        let cands = data.tracks.filter { $0.value.grid != nil && Self.norm($0.value.fileName) == n }
+        guard let pick = cands.count <= 1 ? cands.first : (cands.first { resolve($0.value) == path } ?? cands.first),
+              let g = pick.value.grid, g.count >= 2, g[1] > 0 else { return nil }
+        let beat = 60 / g[1], num = g.count > 2 ? Int(g[2]) : 1
+        return BeatGrid(bpm: g[1], first: g[0] + Double((5 - num) % 4) * beat)
     }
 
     // MARK: Retrouver les introuvables partout sur le Mac (Spotlight)

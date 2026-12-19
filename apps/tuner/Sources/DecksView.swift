@@ -1334,7 +1334,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
 
     private func load(_ d: Int, path: String) {
         let title = Library.shared.track(atPath: path)?.name ?? (path as NSString).lastPathComponent.replacingOccurrences(of: "." + (path as NSString).pathExtension, with: "")
-        eng.load(d, path: path, title: title)
+        eng.load(d, path: path, title: title, grid: BeatGrid.forPath(path))
         browsing[d] = false
         snaps[d].loading = true
     }

@@ -4,6 +4,21 @@ import AVFoundation
 
 enum MediaKind: String, Codable { case audio, video }
 
+/// Grille des temps : tempo constant et position d'un temps 1 (comme Rekordbox).
+struct BeatGrid: Hashable, Sendable {
+    var bpm: Double
+    var first: Double
+    static let maxDuration = 1200.0          // au-delà (mixtapes), pas d'analyse de grille
+    var beat: Double { 60 / bpm }
+
+    /// La grille d'un fichier : celle de Rekordbox d'abord (exacte), sinon celle de l'analyse de Tuner.
+    @MainActor static func forPath(_ path: String) -> BeatGrid? {
+        if let g = RekordboxStore.shared.grid(forPath: path) { return g }
+        if let a = Library.shared.track(atPath: path)?.grid, a.count >= 2, a[1] > 0 { return BeatGrid(bpm: a[1], first: a[0]) }
+        return nil
+    }
+}
+
 struct Track: Identifiable, Codable, Hashable {
     var id = UUID()
     var path: String
@@ -16,8 +31,12 @@ struct Track: Identifiable, Codable, Hashable {
     /// Couleur de chaque barre façon Rekordbox RGB : graves = rouge, médiums = vert, aigus = bleu (3 octets par barre).
     var rgb: [UInt8]?
     var analyzed = false
-    /// À (ré)analyser quand on l'écoute : jamais analysé, ou audio sans couleurs (ancienne analyse).
-    var needsAnalysis: Bool { !analyzed || (kind == .audio && rgb == nil) }
+    /// La grille de l'analyse de Tuner : [premier temps 1 en secondes, BPM] (morceaux de moins de 20 min).
+    var grid: [Double]?
+    /// À (ré)analyser : jamais analysé, audio sans couleurs (ancienne analyse) ou morceau sans grille.
+    var needsAnalysis: Bool {
+        !analyzed || (kind == .audio && (rgb == nil || (grid == nil && duration < BeatGrid.maxDuration)))
+    }
     var url: URL { URL(fileURLWithPath: path) }
     var folder: String { (path as NSString).deletingLastPathComponent }
     var durationText: String { duration > 0 ? formatTime(duration) : "" }
@@ -47,7 +66,7 @@ struct Track: Identifiable, Codable, Hashable {
     }
 
     // Peaks stockés en base64 de 0 à 255 : fichier de bibliothèque léger même avec des milliers de morceaux.
-    enum CodingKeys: String, CodingKey { case id, path, title, artist, duration, kind, format, peaks8, rgb9, analyzed }
+    enum CodingKeys: String, CodingKey { case id, path, title, artist, duration, kind, format, peaks8, rgb9, analyzed, grid }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
@@ -62,6 +81,7 @@ struct Track: Identifiable, Codable, Hashable {
             peaks = data.map { Float($0) / 255 }
         }
         if let b = try? c.decode(String.self, forKey: .rgb9), let data = Data(base64Encoded: b) { rgb = [UInt8](data) }
+        grid = try? c.decode([Double].self, forKey: .grid)
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
@@ -70,6 +90,7 @@ struct Track: Identifiable, Codable, Hashable {
         try c.encode(format, forKey: .format); try c.encode(analyzed, forKey: .analyzed)
         if let p = peaks { try c.encode(Data(p.map { UInt8(max(0, min(255, $0 * 255))) }).base64EncodedString(), forKey: .peaks8) }
         if let r = rgb { try c.encode(Data(r).base64EncodedString(), forKey: .rgb9) }
+        if let g = grid { try c.encode(g, forKey: .grid) }
     }
 }
 
@@ -166,7 +187,7 @@ final class Library: ObservableObject {
             if common.count > 2 { roots = ["/" + common.joined(separator: "/")] }
         }
         reindex()
-        for t in tracks where !t.analyzed { queue.append(t.id) }
+        for t in tracks where t.needsAnalysis { queue.append(t.id) }
         importing = queue.count
         flushTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.flush() }
@@ -319,7 +340,10 @@ final class Library: ObservableObject {
             if let ti = meta.title, !ti.isEmpty, !(meta.artist ?? "").isEmpty || copy[i].artist.isEmpty { copy[i].title = ti }
             if let ar = meta.artist, !ar.isEmpty { copy[i].artist = ar }
             if meta.duration > 0 { copy[i].duration = meta.duration }
-            if let a = peaks { copy[i].peaks = a.peaks; copy[i].rgb = a.rgb } else if copy[i].peaks == nil { copy[i].peaks = nil }
+            if let a = peaks {
+                copy[i].peaks = a.peaks; copy[i].rgb = a.rgb
+                copy[i].grid = a.bpm > 0 ? [(a.first * 10000).rounded() / 10000, (a.bpm * 10000).rounded() / 10000] : [0, 0]
+            } else if copy[i].peaks == nil { copy[i].peaks = nil }
             copy[i].analyzed = true
             Player.shared.refreshPeaks(for: copy[i])
         }

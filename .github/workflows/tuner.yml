@@ -23,6 +23,11 @@ jobs:
           cd apps/tuner
           swiftc -O -parse-as-library Sources/TagWriter.swift tests/tagtest.swift -o /tmp/tagtest
           /tmp/tagtest tests/fixtures
+      - name: Banc de la grille (tempo et premier temps)
+        run: |
+          cd apps/tuner
+          swiftc -O -parse-as-library Sources/BeatAnalysis.swift tests/gridtest.swift -o /tmp/gridtest
+          /tmp/gridtest
       - name: Build
         run: BUILD_NUMBER=${{ github.run_number }} apps/tuner/build.sh
       - name: Zip

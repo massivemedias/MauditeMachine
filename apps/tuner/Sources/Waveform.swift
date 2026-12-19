@@ -6,7 +6,7 @@ import SwiftUI
 enum Waveform {
     static let bars = 600
 
-    struct Analysis { var peaks: [Float]; var rgb: [UInt8] }
+    struct Analysis { var peaks: [Float]; var rgb: [UInt8]; var bpm = 0.0; var first = 0.0 }
 
     /// Analyse complète façon Rekordbox : crête par barre + énergie des graves, médiums et aigus (couleur RGB).
     static func analyze(_ url: URL, count: Int) -> Analysis? {
@@ -25,6 +25,11 @@ enum Waveform {
         var l1: Float = 0, l2: Float = 0, l1b: Float = 0
         var frameIndex = 0
         let chans = Int(fmt.channelCount)
+        // grille : le même passage remplit un signal mono à ~11 kHz pour l'analyse du tempo (morceaux < 20 min)
+        let wantGrid = Double(total) / fmt.sampleRate < BeatGrid.maxDuration
+        let dec = max(1, Int((fmt.sampleRate / 11025).rounded()))
+        var x = [Float](); if wantGrid { x.reserveCapacity(Int(total) / dec + 1) }
+        var dAcc: Float = 0, dN = 0
         while file.framePosition < total {
             do { try file.read(into: buf, frameCount: chunk) } catch { break }
             let n = Int(buf.frameLength)
@@ -34,6 +39,7 @@ enum Waveform {
                 var v: Float = 0, m: Float = 0
                 for c in 0..<chans { let x = data[c][i]; m += x; v = max(v, abs(x)) }
                 m /= Float(chans)
+                if wantGrid { dAcc += m; dN += 1; if dN == dec { x.append(dAcc / Float(dec)); dAcc = 0; dN = 0 } }
                 l1 += a1 * (m - l1); l1b += a1 * (l1 - l1b)     // passe-bas 2 pôles pour des graves nets
                 l2 += a2 * (m - l2)
                 let bin = min(count - 1, (frameIndex + i) / perBin)
@@ -59,7 +65,12 @@ enum Waveform {
         // hauteur = niveau RMS (comme Rekordbox) : les breaks et les drops se lisent, pas un bloc plein
         let rms = (0..<count).map { cnt[$0] > 0 ? sqrt(sq[$0] / cnt[$0]) : 0 }
         let rmax = max(rms.max() ?? 0, 1e-9)
-        return Analysis(peaks: rms.map { pow($0 / rmax, 1.4) }, rgb: rgb)
+        var out = Analysis(peaks: rms.map { pow($0 / rmax, 1.4) }, rgb: rgb)
+        if wantGrid {
+            let r = DeckAnalysis.analyse(decimated: x, sr: fmt.sampleRate / Double(dec))
+            out.bpm = r.bpm; out.first = r.firstBeat
+        }
+        return out
     }
 
     /// Peaks normalisés 0...1, calculés avec AVAudioFile (WAV, AIFF, MP3, M4A, FLAC, ALAC, CAF).
