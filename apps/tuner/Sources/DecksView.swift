@@ -1391,7 +1391,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             guard i < rbNames.count else { break }
             let y = top + CGFloat(r) * G.rbRowH
             if i == rbSel { g.fillRound(CGRect(x: b.minX + 2, y: y + 1, width: G.rbLeftW - 7, height: G.rbRowH - 2), 3, Col.orange.a(0.22)) }
-            g.text(rbNames[i], b.minX + 5, y + G.rbRowH / 2, 9.5, 500, i == rbSel ? Col.orange : Col.label)
+            g.text(rbNames[i], b.minX + 5, y + G.rbRowH / 2, 10.5, 500, i == rbSel ? Col.orange : Col.label)
         }
         // morceaux de la playlist choisie : nom, BPM, A / B
         let x0 = b.minX + G.rbLeftW + 2
@@ -1402,7 +1402,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             let l = rbCache[i], y = top + CGFloat(r) * G.rbRowH, cy = y + G.rbRowH / 2
             let isLoaded = l.path != nil && loaded.contains(l.path)
             if isLoaded { g.fillRound(CGRect(x: x0, y: y + 1, width: b.maxX - x0 - 1, height: G.rbRowH - 2), 3, Col.faint) }
-            g.text(l.name, x0 + 2, cy, 9.5, 500, l.path == nil ? Col.grey.a(0.6) : Col.bone)
+            g.text(l.name, x0 + 2, cy, 10.5, 500, l.path == nil ? Col.grey.a(0.6) : Col.bone)
             g.tab(l.bpm, b.maxX - 44, cy, 8.5, 500, Col.grey, .right)
             for k in 0..<2 {
                 let r = CGRect(x: b.maxX - 40 + CGFloat(k) * 20, y: y + 2, width: 17, height: G.rbRowH - 4)
