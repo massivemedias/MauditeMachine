@@ -315,7 +315,7 @@ struct SettingsMenu: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(spacing: 2) {
-                    MenuRow(num: 1, title: AppMode.shared.editor ? "Retour à Tuner" : "Éditeur de wave") { if AppMode.shared.editor { AppMode.shared.editor = false } else { AppMode.shared.openEditor() }; close() }
+                    MenuRow(num: 1, title: AppMode.shared.editor ? "Retour à Tuner" : "Editor") { if AppMode.shared.editor { AppMode.shared.editor = false } else { AppMode.shared.openEditor() }; close() }
                     MenuRow(num: 2, title: AppMode.shared.decks ? "Retour à Tuner" : "MM-DECKS") { AppMode.shared.editor = false; AppMode.shared.decks.toggle(); close() }
                     MenuRow(num: 3, title: "Infos du morceau", shortcut: "⌘I", enabled: canInfo) { openWindow(id: "info"); close() }
                         .help(canInfo ? "Fréquence, bits, niveaux, LUFS" : "Lance un morceau local pour voir ses infos")

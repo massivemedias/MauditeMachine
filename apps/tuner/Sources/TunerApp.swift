@@ -79,11 +79,8 @@ struct TunerApp: App {
                         return
                     }
                     // dans l'éditeur de wave, espace lit / arrête la boucle ; dans MM-DECKS, la dernière platine touchée
-                    switch NSApp.keyWindow?.title {
-                    case "Éditeur de wave": EditorModel.shared.togglePlay()
-                    default:
-                        if AppMode.shared.decks { DecksUI.spaceKey() } else { player.togglePlay() }
-                    }
+                    if AppMode.shared.editor { EditorModel.shared.togglePlay() }
+                    else if AppMode.shared.decks { DecksUI.spaceKey() } else { player.togglePlay() }
                 }
                     .keyboardShortcut(.space, modifiers: [])
                 InfoCommand()

@@ -73,10 +73,21 @@ enum EditorError: LocalizedError {
 /// Résumé de la forme d'onde (crête par bloc de 256 échantillons), pour dessiner vite à tous les zooms.
 struct WaveSummary {
     static let block = 256
+    /// Blocs de la vue d'ensemble : 16 blocs fins chacun, pour dessiner vite le morceau entier.
+    static let coarse = 16
     var peaks: [Float] = []
+    /// Détail pour l'Editor (vides pour les parties isolées) : min / max signés par canal, RMS, couleur des bandes.
+    var minL: [Float] = [], maxL: [Float] = [], minR: [Float] = [], maxR: [Float] = []
+    var rms: [Float] = []
+    /// Couleur façon Rekordbox par bloc : graves (rouge), médiums (vert), aigus (bleu), 0...1.
+    var lo: [Float] = [], mid: [Float] = [], hi: [Float] = []
+    /// Même chose regroupée par 16 blocs.
+    var cMinL: [Float] = [], cMaxL: [Float] = [], cMinR: [Float] = [], cMaxR: [Float] = [], cRms: [Float] = []
+    var cLo: [Float] = [], cMid: [Float] = [], cHi: [Float] = []
+    var detailed: Bool { !rms.isEmpty }
 
     init() {}
-    init(l: [Float], r: [Float]) {
+    init(l: [Float], r: [Float], detailed: Bool = false, sampleRate: Double = 44_100) {
         let n = l.count
         let blocks = (n + Self.block - 1) / Self.block
         var out = [Float](repeating: 0, count: blocks)
@@ -92,6 +103,67 @@ struct WaveSummary {
             }
         }
         peaks = out
+        guard detailed, blocks > 0 else { return }
+
+        var mnL = [Float](repeating: 0, count: blocks), mxL = mnL, mnR = mnL, mxR = mnL, rm = mnL
+        var eLo = mnL, eMid = mnL, eHi = mnL
+        let sr = Float(sampleRate)
+        // mêmes filtres que la waveform RGB de Tuner : graves < 200 Hz, médiums 200 Hz - 2,5 kHz, aigus au-dessus
+        let a1 = 1 - exp(-2 * Float.pi * 200 / sr), a2 = 1 - exp(-2 * Float.pi * 2500 / sr)
+        var l1: Float = 0, l1b: Float = 0, l2: Float = 0
+        l.withUnsafeBufferPointer { lp in
+            r.withUnsafeBufferPointer { rp in
+                for b in 0..<blocks {
+                    let s = b * Self.block, e = min(n, s + Self.block), len = vDSP_Length(e - s)
+                    vDSP_minv(lp.baseAddress! + s, 1, &mnL[b], len)
+                    vDSP_maxv(lp.baseAddress! + s, 1, &mxL[b], len)
+                    vDSP_minv(rp.baseAddress! + s, 1, &mnR[b], len)
+                    vDSP_maxv(rp.baseAddress! + s, 1, &mxR[b], len)
+                    var sq: Float = 0, lo: Float = 0, mi: Float = 0, hi: Float = 0
+                    for i in s..<e {
+                        let m = (lp[i] + rp[i]) * 0.5
+                        sq += m * m
+                        l1 += a1 * (m - l1); l1b += a1 * (l1 - l1b)
+                        l2 += a2 * (m - l2)
+                        lo += l1b * l1b
+                        mi += (l2 - l1b) * (l2 - l1b)
+                        hi += (m - l2) * (m - l2)
+                    }
+                    let k = Float(e - s)
+                    rm[b] = sqrt(sq / k)
+                    eLo[b] = lo; eMid[b] = mi; eHi[b] = hi
+                }
+            }
+        }
+        minL = mnL; maxL = mxL; minR = mnR; maxR = mxR; rms = rm
+        (lo, mid, hi) = Self.colors(eLo, eMid, eHi)
+
+        // niveau grossier
+        let cb = (blocks + Self.coarse - 1) / Self.coarse
+        var c0 = [Float](repeating: 0, count: cb), c1 = c0, c2 = c0, c3 = c0, c4 = c0
+        var sLo = c0, sMid = c0, sHi = c0
+        for i in 0..<cb {
+            let s = i * Self.coarse, e = min(blocks, s + Self.coarse)
+            var a: Float = 1, bb: Float = -1, c: Float = 1, d: Float = -1, q: Float = 0
+            for j in s..<e {
+                a = min(a, mnL[j]); bb = max(bb, mxL[j]); c = min(c, mnR[j]); d = max(d, mxR[j]); q += rm[j] * rm[j]
+                sLo[i] += eLo[j]; sMid[i] += eMid[j]; sHi[i] += eHi[j]
+            }
+            c0[i] = a; c1[i] = bb; c2[i] = c; c3[i] = d; c4[i] = sqrt(q / Float(e - s))
+        }
+        cMinL = c0; cMaxL = c1; cMinR = c2; cMaxR = c3; cRms = c4
+        (cLo, cMid, cHi) = Self.colors(sLo, sMid, sHi)
+    }
+
+    /// Énergies des bandes -> couleur (les aigus ont bien moins d'énergie : on les remonte, comme Waveform.analyze).
+    private static func colors(_ lo: [Float], _ mi: [Float], _ hi: [Float]) -> ([Float], [Float], [Float]) {
+        var r = lo, g = mi, b = hi
+        for i in 0..<lo.count {
+            let x = sqrt(lo[i]), y = sqrt(mi[i]) * 1.25, z = sqrt(hi[i]) * 3.2
+            let top = max(x, y, z, 1e-9)
+            r[i] = pow(x / top, 0.9); g[i] = pow(y / top, 0.9); b[i] = pow(z / top, 0.9)
+        }
+        return (r, g, b)
     }
 
     /// Crête entre deux positions (en échantillons), en lisant le résumé ou les échantillons bruts au fort zoom.
@@ -109,6 +181,37 @@ struct WaveSummary {
         var m: Float = 0
         for i in s..<e where peaks[i] > m { m = peaks[i] }
         return m
+    }
+
+    /// Une colonne de l'Editor : min / max de chaque canal, RMS et couleur, entre deux positions (en échantillons).
+    struct Column { var minL: Float, maxL: Float, minR: Float, maxR: Float, rms: Float, r: Float, g: Float, b: Float }
+
+    func column(_ a: Int, _ b: Int) -> Column? {
+        guard detailed, b > a else { return nil }
+        let blocks = rms.count
+        var s = max(0, a / Self.block), e = min(blocks, max(s + 1, (b + Self.block - 1) / Self.block))
+        guard s < e else { return nil }
+        // beaucoup de blocs par colonne : niveau grossier
+        if e - s >= Self.coarse * 2 {
+            s /= Self.coarse; e = min(cRms.count, max(s + 1, (e + Self.coarse - 1) / Self.coarse))
+            return Self.reduce(s, e, cMinL, cMaxL, cMinR, cMaxR, cRms, cLo, cMid, cHi)
+        }
+        return Self.reduce(s, e, minL, maxL, minR, maxR, rms, lo, mid, hi)
+    }
+
+    private static func reduce(_ s: Int, _ e: Int, _ mnL: [Float], _ mxL: [Float], _ mnR: [Float], _ mxR: [Float],
+                               _ rm: [Float], _ lo: [Float], _ mi: [Float], _ hi: [Float]) -> Column {
+        var c = Column(minL: 1, maxL: -1, minR: 1, maxR: -1, rms: 0, r: 0, g: 0, b: 0)
+        var q: Float = 0
+        for i in s..<e {
+            c.minL = min(c.minL, mnL[i]); c.maxL = max(c.maxL, mxL[i])
+            c.minR = min(c.minR, mnR[i]); c.maxR = max(c.maxR, mxR[i])
+            q += rm[i] * rm[i]
+            c.r += lo[i]; c.g += mi[i]; c.b += hi[i]
+        }
+        let k = Float(e - s)
+        c.rms = sqrt(q / k); c.r /= k; c.g /= k; c.b /= k
+        return c
     }
 }
 

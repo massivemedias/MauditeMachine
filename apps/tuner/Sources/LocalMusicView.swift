@@ -165,7 +165,7 @@ struct LocalMusicView: View {
             if let t = library.track(tids[0]) {
                 Button("Lire") { player.play(tracks: shownTracks, start: t) }
                 Button("Afficher dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([t.url]) }
-                Button("Ouvrir dans l'éditeur de wave") { EditorModel.shared.open(url: t.url, title: t.name); AppMode.shared.openEditor() }
+                Button("Ouvrir dans l'Editor") { EditorModel.shared.open(url: t.url, title: t.name); AppMode.shared.openEditor() }
             }
             Menu("Ajouter à la playlist") {
                 ForEach(library.playlists) { p in Button(p.name) { library.add(tids, to: p.id) } }

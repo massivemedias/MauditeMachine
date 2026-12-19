@@ -241,7 +241,7 @@ struct TrackListView: View {
         if let id = ids.first, let t = tracks.first(where: { $0.id == id }) {
             Button("Afficher dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([t.url]) }
             if t.kind == .audio {
-                Button("Ouvrir dans l'éditeur de wave") { EditorModel.shared.open(url: t.url, title: t.name); AppMode.shared.openEditor() }
+                Button("Ouvrir dans l'Editor") { EditorModel.shared.open(url: t.url, title: t.name); AppMode.shared.openEditor() }
             }
         }
         Divider()

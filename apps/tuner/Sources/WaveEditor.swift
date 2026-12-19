@@ -10,7 +10,7 @@ struct EdSel: Equatable {
     var len: Int { b - a }
 }
 
-/// Éditeur de wave : ouvrir un morceau local ou enregistrer ce que joue le Mac, choisir une boucle calée
+/// Editor (ex-éditeur de wave) : ouvrir un morceau local ou enregistrer ce que joue le Mac, choisir une boucle calée
 /// sur les temps, isoler rythmique / basse / voix / mélodie, écouter en boucle et exporter en WAV.
 @MainActor
 final class EditorModel: ObservableObject {
@@ -35,6 +35,12 @@ final class EditorModel: ObservableObject {
     @Published var selection: EdSel?
     @Published var viewStart = 0
     @Published var viewEnd = 1
+    /// Zoom vertical (amplitude) : 1 = 0 dBFS en haut ; plus grand pour voir les passages calmes ou le détail d'un master fort.
+    @Published var vzoom: Double = 1
+    /// Gauche et droite sur deux lignes (comme Ableton), sinon un seul canal.
+    @Published var stereo = UserDefaults.standard.object(forKey: "editorStereo") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(stereo, forKey: "editorStereo") }
+    }
     @Published var playhead = 0
     @Published private(set) var playing = false
     @Published var message = ""
@@ -72,7 +78,7 @@ final class EditorModel: ObservableObject {
         Task.detached(priority: .userInitiated) {
             do {
                 let c = try Clip.load(url)
-                let s = WaveSummary(l: c.l, r: c.r)
+                let s = WaveSummary(l: c.l, r: c.r, detailed: true, sampleRate: c.sampleRate)
                 await MainActor.run { EditorModel.shared.setClip(c, summary: s, title: name, at: seconds) }
             } catch {
                 await MainActor.run {
@@ -116,6 +122,7 @@ final class EditorModel: ObservableObject {
         selection = nil
         viewStart = 0
         viewEnd = max(1, c.count)
+        vzoom = 1
         playhead = max(0, min(c.count - 1, Int(seconds * c.sampleRate)))
         title = name
         loading = false
@@ -205,14 +212,56 @@ final class EditorModel: ObservableObject {
 
     // MARK: Zoom
 
+    /// Plus petite fenêtre : 24 échantillons, chaque échantillon se voit.
+    static let minSpan = 24
+
     func zoom(_ k: Double, around center: Int? = nil) {
         guard count > 0 else { return }
         let c = center ?? (selection.map { ($0.a + $0.b) / 2 } ?? playhead)
-        let span = max(512, min(count, Int(Double(viewEnd - viewStart) * k)))
+        let span = max(Self.minSpan, min(count, Int(Double(viewEnd - viewStart) * k)))
         var a = c - span / 2
         a = max(0, min(count - span, a))
         viewStart = a
         viewEnd = a + span
+    }
+
+    /// Zoom qui garde fixe l'échantillon sous la souris (à la fraction fx de la largeur).
+    func zoom(_ k: Double, anchor f: Int, at fx: Double) {
+        guard count > 0 else { return }
+        let span = max(Self.minSpan, min(count, Int((Double(viewEnd - viewStart) * k).rounded())))
+        let a = max(0, min(count - span, f - Int(Double(span) * fx)))
+        viewStart = a
+        viewEnd = a + span
+    }
+
+    /// Déplacer la vue de d échantillons.
+    func pan(by d: Int) {
+        let span = viewEnd - viewStart
+        let a = max(0, min(count - span, viewStart + d))
+        viewStart = a
+        viewEnd = a + span
+    }
+
+    func setVZoom(_ v: Double) { vzoom = max(1, min(32, v)) }
+
+    /// Molette / trackpad sur la wave : haut-bas = zoom autour de la souris, gauche-droite (ou Maj) = défiler,
+    /// Option + haut-bas = zoom vertical.
+    func scroll(dx: CGFloat, dy: CGFloat, precise: Bool, shift: Bool, option: Bool, x: CGFloat, width: CGFloat) {
+        guard count > 0, width > 1 else { return }
+        let span = Double(viewEnd - viewStart)
+        let fx = Double(max(0, min(1, x / width)))
+        let sens = precise ? 0.012 : 0.12
+        if option {
+            setVZoom(vzoom * exp(Double(dy) * sens))
+            return
+        }
+        if shift || abs(dx) > abs(dy) {
+            let d = shift && abs(dx) < abs(dy) ? dy : dx
+            pan(by: -Int((Double(d) * (precise ? 1 : 10) * span / Double(width)).rounded()))
+            return
+        }
+        let f = viewStart + Int(fx * span)
+        zoom(exp(-Double(dy) * sens), anchor: f, at: fx)
     }
 
     func zoomToSelection() {
@@ -497,7 +546,7 @@ final class EditorModel: ObservableObject {
                 let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd HH'h'mm"
                 let name = recTitle.isEmpty ? "Enregistrement " + df.string(from: Date()) : recTitle
                 let url = dir.appendingPathComponent(safe(name) + " (" + df.string(from: Date()) + ").wav")
-                let s = WaveSummary(l: c.l, r: c.r)
+                let s = WaveSummary(l: c.l, r: c.r, detailed: true, sampleRate: c.sampleRate)
                 setClip(c, summary: s, title: name, at: 0)
                 let l = c.l, r = c.r, sr = c.sampleRate
                 Task.detached(priority: .utility) { try? Clip.writeWAV(l: l[...], r: r[...], sampleRate: sr, to: url) }
@@ -618,7 +667,7 @@ struct WaveEditorView: View {
         HStack(spacing: 10) {
             FAGlyph(code: FAI.wave, size: 15).foregroundStyle(appearance.accent)
             VStack(alignment: .leading, spacing: 2) {
-                Text(m.clip == nil ? "ÉDITEUR DE WAVE" : m.title).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                Text(m.clip == nil ? "EDITOR" : m.title).font(.system(size: 13, weight: .bold)).lineLimit(1)
                 if let c = m.clip {
                     Text("\(formatTime(c.seconds))  ·  \(String(format: "%g", c.sampleRate / 1000)) kHz" + (m.bpm.map { String(format: "  ·  %.2f BPM", $0) } ?? "  ·  tempo en cours..."))
                         .font(.system(size: 10)).foregroundStyle(Theme.muted)
@@ -690,10 +739,21 @@ struct WaveEditorView: View {
                 EdKey(help: "Décaler la boucle d'un temps vers la gauche", width: 30, action: { m.nudge(-1) }) { FAGlyph(code: FAI.previous, size: 11) }
                 EdKey(help: "Décaler la boucle d'un temps vers la droite", width: 30, action: { m.nudge(1) }) { FAGlyph(code: FAI.next, size: 11) }
                 Spacer(minLength: 8)
-                EdKey(help: "Zoom avant (ou pince sur le trackpad)", width: 34, action: { m.zoom(0.5) }) { FAGlyph(code: FAI.zoomIn, size: 12) }
-                EdKey(help: "Zoom arrière", width: 34, action: { m.zoom(2) }) { FAGlyph(code: FAI.zoomOut, size: 12) }
+                EdKey(help: "Gauche et droite sur deux lignes", lit: m.stereo, width: 38, action: { m.stereo.toggle() }) {
+                    Text("L/R").font(.system(size: 10, weight: .bold))
+                }
+                EdKey(help: "Zoom vertical : agrandir la hauteur de la wave (Option + molette)", lit: m.vzoom > 1.01, width: 34,
+                      action: { m.setVZoom(m.vzoom * 2) }) { FAGlyph(code: FAI.expand, size: 11).rotationEffect(.degrees(45)) }
+                    .contextMenu { Button("Hauteur normale") { m.setVZoom(1) } }
+                EdKey(help: "Hauteur normale", width: 30, action: { m.setVZoom(1) }) { Text("1:1").font(.system(size: 9, weight: .bold)) }
+                Divider().frame(height: 26)
+                EdKey(help: "Zoom avant (⌘+, molette ou pince sur la wave)", width: 34, action: { m.zoom(0.5) }) { FAGlyph(code: FAI.zoomIn, size: 12) }
+                    .keyboardShortcut("=", modifiers: .command)
+                EdKey(help: "Zoom arrière (⌘-)", width: 34, action: { m.zoom(2) }) { FAGlyph(code: FAI.zoomOut, size: 12) }
+                    .keyboardShortcut("-", modifiers: .command)
                 EdKey(help: "Zoom sur la sélection", width: 34, action: { m.zoomToSelection() }) { FAGlyph(code: FAI.arrows, size: 12) }
-                EdKey(help: "Tout le morceau", width: 34, action: { m.zoomAll() }) { FAGlyph(code: FAI.expand, size: 12) }
+                EdKey(help: "Tout le morceau (⌘0)", width: 34, action: { m.zoomAll() }) { FAGlyph(code: FAI.expand, size: 12) }
+                    .keyboardShortcut("0", modifiers: .command)
             }
             Text(m.selectionText).font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.muted)
 
@@ -810,12 +870,21 @@ private struct OverviewStrip: View {
                 guard m.count > 0 else { return }
                 let w = Int(size.width), total = Double(m.count)
                 var p = Path()
+                var colored: [Int: Path] = [:]
                 for x in 0..<w {
                     let a = Int(Double(x) / Double(w) * total), b = Int(Double(x + 1) / Double(w) * total)
-                    let h = CGFloat(m.summary.peak(a, b, raw: nil)) * size.height * 0.9
-                    p.addRect(CGRect(x: CGFloat(x), y: (size.height - h) / 2, width: 1, height: max(1, h)))
+                    if let col = m.summary.column(a, max(b, a + 1)) {
+                        // vue d'ensemble : niveau RMS en couleur, comme la waveform de Tuner
+                        let h = CGFloat(min(1, col.rms * 2.2)) * size.height * 0.9
+                        let k = MainWave.key(col.r, col.g, col.b)
+                        colored[k, default: Path()].addRect(CGRect(x: CGFloat(x), y: (size.height - h) / 2, width: 1, height: max(1, h)))
+                    } else {
+                        let h = CGFloat(m.summary.peak(a, b, raw: nil)) * size.height * 0.9
+                        p.addRect(CGRect(x: CGFloat(x), y: (size.height - h) / 2, width: 1, height: max(1, h)))
+                    }
                 }
                 ctx.fill(p, with: .color(Theme.red.opacity(0.45)))
+                for (k, path) in colored { ctx.fill(path, with: .color(MainWave.color(k, 0.75))) }
                 func X(_ f: Int) -> CGFloat { CGFloat(Double(f) / total) * size.width }
                 if let s = m.selection {
                     ctx.fill(Path(CGRect(x: X(s.a), y: 0, width: max(1, X(s.b) - X(s.a)), height: size.height)), with: .color(Theme.yellow.opacity(0.35)))
@@ -833,32 +902,63 @@ private struct OverviewStrip: View {
     }
 }
 
-/// La wave zoomable : glisser = choisir la boucle (bords déplaçables), clic = tête de lecture, pincer = zoom.
+/// Où est la souris sur la wave (lu par le moniteur de molette, hors SwiftUI).
+private var waveHover: (x: CGFloat, w: CGFloat)?
+
+/// La wave zoomable : glisser = choisir la boucle (bords déplaçables), clic = tête de lecture,
+/// molette ou pincer = zoom autour de la souris, gauche-droite = défiler, Option + molette = zoom vertical.
 private struct MainWave: View {
     @ObservedObject private var m = EditorModel.shared
     private enum Drag { case new(Int), edgeA, edgeB }
     @State private var drag: Drag?
-    @State private var pinchBase: (Int, Int)?
+    @State private var pinchBase: (span: Int, f: Int, fx: Double)?
+    @State private var monitor: Any?
 
     var body: some View {
         GeometryReader { g in
             Canvas { ctx, size in draw(ctx, size) }
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.8)))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.06), lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
                 .contentShape(Rectangle())
+                .onContinuousHover { ph in
+                    switch ph {
+                    case .active(let p): waveHover = (p.x, g.size.width)
+                    case .ended: waveHover = nil
+                    }
+                }
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { v in changed(v, width: g.size.width) }
                     .onEnded { v in ended(v, width: g.size.width) })
                 .simultaneousGesture(MagnificationGesture()
                     .onChanged { s in
-                        if pinchBase == nil { pinchBase = (m.viewStart, m.viewEnd) }
-                        guard let b = pinchBase else { return }
-                        let center = (b.0 + b.1) / 2
-                        let span = max(512, min(m.count, Int(Double(b.1 - b.0) / max(0.05, Double(s)))))
-                        let a = max(0, min(m.count - span, center - span / 2))
-                        m.viewStart = a; m.viewEnd = a + span
+                        if pinchBase == nil {
+                            let fx = Double((waveHover?.x ?? g.size.width / 2) / max(1, g.size.width))
+                            pinchBase = (m.viewEnd - m.viewStart, m.viewStart + Int(fx * Double(m.viewEnd - m.viewStart)), fx)
+                        }
+                        guard let b = pinchBase, b.span > 0 else { return }
+                        let want = Double(b.span) / max(0.02, Double(s))
+                        m.zoom(want / Double(m.viewEnd - m.viewStart), anchor: b.f, at: b.fx)
                     }
                     .onEnded { _ in pinchBase = nil })
+        }
+        .onAppear {
+            guard monitor == nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in
+                guard let h = waveHover else { return e }
+                let dx = e.scrollingDeltaX, dy = e.scrollingDeltaY
+                let precise = e.hasPreciseScrollingDeltas
+                let shift = e.modifierFlags.contains(.shift), option = e.modifierFlags.contains(.option)
+                Task { @MainActor in
+                    EditorModel.shared.scroll(dx: dx, dy: dy, precise: precise, shift: shift, option: option, x: h.x, width: h.w)
+                }
+                return nil
+            }
+        }
+        .onDisappear {
+            if let mo = monitor { NSEvent.removeMonitor(mo) }
+            monitor = nil
+            waveHover = nil
         }
     }
 
@@ -867,6 +967,9 @@ private struct MainWave: View {
     }
     private func xOf(_ f: Int, _ w: CGFloat) -> CGFloat {
         CGFloat(Double(f - m.viewStart) / Double(max(1, m.viewEnd - m.viewStart))) * w
+    }
+    private func xOf(_ f: Double, _ w: CGFloat) -> CGFloat {
+        CGFloat((f - Double(m.viewStart)) / Double(max(1, m.viewEnd - m.viewStart))) * w
     }
 
     private func changed(_ v: DragGesture.Value, width w: CGFloat) {
@@ -896,21 +999,30 @@ private struct MainWave: View {
         drag = nil
     }
 
+    /// Nuance d'une colonne dans les tons de la couleur de Tuner (comme la waveform de la barre) :
+    /// graves = ton profond, médiums = la couleur, aigus = ton clair. 13 niveaux, pour peu de chemins à remplir.
+    static func key(_ r: Float, _ g: Float, _ b: Float) -> Int {
+        let t = (g * 0.5 + b) / max(0.0001, r + g + b)
+        return max(0, min(12, Int((min(1, t * 1.4) * 12).rounded())))
+    }
+    static func color(_ k: Int, _ alpha: Double) -> Color { AccentTone.color(CGFloat(k) / 12).opacity(alpha) }
+
     private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
         guard let c = m.clip, m.viewEnd > m.viewStart else { return }
         let w = size.width, h = size.height
         let span = Double(m.viewEnd - m.viewStart)
         let spp = span / Double(w)
+        let top: CGFloat = 16                       // bandeau des numéros de mesures / du temps
 
         // boucle
         if let s = m.selection {
             let x0 = xOf(s.a, w), x1 = xOf(s.b, w)
-            ctx.fill(Path(CGRect(x: x0, y: 0, width: max(1, x1 - x0), height: h)), with: .color(Theme.yellow.opacity(0.12)))
+            ctx.fill(Path(CGRect(x: x0, y: 0, width: max(1, x1 - x0), height: h)), with: .color(Theme.yellow.opacity(0.10)))
             ctx.fill(Path(CGRect(x: x0 - 1, y: 0, width: 2, height: h)), with: .color(Theme.yellow))
             ctx.fill(Path(CGRect(x: x1 - 1, y: 0, width: 2, height: h)), with: .color(Theme.yellow))
         }
 
-        // grille des temps
+        // grille des temps (ou des secondes sans tempo)
         if let bl = m.beatLen, bl > 1 {
             let o = m.firstBeat * c.sampleRate
             var every = 1
@@ -920,38 +1032,130 @@ private struct MainWave: View {
             var beats = Path(), bars = Path()
             var k = k0 - ((k0 % every) + every) % every
             while k <= k1 {
-                let x = xOf(Int(o + Double(k) * bl), w)
+                let x = xOf(o + Double(k) * bl, w)
                 if x >= 0 && x <= w {
                     if k % 4 == 0 { bars.addRect(CGRect(x: x, y: 0, width: 1, height: h)) }
-                    else { beats.addRect(CGRect(x: x, y: 0, width: 1, height: h)) }
+                    else { beats.addRect(CGRect(x: x, y: top, width: 1, height: h - top)) }
                     if k % 4 == 0 && (bl * 4 / spp > 34 || k % 16 == 0) {
                         ctx.draw(Text("\(k / 4 + 1)").font(.system(size: 9, weight: .bold)).foregroundColor(Theme.muted),
-                                 at: CGPoint(x: x + 3, y: 7), anchor: .leading)
+                                 at: CGPoint(x: x + 3, y: 8), anchor: .leading)
+                    } else if k % 4 != 0 && bl / spp > 40 {
+                        ctx.draw(Text("\(k / 4 + 1).\(((k % 4) + 4) % 4 + 1)").font(.system(size: 8)).foregroundColor(Theme.muted.opacity(0.7)),
+                                 at: CGPoint(x: x + 3, y: 8), anchor: .leading)
                     }
                 }
                 k += every
             }
-            ctx.fill(beats, with: .color(Color.white.opacity(0.05)))
-            ctx.fill(bars, with: .color(Color.white.opacity(0.14)))
+            ctx.fill(beats, with: .color(Color.white.opacity(0.06)))
+            ctx.fill(bars, with: .color(Color.white.opacity(0.16)))
+        } else {
+            let steps: [Double] = [0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 30, 60]
+            let secPerPx = spp / c.sampleRate
+            let st = steps.first { $0 / secPerPx > 70 } ?? 60
+            var t = (Double(m.viewStart) / c.sampleRate / st).rounded(.down) * st
+            var lines = Path()
+            while t * c.sampleRate <= Double(m.viewEnd) {
+                let x = xOf(t * c.sampleRate, w)
+                if x >= 0 { lines.addRect(CGRect(x: x, y: 0, width: 1, height: h))
+                    ctx.draw(Text(st < 1 ? String(format: "%.3f s", t) : formatTime(t)).font(.system(size: 8)).foregroundColor(Theme.muted),
+                             at: CGPoint(x: x + 3, y: 8), anchor: .leading) }
+                t += st
+            }
+            ctx.fill(lines, with: .color(Color.white.opacity(0.08)))
         }
 
-        // forme d'onde
-        var inside = Path(), outside = Path()
-        let raw: (l: [Float], r: [Float])? = spp < Double(WaveSummary.block) ? (l: c.l, r: c.r) : nil
-        let cols = Int(w)
-        for x in 0..<cols {
-            let a = m.viewStart + Int(Double(x) * spp), b = m.viewStart + Int(Double(x + 1) * spp)
-            let pk = CGFloat(min(1, m.summary.peak(a, max(b, a + 1), raw: raw)))
-            let hh = max(1, pk * (h - 18))
-            let r = CGRect(x: CGFloat(x), y: (h - hh) / 2 + 6, width: 1, height: hh)
-            if let s = m.selection, a >= s.a && a < s.b { inside.addRect(r) } else { outside.addRect(r) }
+        // lignes : gauche / droite, ou une seule
+        let lanes: [(ch: Int, rect: CGRect)]
+        let area = CGRect(x: 0, y: top, width: w, height: h - top - 4)
+        if m.stereo {
+            let hh = (area.height - 6) / 2
+            lanes = [(0, CGRect(x: 0, y: area.minY, width: w, height: hh)),
+                     (1, CGRect(x: 0, y: area.minY + hh + 6, width: w, height: hh))]
+        } else {
+            lanes = [(-1, area)]
         }
-        ctx.fill(outside, with: .color(Theme.red.opacity(0.35)))
-        ctx.fill(inside, with: .color(Theme.red))
+        let gain = CGFloat(m.vzoom)
+
+        for lane in lanes {
+            let mid = lane.rect.midY, half = lane.rect.height / 2
+            func Y(_ v: Float) -> CGFloat { mid - max(-half, min(half, CGFloat(v) * half * gain)) }
+            ctx.fill(Path(CGRect(x: 0, y: mid - 0.5, width: w, height: 1)), with: .color(Color.white.opacity(0.10)))
+            if m.stereo {
+                ctx.draw(Text(lane.ch == 0 ? "L" : "R").font(.system(size: 8, weight: .bold)).foregroundColor(Theme.muted),
+                         at: CGPoint(x: 5, y: lane.rect.minY + 6), anchor: .leading)
+            }
+
+            if spp <= 1.5 {
+                // fort zoom : la vraie courbe, échantillon par échantillon
+                let i0 = max(0, m.viewStart - 1), i1 = min(c.count - 1, m.viewEnd + 1)
+                guard i1 > i0 else { continue }
+                var line = Path(), dots = Path()
+                let col = m.summary.column(i0, i0 + 1)
+                let k = col.map { Self.key($0.r, $0.g, $0.b) } ?? 6
+                for i in i0...i1 {
+                    let v: Float = lane.ch == 0 ? c.l[i] : lane.ch == 1 ? c.r[i] : (c.l[i] + c.r[i]) * 0.5
+                    let p = CGPoint(x: xOf(i, w), y: Y(v))
+                    if i == i0 { line.move(to: p) } else { line.addLine(to: p) }
+                    if spp < 0.25 { dots.addEllipse(in: CGRect(x: p.x - 2, y: p.y - 2, width: 4, height: 4)) }
+                }
+                ctx.stroke(line, with: .color(Self.color(k, 1)), lineWidth: 1.4)
+                if spp < 0.25 { ctx.fill(dots, with: .color(.white)) }
+                continue
+            }
+
+            var outer: [Int: Path] = [:], inner: [Int: Path] = [:]
+            let useRaw = spp < Double(WaveSummary.block)
+            for x in 0..<Int(w) {
+                let a = m.viewStart + Int(Double(x) * spp), b = max(a + 1, m.viewStart + Int(Double(x + 1) * spp))
+                guard a < c.count else { break }
+                var lo: Float = 0, hi: Float = 0, rms: Float = 0, kc = 6
+                if let col = m.summary.column(a, b) {
+                    kc = Self.key(col.r, col.g, col.b)
+                    if !useRaw {
+                        switch lane.ch {
+                        case 0: lo = col.minL; hi = col.maxL
+                        case 1: lo = col.minR; hi = col.maxR
+                        default: lo = min(col.minL, col.minR); hi = max(col.maxL, col.maxR)
+                        }
+                        rms = col.rms
+                    }
+                }
+                if useRaw {
+                    // moins d'un bloc par colonne : on lit les échantillons
+                    let e = min(c.count, b)
+                    var mn: Float = 1, mx: Float = -1, q: Float = 0
+                    for i in a..<e {
+                        let v: Float = lane.ch == 0 ? c.l[i] : lane.ch == 1 ? c.r[i] : (c.l[i] + c.r[i]) * 0.5
+                        mn = min(mn, v); mx = max(mx, v); q += v * v
+                    }
+                    lo = mn; hi = mx; rms = sqrt(q / Float(max(1, e - a)))
+                }
+                let y0 = Y(hi), y1 = Y(lo)
+                outer[kc, default: Path()].addRect(CGRect(x: CGFloat(x), y: y0, width: 1, height: max(1, y1 - y0)))
+                // corps RMS : ce qu'on entend, centré sur le milieu de la crête
+                let c0 = (y0 + y1) / 2
+                let rh = min(y1 - y0, CGFloat(rms) * half * gain * 2)
+                if rh > 0.5 { inner[kc, default: Path()].addRect(CGRect(x: CGFloat(x), y: c0 - rh / 2, width: 1, height: rh)) }
+            }
+            for (k, p) in outer { ctx.fill(p, with: .color(Self.color(k, 0.45))) }
+            for (k, p) in inner { ctx.fill(p, with: .color(Self.color(k, 1))) }
+            // crête au-dessus de l'écran : repère en haut et en bas
+            if gain > 1 {
+                ctx.fill(Path(CGRect(x: 0, y: lane.rect.minY, width: w, height: 1)), with: .color(Theme.red.opacity(0.35)))
+                ctx.fill(Path(CGRect(x: 0, y: lane.rect.maxY - 1, width: w, height: 1)), with: .color(Theme.red.opacity(0.35)))
+            }
+        }
 
         // tête de lecture
         let px = xOf(m.playhead, w)
         if px >= 0 && px <= w { ctx.fill(Path(CGRect(x: px - 0.75, y: 0, width: 1.5, height: h)), with: .color(.white)) }
+
+        // échelle affichée
+        let secs = span / c.sampleRate
+        let zoomText = secs >= 1 ? String(format: "%.1f s", secs) : secs >= 0.01 ? String(format: "%.0f ms", secs * 1000) : "\(Int(span)) éch."
+        ctx.draw(Text(zoomText + (m.vzoom > 1.01 ? String(format: "  ·  ×%.1f", m.vzoom) : ""))
+                    .font(.system(size: 9, weight: .semibold)).monospacedDigit().foregroundColor(Theme.muted),
+                 at: CGPoint(x: w - 6, y: 8), anchor: .trailing)
     }
 }
 
