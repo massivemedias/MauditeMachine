@@ -197,7 +197,7 @@ struct TunerHeader: View {
                 .buttonStyle(HardwareKeyStyle(width: 44, height: 30, corner: 6))
                 .help("Paramètres")
                 .accessibilityLabel("Paramètres")
-                .popover(isPresented: $showColors, arrowEdge: .bottom) { SettingsMenu(close: { showColors = false }).environmentObject(appearance).frame(width: 460) }
+                .popover(isPresented: $showColors, arrowEdge: .bottom) { SettingsMenu(close: { showColors = false }).environmentObject(appearance).frame(width: 340) }
             if !mode.decks {
             HStack(spacing: 6) {
                 FAGlyph(code: 0xf002, size: 11).foregroundStyle(Theme.muted)
@@ -287,7 +287,16 @@ struct ColorSettings: View {
 }
 
 
-/// Menu hamburger, comme le menu du site : fond encre, liste numérotée, Robot Radicals en grand, filets fins.
+/// Police Plus Jakarta Sans (Medium, SemiBold, Bold, ExtraBold embarquées).
+enum Jakarta {
+    static func medium(_ s: CGFloat) -> Font { .custom("PlusJakartaSans-Medium", size: s) }
+    static func semibold(_ s: CGFloat) -> Font { .custom("PlusJakartaSans-SemiBold", size: s) }
+    static func bold(_ s: CGFloat) -> Font { .custom("PlusJakartaSans-Bold", size: s) }
+    static func extrabold(_ s: CGFloat) -> Font { .custom("PlusJakartaSans-ExtraBold", size: s) }
+}
+
+/// Menu hamburger : fond encre, tout en Plus Jakarta Sans, lignes numérotées sobres,
+/// survol = fond légèrement éclairci + texte dans la couleur de Tuner (jamais de barre sur un bord).
 struct SettingsMenu: View {
     @ObservedObject private var library = Library.shared
     @ObservedObject private var player = Player.shared
@@ -296,102 +305,155 @@ struct SettingsMenu: View {
     var close: () -> Void = {}
 
     static let ink = Color(red: 0.047, green: 0.043, blue: 0.035)
-    static let line = Color(red: 0.114, green: 0.114, blue: 0.125)
+    static let line = Color.white.opacity(0.07)
     static let bone = Color(red: 0.965, green: 0.945, blue: 0.906)
-    static let mute = Color(red: 0.604, green: 0.588, blue: 0.557)
+    static let mute = Color(red: 0.55, green: 0.535, blue: 0.51)
 
     private var canInfo: Bool { player.now != nil && player.web == nil }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                MenuRow(num: 1, title: AppMode.shared.editor ? "RETOUR A TUNER" : "EDITEUR DE WAVE") { if AppMode.shared.editor { AppMode.shared.editor = false } else { AppMode.shared.openEditor() }; close() }
-                MenuRow(num: 2, title: AppMode.shared.decks ? "RETOUR A TUNER" : "MM-DECKS") { AppMode.shared.editor = false; AppMode.shared.decks.toggle(); close() }
-                MenuRow(num: 3, title: "INFOS DU MORCEAU", enabled: canInfo) { openWindow(id: "info"); close() }
-                    .help(canInfo ? "Fréquence, bits, niveaux, LUFS (Cmd + I)" : "Lance un morceau local pour voir ses infos")
+                VStack(spacing: 2) {
+                    MenuRow(num: 1, title: AppMode.shared.editor ? "Retour à Tuner" : "Éditeur de wave") { if AppMode.shared.editor { AppMode.shared.editor = false } else { AppMode.shared.openEditor() }; close() }
+                    MenuRow(num: 2, title: AppMode.shared.decks ? "Retour à Tuner" : "MM-DECKS") { AppMode.shared.editor = false; AppMode.shared.decks.toggle(); close() }
+                    MenuRow(num: 3, title: "Infos du morceau", shortcut: "⌘I", enabled: canInfo) { openWindow(id: "info"); close() }
+                        .help(canInfo ? "Fréquence, bits, niveaux, LUFS" : "Lance un morceau local pour voir ses infos")
+                }
+                .padding(.horizontal, 8)
 
-                section(4, "COULEURS").padding(.top, 22)
-                HStack(spacing: 12) {
+                Rectangle().fill(Self.line).frame(height: 1).padding(.vertical, 14).padding(.horizontal, 20)
+
+                label("Couleurs")
+                HStack(spacing: 10) {
                     ForEach(Appearance.presets, id: \.name) { p in
                         let on = appearance.accentHex == p.accent && appearance.highlightHex == p.highlight
                         Button { appearance.accentHex = p.accent; appearance.highlightHex = p.highlight } label: {
-                            Circle().fill(Color(hex: p.accent)).frame(width: 22, height: 22)
-                                .padding(3)
-                                .overlay(Circle().stroke(on ? Self.bone : .clear, lineWidth: 2))
+                            Circle().fill(Color(hex: p.accent)).frame(width: 18, height: 18)
+                                .padding(4)
+                                .overlay(Circle().stroke(on ? Self.bone : .clear, lineWidth: 1.5))
+                                .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
                         .help(p.name)
                     }
-                    ColorPicker("", selection: Binding(get: { appearance.accent }, set: { appearance.accentHex = $0.hex }), supportsOpacity: false)
-                        .labelsHidden().help("Couleur libre")
+                    // couleur libre : pastille arc-en-ciel, le sélecteur système est posé dessus, invisible
+                    ZStack {
+                        Circle().fill(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center))
+                            .frame(width: 18, height: 18)
+                        ColorPicker("", selection: Binding(get: { appearance.accent }, set: { appearance.accentHex = $0.hex }), supportsOpacity: false)
+                            .labelsHidden().opacity(0.02).frame(width: 26, height: 26).clipShape(Circle())
+                    }
+                    .frame(width: 26, height: 26)
+                    .help("Couleur libre")
                 }
-                .padding(.leading, 40).padding(.top, 10)
+                .padding(.horizontal, 20).padding(.top, 10)
 
-                section(5, "DOSSIERS").padding(.top, 24)
-                VStack(alignment: .leading, spacing: 0) {
+                Rectangle().fill(Self.line).frame(height: 1).padding(.vertical, 14).padding(.horizontal, 20)
+
+                label("Dossiers")
+                VStack(alignment: .leading, spacing: 2) {
                     if library.roots.isEmpty {
-                        Text("Aucun dossier pour l'instant.").font(.system(size: 13)).foregroundStyle(Self.mute).padding(.vertical, 7)
+                        Text("Aucun dossier pour l'instant.").font(Jakarta.medium(13)).foregroundStyle(Self.mute)
+                            .padding(.horizontal, 12).padding(.vertical, 8)
                     }
-                    ForEach(library.roots, id: \.self) { r in
-                        HStack {
-                            Text((r as NSString).lastPathComponent).font(.system(size: 14)).foregroundStyle(Self.bone).lineLimit(1)
-                            Spacer()
-                            Button { library.removeRoot(r) } label: {
-                                Text("RETIRER").font(.system(size: 11, weight: .medium)).tracking(1.5).foregroundStyle(Self.mute)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.vertical, 7)
-                    }
-                    Button { close(); library.openPanel() } label: {
-                        Text("+ AJOUTER UN DOSSIER").font(.system(size: 12, weight: .bold)).tracking(1.7).foregroundStyle(appearance.accent)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.top, 8)
+                    ForEach(library.roots, id: \.self) { r in FolderRow(path: r) { library.removeRoot(r) } }
+                    AddFolderRow { close(); library.openPanel() }
                 }
-                .padding(.leading, 40)
+                .padding(.horizontal, 8).padding(.top, 6)
 
-                Text("TUNER BY MAUDITE MACHINE  ·  BUILD " + ((Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "?"))
-                    .font(.system(size: 11, weight: .medium)).tracking(1.5).foregroundStyle(Self.mute)
-                    .padding(.top, 22)
+                Text("Tuner by Maudite Machine  ·  build " + ((Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "?"))
+                    .font(Jakarta.medium(10.5)).foregroundStyle(Self.mute.opacity(0.8))
+                    .padding(.horizontal, 20).padding(.top, 16)
             }
-            .padding(.horizontal, 28).padding(.vertical, 24)
+            .padding(.vertical, 14)
         }
-        .frame(maxHeight: 640)
+        .frame(maxHeight: 600)
         .background(Self.ink)
     }
 
-    private func section(_ n: Int, _ title: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text(String(format: "%02d", n)).font(.system(size: 12, weight: .medium)).tracking(1.4).foregroundStyle(Self.mute).frame(width: 26, alignment: .leading)
-            Text(title).font(Radicals.font(18)).foregroundStyle(Self.bone)
-        }
+    private func label(_ t: String) -> some View {
+        Text(t.uppercased()).font(Jakarta.bold(10)).tracking(1.6).foregroundStyle(Self.mute)
+            .padding(.horizontal, 20)
     }
 }
 
-/// Une ligne du menu : numéro gris, titre en Robot Radicals, filet dessous ; au survol, la couleur de Tuner.
+/// Une ligne du menu : numéro discret, titre en Jakarta ; survol = fond éclairci + couleur de Tuner.
 private struct MenuRow: View {
     let num: Int
     let title: String
+    var shortcut: String? = nil
     var enabled = true
     let action: () -> Void
     @State private var hover = false
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 14) {
-                Text(String(format: "%02d", num)).font(.system(size: 12, weight: .medium)).tracking(1.4)
-                    .foregroundStyle(SettingsMenu.mute).frame(width: 26, alignment: .leading)
-                Text(title).font(Radicals.font(27))
-                    .foregroundStyle(!enabled ? SettingsMenu.mute.opacity(0.6) : (hover ? Theme.red : SettingsMenu.bone))
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(String(format: "%02d", num)).font(Jakarta.semibold(11)).monospacedDigit()
+                    .foregroundStyle(hover && enabled ? Theme.red.opacity(0.8) : SettingsMenu.mute)
+                    .frame(width: 18, alignment: .leading)
+                Text(title).font(Jakarta.bold(16)).tracking(-0.2)
+                    .foregroundStyle(!enabled ? SettingsMenu.mute.opacity(0.55) : (hover ? Theme.red : SettingsMenu.bone))
                 Spacer(minLength: 0)
+                if let shortcut {
+                    Text(shortcut).font(Jakarta.medium(11)).foregroundStyle(SettingsMenu.mute.opacity(enabled ? 1 : 0.5))
+                }
             }
-            .padding(.vertical, 13)
-            .overlay(alignment: .bottom) { Rectangle().fill(SettingsMenu.line).frame(height: 1) }
+            .padding(.horizontal, 12).padding(.vertical, 11)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(hover && enabled ? 0.055 : 0)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
         .onHover { hover = $0 }
-        .animation(.easeOut(duration: 0.15), value: hover)
+        .animation(.easeOut(duration: 0.12), value: hover)
+    }
+}
+
+/// Un dossier suivi : nom, chemin parent en gris, "Retirer" au survol.
+private struct FolderRow: View {
+    let path: String
+    let remove: () -> Void
+    @State private var hover = false
+    @State private var hoverX = false
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text((path as NSString).lastPathComponent).font(Jakarta.semibold(13)).foregroundStyle(SettingsMenu.bone).lineLimit(1)
+                Text(((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath)
+                    .font(Jakarta.medium(10.5)).foregroundStyle(SettingsMenu.mute).lineLimit(1).truncationMode(.middle)
+            }
+            Spacer(minLength: 8)
+            Button(action: remove) {
+                Text("Retirer").font(Jakarta.semibold(11)).foregroundStyle(hoverX ? Theme.red : SettingsMenu.mute)
+            }
+            .buttonStyle(.plain)
+            .onHover { hoverX = $0 }
+            .opacity(hover ? 1 : 0)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(hover ? 0.04 : 0)))
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.12), value: hover)
+    }
+}
+
+private struct AddFolderRow: View {
+    let action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text("+").font(Jakarta.bold(14))
+                Text("Ajouter un dossier").font(Jakarta.bold(12.5))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Theme.red)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(hover ? 0.055 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
     }
 }
