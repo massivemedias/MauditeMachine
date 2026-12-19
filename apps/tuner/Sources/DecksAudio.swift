@@ -851,7 +851,8 @@ final class DecksEngine: @unchecked Sendable {
             guard deck.syncOn, let t = deck.track, t.bpm > 0 else { continue }
             let other = decks[1 - d]
             let otherOk = (other.track?.bpm ?? 0) > 0
-            let follow = otherOk && (!other.syncOn || (other.playing && !deck.playing))
+            // maître : la platine sans SYNC, sinon celle qui jouait d'abord, sinon A (les deux partent ensemble)
+            let follow = otherOk && (!other.syncOn || (other.playing && !deck.playing) || (other.playing == deck.playing && d == 1))
             if follow, let ot = other.track {
                 let of = other.syncOn ? 1 + syncPitch[1 - d] * DecksEngine.pitchRange : 1 + Double(params.pitch[1 - d]) * DecksEngine.pitchRange
                 syncPitch[d] = (ot.bpm * of / t.bpm - 1) / DecksEngine.pitchRange

@@ -1236,6 +1236,12 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             eng.locked {
                 let any = eng.decks.contains { $0.playing }
                 for k in eng.decks { k.setPlaying(!any) }
+                // départ des deux en SYNC (comme Rekordbox) : B calé sur la mesure de A dès le premier temps
+                let a = eng.decks[0], b = eng.decks[1]
+                if !any && a.syncOn && b.syncOn && a.playing && b.playing {
+                    b.alignRequest = false; a.alignRequest = false
+                    b.alignBar(a.barPhase())
+                }
             }
         case .sync:
             eng.locked {
