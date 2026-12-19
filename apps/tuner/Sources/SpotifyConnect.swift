@@ -340,7 +340,7 @@ struct SpotifyPane: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                PageTitle("SPOTIFY", size: 20)
+                PageTitle("SPOTIFY", size: 14)
                 Spacer()
                 if auth.connected && !showWeb {
                     Button { Task { await auth.refreshReleases(force: true) } } label: { Image(systemName: "arrow.clockwise") }

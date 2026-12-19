@@ -500,7 +500,7 @@ struct WebPane: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                PageTitle(service.title, size: 20)
+                PageTitle(service.title, size: 14)
                 Spacer()
                 Button { WebStore.shared.view(for: service).goBack() } label: { Image(systemName: "chevron.left") }
                     .help("Retour")

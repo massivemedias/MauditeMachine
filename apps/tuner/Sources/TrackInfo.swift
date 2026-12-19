@@ -215,7 +215,7 @@ struct TrackInfoView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                PageTitle("INFO", size: 18)
+                PageTitle("INFO", size: 14)
                 Spacer()
                 Text(now.isLive ? "FLUX" : (now.url.pathExtension.uppercased())).font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.yellow)
             }

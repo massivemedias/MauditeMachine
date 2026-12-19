@@ -34,7 +34,7 @@ struct PageTitle: View {
     var size: CGFloat = 24
     init(_ text: String, size: CGFloat = 24) { self.text = text; self.size = size }
     var body: some View {
-        Text(text.uppercased()).font(.custom("PlusJakartaSans-Bold", size: size)).tracking(1.5).lineLimit(1)
+        Text(text.uppercased()).font(.custom("PlusJakartaSans-ExtraBold", size: size)).tracking(0.5).lineLimit(1)
     }
 }
 
@@ -255,7 +255,7 @@ struct ColorSettings: View {
     @EnvironmentObject var appearance: Appearance
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            PageTitle("COULEURS", size: 18)
+            PageTitle("COULEURS", size: 14)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 10)], spacing: 10) {
                 ForEach(Appearance.presets, id: \.name) { p in
                     Button {

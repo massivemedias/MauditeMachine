@@ -108,7 +108,7 @@ struct LocalMusicView: View {
                     .buttonStyle(HardwareKeyStyle(width: 40, height: 32, corner: 6))
                     .help("Dossier parent")
             }
-            PageTitle(title, size: 20)
+            PageTitle(title, size: 14)
             Spacer()
             if covers.scanning {
                 Text("Pochettes \(covers.scanDone) / \(covers.scanTotal)").foregroundStyle(Theme.muted)

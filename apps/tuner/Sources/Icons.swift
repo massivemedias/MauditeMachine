@@ -8,7 +8,7 @@ enum FA {
     static let brands = "FontAwesome7Brands-Regular"
 
     static func register() {
-        for name in ["fa-solid-900", "fa-brands-400", "RobotRadicals", "PlusJakartaSans-Bold"] {
+        for name in ["fa-solid-900", "fa-brands-400", "RobotRadicals", "PlusJakartaSans-ExtraBold"] {
             if let u = Bundle.main.url(forResource: name, withExtension: "ttf") {
                 CTFontManagerRegisterFontsForURL(u as CFURL, .process, nil)
             }
