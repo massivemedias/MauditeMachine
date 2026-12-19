@@ -28,13 +28,13 @@ enum Radicals {
     }
 }
 
-/// Titre de page, comme le menu du site : Robot Radicals.
+/// Titre de page : Plus Jakarta Sans grasse (Robot Radicals reste pour le menu hamburger).
 struct PageTitle: View {
     let text: String
     var size: CGFloat = 24
     init(_ text: String, size: CGFloat = 24) { self.text = text; self.size = size }
     var body: some View {
-        Text(Radicals.text(text)).font(Radicals.font(size)).lineLimit(1)
+        Text(text.uppercased()).font(.custom("PlusJakartaSans-Bold", size: size)).tracking(1.5).lineLimit(1)
     }
 }
 

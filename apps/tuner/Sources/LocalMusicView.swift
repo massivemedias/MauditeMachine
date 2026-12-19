@@ -107,7 +107,7 @@ struct LocalMusicView: View {
                     .buttonStyle(HardwareKeyStyle(width: 40, height: 32, corner: 6))
                     .help("Dossier parent")
             }
-            PageTitle(title, size: 21)
+            PageTitle(title, size: 20)
             Spacer()
             if library.importing > 0 {
                 ProgressView().controlSize(.small)

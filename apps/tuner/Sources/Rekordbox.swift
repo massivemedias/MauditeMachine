@@ -556,7 +556,7 @@ struct RekordboxPlaylistView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .center, spacing: 12) {
                     RekordboxIcon(size: 18)
-                    PageTitle(p.name, size: 21)
+                    PageTitle(p.name, size: 20)
                     Spacer()
                     if rb.searching { ProgressView().controlSize(.small); Text("Recherche sur le Mac…").foregroundStyle(Theme.muted) }
                     Text(missing > 0 ? "\(all.count) morceaux · \(missing) introuvables" : "\(all.count) morceaux · \(formatTime(all.reduce(0) { $0 + $1.info.duration }))")
