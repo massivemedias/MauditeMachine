@@ -95,6 +95,7 @@ struct LibraryData: Codable {
 
 /// Mika ne veut jamais voir "(Original Mix)", "(Extended Mix)" et compagnie dans les titres.
 func cleanMix(_ s: String) -> String {
+    guard s.contains("(") || s.contains("[") else { return s }
     var o = s
     for suffix in ["original mix", "extended mix", "original", "extended", "extended version", "original version"] {
         for (a, b) in [("(", ")"), ("[", "]")] {
@@ -119,7 +120,10 @@ let videoExtensions: Set<String> = ["mp4","m4v","mov","mkv","avi","webm","wmv","
 final class Library: ObservableObject {
     static let shared = Library()
 
-    @Published var tracks: [Track] = []
+    @Published var tracks: [Track] = [] { didSet { audioCache = nil; sortedCache = nil } }
+    private var audioCache: [Track]?
+    private var sortedCache: [Track]?
+    private var byID: [UUID: Int] = [:]
     @Published var playlists: [Playlist] = []
     @Published var radios: [Radio] = []
     @Published var roots: [String] = []      // dossiers ajoutés (vue dossiers façon Finder)
@@ -171,8 +175,8 @@ final class Library: ObservableObject {
     }
 
     private func reindex() {
-        byPath = [:]
-        for (i, t) in tracks.enumerated() { byPath[t.path] = i }
+        byPath = [:]; byID = [:]
+        for (i, t) in tracks.enumerated() { byPath[t.path] = i; byID[t.id] = i }
     }
 
     /// Sauvegarde groupée, hors du fil principal.
@@ -190,9 +194,23 @@ final class Library: ObservableObject {
         }
     }
 
-    var audioTracks: [Track] { tracks.filter { $0.kind == .audio } }
+    /// Gardés en cache : la liste et le tri ne sont refaits que quand la bibliothèque change (fluidité).
+    var audioTracks: [Track] {
+        if let c = audioCache { return c }
+        let a = tracks.filter { $0.kind == .audio }
+        audioCache = a; return a
+    }
+    var sortedAudioTracks: [Track] {
+        if let c = sortedCache { return c }
+        let keyed = audioTracks.map { ($0.name, $0) }
+        let s = keyed.sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }.map(\.1)
+        sortedCache = s; return s
+    }
     var videoTracks: [Track] { tracks.filter { $0.kind == .video } }
-    func track(_ id: UUID) -> Track? { tracks.first { $0.id == id } }
+    func track(_ id: UUID) -> Track? {
+        if let i = byID[id], i < tracks.count, tracks[i].id == id { return tracks[i] }
+        return tracks.first { $0.id == id }
+    }
     func track(atPath p: String) -> Track? { byPath[p].map { tracks[$0] } }
     func tracks(in playlist: Playlist) -> [Track] { playlist.trackIDs.compactMap { track($0) } }
 

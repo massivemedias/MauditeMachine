@@ -51,9 +51,7 @@ struct LocalMusicView: View {
         }
         if path == nil {
             // première page : tous les morceaux ; les dossiers sont dans la barre de gauche, sous Playlists
-            return library.audioTracks
-                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-                .map { Row.track($0) }
+            return library.sortedAudioTracks.map { Row.track($0) }
         }
         guard let dir = current else { return [] }
         return subfolders(of: dir).map { Row.folder($0) } + tracks(in: dir).map { Row.track($0) }

@@ -185,23 +185,54 @@ struct CueFlag: View {
     }
 }
 
-/// Waveform en couleurs façon Rekordbox RGB : chaque barre prend la couleur de son spectre ; non jouée = plus sombre.
-func drawRGB(_ ctx: GraphicsContext, size: CGSize, peaks: [Float], rgb: [UInt8], progress: Double, hover: Double? = nil) {
-    let n = peaks.count
-    guard n > 0 else { return }
-    let w = size.width / CGFloat(n)
-    let mid = size.height / 2
-    for i in 0..<n {
-        let pos = Double(i) / Double(max(1, n - 1))
-        let h = max(1.5, CGFloat(peaks[i]) * size.height)
-        let r = Double(rgb[i * 3]) / 255, g = Double(rgb[i * 3 + 1]) / 255, b = Double(rgb[i * 3 + 2]) / 255
-        let played = pos <= progress
-        let lit = played ? 1.0 : ((hover.map { pos <= $0 } ?? false) ? 0.75 : 0.5)
-        let rect = CGRect(x: CGFloat(i) * w, y: mid - h / 2, width: max(1, w + 0.4), height: h)
-        ctx.fill(Path(rect), with: .color(Color(red: r * lit, green: g * lit, blue: b * lit)))
+/// Waveform en couleurs façon Rekordbox RGB, rendue UNE fois en deux images (vive et sombre) :
+/// à chaque image on ne fait que les poser, la partie jouée découpée à la tête de lecture (fluide).
+enum RGBWave {
+    private static var key = 0
+    private static var images: (Image, Image)?
+
+    static func images(peaks: [Float], rgb: [UInt8]) -> (Image, Image)? {
+        var k = peaks.count &* 31 &+ rgb.count
+        for i in stride(from: 0, to: rgb.count, by: 5) { k = k &* 131 &+ Int(rgb[i]) }
+        for i in stride(from: 0, to: peaks.count, by: 7) { k = k &* 137 &+ Int(peaks[i] * 1000) }
+        if k == key, let im = images { return im }
+        guard let bright = render(peaks: peaks, rgb: rgb, lit: 1.0), let dim = render(peaks: peaks, rgb: rgb, lit: 0.45) else { return nil }
+        key = k
+        images = (Image(decorative: bright, scale: 1), Image(decorative: dim, scale: 1))
+        return images
     }
-    // tête de lecture
+
+    private static func render(peaks: [Float], rgb: [UInt8], lit: CGFloat) -> CGImage? {
+        let n = peaks.count, W = n * 2, H = 96
+        guard n > 0, let ctx = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0,
+                                         space: CGColorSpaceCreateDeviceRGB(),
+                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let mid = CGFloat(H) / 2
+        for i in 0..<n {
+            let h = max(2, CGFloat(peaks[i]) * CGFloat(H))
+            ctx.setFillColor(red: CGFloat(rgb[i * 3]) / 255 * lit, green: CGFloat(rgb[i * 3 + 1]) / 255 * lit,
+                             blue: CGFloat(rgb[i * 3 + 2]) / 255 * lit, alpha: 1)
+            ctx.fill(CGRect(x: CGFloat(i * 2), y: mid - h / 2, width: 2, height: h))
+        }
+        return ctx.makeImage()
+    }
+}
+
+func drawRGB(_ ctx: GraphicsContext, size: CGSize, peaks: [Float], rgb: [UInt8], progress: Double, hover: Double? = nil) {
+    guard let im = RGBWave.images(peaks: peaks, rgb: rgb) else { return }
+    let (bright, dim) = im
+    let full = CGRect(origin: .zero, size: size)
+    ctx.draw(dim, in: full)
     let x = CGFloat(progress) * size.width
+    var played = ctx
+    played.clip(to: Path(CGRect(x: 0, y: 0, width: x, height: size.height)))
+    played.draw(bright, in: full)
+    if let hv = hover, CGFloat(hv) * size.width > x {
+        var h = ctx
+        h.opacity = 0.4
+        h.clip(to: Path(CGRect(x: x, y: 0, width: CGFloat(hv) * size.width - x, height: size.height)))
+        h.draw(bright, in: full)
+    }
     ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(.white))
 }
 

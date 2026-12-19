@@ -1039,7 +1039,7 @@ struct EditorLibrary: View {
         else if source.hasPrefix("p:"), let id = UUID(uuidString: String(source.dropFirst(2))), let p = library.playlists.first(where: { $0.id == id }) {
             list = library.tracks(in: p).filter { $0.kind == .audio }
         } else {
-            list = library.audioTracks.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            list = library.sortedAudioTracks
         }
         let q = search.trimmingCharacters(in: .whitespaces)
         if !q.isEmpty { list = list.filter { $0.name.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil } }
