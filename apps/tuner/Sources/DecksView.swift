@@ -1350,6 +1350,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             let w = G.listBox(d).width - RBG.leftW - 112
             let ql = q.lowercased()
             rbCache[d] = RekordboxStore.shared.rows(p).compactMap { r in
+                guard r.file != nil else { return nil }          // introuvable sur le Mac : pas dans la liste
                 let n = r.info.name
                 if !ql.isEmpty && !n.lowercased().contains(ql) { return nil }
                 let b = r.info.bpm

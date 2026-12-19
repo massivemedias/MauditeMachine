@@ -27,7 +27,9 @@ struct RBTrack: Codable, Hashable {
     var format: String { (fileName as NSString).pathExtension.uppercased() }
     var name: String {
         let a = artist.trimmingCharacters(in: .whitespaces)
-        let t = cleanMix(title)
+        // "1 CC Artiste - Titre", "2 mm ..." : numéro et repère de Mika devant le titre, jamais affichés
+        var t = cleanMix(title)
+        if let r = t.range(of: #"^\s*\d+\s+[A-Za-z]{1,3}\s+(?=.+ - )"#, options: .regularExpression) { t.removeSubrange(r) }
         if a.isEmpty || t.lowercased().hasPrefix(a.lowercased() + " - ") { return t.isEmpty ? cleanMix((fileName as NSString).deletingPathExtension) : t }
         return "\(a) - \(t)"
     }
