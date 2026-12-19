@@ -73,13 +73,13 @@ struct ContentView: View {
                 SideLabel(title: "Musique locale", glyph: .music).tag(Pane.music)
                 SideLabel(title: "Radios", glyph: .radio).tag(Pane.radios)
             }
-            RekordboxSidebarSection(section: $section)
             SwiftUI.Section("Web") {
                 ForEach(WebService.allCases) { s in
                     SideLabel(title: s.title, glyph: s.glyph).tag(Pane.web(s))
                 }
             }
             SwiftUI.Section {
+                RekordboxSidebarSection(section: $section)
                 ForEach(library.folderPlaylists, id: \.self) { f in
                     SideLabel(title: (f as NSString).lastPathComponent, glyph: .folder).tag(Pane.folder(f))
                         .contextMenu {

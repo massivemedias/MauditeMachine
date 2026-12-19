@@ -495,11 +495,31 @@ struct RekordboxSidebarSection: View {
     }
 
     var body: some View {
-        SwiftUI.Section {
+        Group {
+            // une ligne comme les autres playlists, avec la flèche de l'accordéon
+            Label {
+                HStack(spacing: 6) {
+                    Text("Rekordbox")
+                    Spacer(minLength: 4)
+                    FAGlyph(code: rb.expanded ? 0xf078 : 0xf054, size: 9).foregroundStyle(Theme.muted)
+                        .frame(width: 14)
+                }
+            } icon: { RekordboxIcon(size: 15) }
+            .contentShape(Rectangle())
+            .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { rb.toggleExpanded() } }
+            .help("Ouvrir ou fermer les playlists Rekordbox (clic droit : USB, nouvelle playlist, import)")
+            .contextMenu {
+                Button("Exporter vers une clé USB…") { USBExportModel.shared.present(playlists: currentPlaylist.map { [$0] } ?? []) }
+                Divider()
+                Button("Nouvelle playlist Rekordbox") { let p = rb.newPlaylist("Nouvelle playlist"); if !rb.expanded { rb.toggleExpanded() }; section = .rekordbox(p.id); newName = p.name; renaming = p }
+                Button("Importer rekordbox.xml…") { rb.importXMLPanel() }
+                Button("Dossier des morceaux…") { rb.chooseRoot() }
+            }
+
             if rb.expanded {
                 ForEach(rb.data.playlists) { p in
                     Label { Text(p.name).lineLimit(1) } icon: { FAIcon(glyph: .playlist, size: 12) }
-                        .padding(.leading, 6)
+                        .padding(.leading, 18)
                         .tag(Pane.rekordbox(p.id))
                         .contextMenu {
                             Button("Exporter vers une clé USB") { USBExportModel.shared.present(playlists: [p.id]) }
@@ -516,31 +536,8 @@ struct RekordboxSidebarSection: View {
                 }
                 if rb.data.playlists.isEmpty {
                     Button("Importer des playlists…") { rb.importXMLPanel() }.buttonStyle(.plain).foregroundStyle(Theme.muted)
+                        .padding(.leading, 18)
                 }
-            }
-        } header: {
-            HStack(spacing: 6) {
-                Button { withAnimation(.easeOut(duration: 0.18)) { rb.toggleExpanded() } } label: {
-                    HStack(spacing: 6) {
-                        RekordboxIcon(size: 13)
-                        Text("Rekordbox")
-                        FAGlyph(code: rb.expanded ? 0xf078 : 0xf054, size: 8).foregroundStyle(Theme.muted)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                Spacer()
-                Button { USBExportModel.shared.present(playlists: currentPlaylist.map { [$0] } ?? []) } label: {
-                    FAGlyph(code: 0xf287, size: 11)   // usb
-                }
-                .buttonStyle(.plain).foregroundStyle(Theme.yellow).help("Exporter vers une clé USB")
-                Menu {
-                    Button("Nouvelle playlist") { let p = rb.newPlaylist("Nouvelle playlist"); section = .rekordbox(p.id); newName = p.name; renaming = p }
-                    Button("Importer rekordbox.xml…") { rb.importXMLPanel() }
-                    Button("Dossier des morceaux…") { rb.chooseRoot() }
-                } label: { Image(systemName: "plus") }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .foregroundStyle(Theme.yellow).help("Nouvelle playlist, import, dossier")
             }
         }
         .alert("Nom de la playlist", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
