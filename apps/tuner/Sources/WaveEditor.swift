@@ -612,13 +612,15 @@ struct WaveEditorView: View {
     @ObservedObject private var m = EditorModel.shared
     @EnvironmentObject var appearance: Appearance
     @State private var dropOn = false
-    /// Dans la fenêtre de Tuner : le menu de gauche de Tuner sert de navigation, la colonne garde seulement les morceaux.
+    /// Dans la fenêtre de Tuner : seul le menu de gauche de Tuner reste, pas de colonne de morceaux (Mika, 19 dec).
     var embedded = false
 
     var body: some View {
         HStack(spacing: 0) {
-            EditorLibrary(showSources: !embedded).frame(width: embedded ? 260 : 280)
-            Rectangle().fill(Color.black).frame(width: 1)
+            if !embedded {
+                EditorLibrary(showSources: true).frame(width: 280)
+                Rectangle().fill(Color.black).frame(width: 1)
+            }
             editor
         }
         .background(Theme.bg)
@@ -714,7 +716,7 @@ struct WaveEditorView: View {
     private var empty: some View {
         VStack(spacing: 14) {
             FAGlyph(code: FAI.wave, size: 40).foregroundStyle(appearance.accent)
-            Text("Choisis un morceau à gauche, ou glisse un fichier audio ici.")
+            Text(embedded ? "Clic droit sur un morceau dans Tuner > Ouvrir dans l'Editor, ou glisse un fichier audio ici." : "Choisis un morceau à gauche, ou glisse un fichier audio ici.")
                 .foregroundStyle(Theme.label)
             Text("Pour Spotify, YouTube ou SoundCloud : lance le morceau, appuie sur REC (rond rouge en haut), puis à nouveau pour arrêter.\nL'enregistrement s'ouvre ici, prêt à découper.")
                 .font(.system(size: 11)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
