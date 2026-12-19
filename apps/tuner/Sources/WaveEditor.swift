@@ -58,6 +58,9 @@ final class EditorModel: ObservableObject {
     private var clipID = UUID()
     /// Change à chaque isolation lancée ou arrêtée : un résultat périmé est ignoré.
     private var sepID = UUID()
+    /// Passage en cours d'isolation, et touches à remettre une fois fini.
+    private var sepRange: Range<Int>?
+    private var sepKeep: [Bool] = [true, true, true, true]
     private var sepRunning = false
     private lazy var engine = AVAudioEngine()
     private lazy var node = AVAudioPlayerNode()
@@ -119,6 +122,8 @@ final class EditorModel: ObservableObject {
     private func setClip(_ c: Clip, summary s: WaveSummary, title name: String, at seconds: Double) {
         clipID = UUID()
         AISeparator.cancel()
+        followWork?.cancel()
+        sepRange = nil
         sepRunning = false
         separating = nil
         sepStage = ""
@@ -194,6 +199,23 @@ final class EditorModel: ObservableObject {
     func selectionChanged() {
         if let s = selection, s.len < 64 { selection = nil }
         if playing { restart(from: selection?.a ?? currentFrame()) }
+        followLoop()
+    }
+
+    /// Les parties isolées suivent la boucle : si la nouvelle boucle sort du passage déjà isolé,
+    /// on isole la nouvelle (après un court temps de pause, pour ne pas relancer à chaque cran), en gardant les touches.
+    private var followWork: Task<Void, Never>?
+    private func followLoop() {
+        followWork?.cancel()
+        guard stems != nil || sepRunning, let c = clip, let s = selection, Double(s.len) > c.sampleRate else { return }
+        if sepRunning, let r = sepRange, s.a >= r.lowerBound, s.b <= r.upperBound { return }
+        if !sepRunning, let st = stems, s.a >= stemOffset, s.b <= stemOffset + st.l[0].count { return }
+        let keep = stems != nil ? stemOn : sepKeep
+        followWork = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard !Task.isCancelled, let self, self.clip != nil else { return }
+            self.separate(restartKeeping: keep)
+        }
     }
 
     func click(at f: Int) {
@@ -296,13 +318,19 @@ final class EditorModel: ObservableObject {
 
     // MARK: Isolation des parties
 
-    func separate() {
+    func separate(restartKeeping keep: [Bool]? = nil) {
         guard let c = clip else { return }
+        if sepRunning, keep != nil {
+            AISeparator.cancel()
+            sepID = UUID()
+            sepRunning = false
+        }
         if sepRunning {
             // deuxième pression : arrêter
             AISeparator.cancel()
             sepID = UUID()
             sepRunning = false
+            sepRange = nil
             separating = nil
             sepStage = ""
             message = "Isolation arrêtée."
@@ -314,7 +342,11 @@ final class EditorModel: ObservableObject {
             message = EditorError.tooLong.localizedDescription
             return
         }
+        followWork?.cancel()
         sepRunning = true
+        sepRange = range
+        sepKeep = keep ?? [true, true, true, true]
+        let keepOn = sepKeep
         separating = 0
         sepStage = AISeparator.modelReady ? "Isolation IA" : "Téléchargement du modèle IA (80 Mo, une seule fois)"
         message = ""
@@ -366,7 +398,8 @@ final class EditorModel: ObservableObject {
                 m.stemsAI = usedAI
                 m.stemOffset = range.lowerBound
                 m.stemSummaries = sums
-                m.stemOn = [true, true, true, true]
+                m.stemOn = keepOn
+                m.sepRange = nil
                 if !msg.isEmpty { m.message = msg }
                 if m.playing { m.restart(from: m.currentFrame()) }
             }
