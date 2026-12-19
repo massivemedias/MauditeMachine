@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import AVFoundation
 import SwiftUI
@@ -132,7 +133,7 @@ struct WaveformView: View {
     }
 }
 
-func drawBars(_ ctx: GraphicsContext, size: CGSize, peaks: [Float], progress: Double, hover: Double? = nil, played: Color = Theme.red, idle: Color = Theme.barIdle) {
+func drawBars(_ ctx: GraphicsContext, size: CGSize, peaks: [Float], progress: Double, hover: Double? = nil, played: Color = Theme.red, idle: Color = Theme.red.opacity(0.22)) {
     let n = peaks.count
     guard n > 0 else { return }
     let gap: CGFloat = n > 260 ? 1.5 : 2
@@ -196,7 +197,7 @@ enum RGBWave {
     private static var images: (Image, Image)?
 
     static func images(peaks: [Float], rgb: [UInt8]) -> (Image, Image)? {
-        var k = peaks.count &* 31 &+ rgb.count
+        var k = peaks.count &* 31 &+ rgb.count &+ (UserDefaults.standard.string(forKey: "accentHex") ?? "").hashValue
         for i in stride(from: 0, to: rgb.count, by: 5) { k = k &* 131 &+ Int(rgb[i]) }
         for i in stride(from: 0, to: peaks.count, by: 7) { k = k &* 137 &+ Int(peaks[i] * 1000) }
         if k == key, let im = images { return im }
@@ -214,8 +215,12 @@ enum RGBWave {
         let mid = CGFloat(H) / 2
         for i in 0..<n {
             let h = max(2, CGFloat(peaks[i]) * CGFloat(H))
-            ctx.setFillColor(red: CGFloat(rgb[i * 3]) / 255 * lit, green: CGFloat(rgb[i * 3 + 1]) / 255 * lit,
-                             blue: CGFloat(rgb[i * 3 + 2]) / 255 * lit, alpha: 1)
+            // le spectre (graves = rouge, aigus = bleu) devient une nuance de la couleur de Tuner :
+            // graves = ton profond, médiums = la couleur, aigus = ton clair
+            let r = CGFloat(rgb[i * 3]), g = CGFloat(rgb[i * 3 + 1]), b = CGFloat(rgb[i * 3 + 2])
+            let t = (g * 0.5 + b) / max(1, r + g + b)
+            let c = AccentTone.shade(min(1, t * 1.4))
+            ctx.setFillColor(red: c.r * lit, green: c.g * lit, blue: c.b * lit, alpha: 1)
             ctx.fill(CGRect(x: CGFloat(i * 2), y: mid - h / 2, width: 2, height: h))
         }
         return ctx.makeImage()
@@ -301,4 +306,25 @@ enum WebWave {
         guard mx > 0 else { return nil }
         return out.map { max(0.04, $0 / mx) }
     }
+}
+
+
+/// Nuances de la couleur d'interface choisie : toutes les waveforms restent dans ses tons.
+enum AccentTone {
+    static func base() -> (r: CGFloat, g: CGFloat, b: CGFloat) {
+        let c = NSColor(Theme.red).usingColorSpace(.sRGB) ?? .orange
+        return (c.redComponent, c.greenComponent, c.blueComponent)
+    }
+    /// 0 = ton profond, 0,5 = la couleur, 1 = ton clair.
+    static func shade(_ t: CGFloat) -> (r: CGFloat, g: CGFloat, b: CGFloat) {
+        let a = base()
+        if t < 0.5 {
+            let k = 0.5 + t          // 0,5 à 1 de la couleur
+            return (a.r * k, a.g * k, a.b * k)
+        }
+        let k = (t - 0.5) * 1.1      // vers le blanc, jusqu'à 55 %
+        return (a.r + (1 - a.r) * k, a.g + (1 - a.g) * k, a.b + (1 - a.b) * k)
+    }
+    static func color(_ t: CGFloat) -> Color { let c = shade(t); return Color(red: c.r, green: c.g, blue: c.b) }
+    static func cg(_ t: CGFloat) -> CGColor { let c = shade(t); return CGColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1) }
 }

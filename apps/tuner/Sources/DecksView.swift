@@ -292,8 +292,9 @@ private struct Pen {
     }
 
     // la forme d'onde (les couleurs WARM du site)
-    static let waveC = [argb(0xffff540a), argb(0xffffa600), argb(0xffffed9e)]
-    static let played = argb(0xff4d301a)
+    // dans les tons de la couleur de Tuner (graves profonds, médiums, aigus clairs)
+    static var waveC: [CGColor] { [AccentTone.cg(0.2), AccentTone.cg(0.55), AccentTone.cg(0.95)] }
+    static var played: CGColor { let c = AccentTone.shade(0); return CGColor(srgbRed: c.r * 0.45, green: c.g * 0.45, blue: c.b * 0.45, alpha: 1) }
     static let bandH: [CGFloat] = [0.92, 0.72, 0.48]
     func bars(_ r: CGRect, _ t: DeckTrack, _ t0: Double, _ t1: Double, _ count: Int, played: Double) {
         let nb = t.waveBins
@@ -319,9 +320,10 @@ private struct Pen {
                 paths[j * 2 + pl].addRect(CGRect(x: x, y: cy - h, width: bw, height: 2 * h))
             }
         }
+        let wc = Pen.waveC, pc = Pen.played
         for j in 0..<3 {
             for pl in 0..<2 {
-                c.setFillColor(pl == 1 ? Pen.waveC[j].mix(Pen.played, j == 2 ? 0.5 : 0.62) : Pen.waveC[j])
+                c.setFillColor(pl == 1 ? wc[j].mix(pc, j == 2 ? 0.5 : 0.62) : wc[j])
                 c.addPath(paths[j * 2 + pl]); c.fillPath()
             }
         }

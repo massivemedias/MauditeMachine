@@ -533,9 +533,8 @@ final class EditorModel: ObservableObject {
 
 // MARK: - Vues
 
-private let stemColors: [Color] = [
-    Color(hex: "FF3D2E"), Color(hex: "FFD900"), Color(hex: "2ED8FF"), Color(hex: "9B5CFF")
-]
+/// Rythmique, basse, voix, mélodie : quatre nuances de la couleur de Tuner.
+private var stemColors: [Color] { [AccentTone.color(0.5), AccentTone.color(0.12), AccentTone.color(1.0), AccentTone.color(0.75)] }
 
 /// Touche de l'éditeur : icône Font Awesome (ou texte court), infobulle.
 private struct EdKey<L: View>: View {
@@ -816,7 +815,7 @@ private struct OverviewStrip: View {
                     let h = CGFloat(m.summary.peak(a, b, raw: nil)) * size.height * 0.9
                     p.addRect(CGRect(x: CGFloat(x), y: (size.height - h) / 2, width: 1, height: max(1, h)))
                 }
-                ctx.fill(p, with: .color(Theme.label.opacity(0.4)))
+                ctx.fill(p, with: .color(Theme.red.opacity(0.45)))
                 func X(_ f: Int) -> CGFloat { CGFloat(Double(f) / total) * size.width }
                 if let s = m.selection {
                     ctx.fill(Path(CGRect(x: X(s.a), y: 0, width: max(1, X(s.b) - X(s.a)), height: size.height)), with: .color(Theme.yellow.opacity(0.35)))
@@ -947,7 +946,7 @@ private struct MainWave: View {
             let r = CGRect(x: CGFloat(x), y: (h - hh) / 2 + 6, width: 1, height: hh)
             if let s = m.selection, a >= s.a && a < s.b { inside.addRect(r) } else { outside.addRect(r) }
         }
-        ctx.fill(outside, with: .color(Theme.label.opacity(0.5)))
+        ctx.fill(outside, with: .color(Theme.red.opacity(0.35)))
         ctx.fill(inside, with: .color(Theme.red))
 
         // tête de lecture
