@@ -182,6 +182,16 @@ final class Library: ObservableObject {
                 Radio(name: "FIP", url: "https://icecast.radiofrance.fr/fip-hifi.aac", note: "Paris")
             ]
         }
+        // radios ajoutées après coup : une seule fois (si Mika la supprime, elle ne revient pas)
+        let seeded = "seededRadios"
+        var done = Set(UserDefaults.standard.stringArray(forKey: seeded) ?? [])
+        let extra = [Radio(name: "L'Eko des Garrigues", url: "https://radio.ekodesgarrigues.com/eko-des-garrigues-256k.ogg",
+                           note: "Montpellier")]
+        for r in extra where !done.contains(r.url) {
+            if !radios.contains(where: { $0.url == r.url }) { radios.append(r); save() }
+            done.insert(r.url)
+        }
+        UserDefaults.standard.set(Array(done), forKey: seeded)
         // ancienne bibliothèque sans dossiers : on prend le dossier commun à tous les morceaux
         if roots.isEmpty, tracks.count > 1 {
             var common = tracks[0].folder.split(separator: "/").map(String.init)
