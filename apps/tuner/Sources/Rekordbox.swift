@@ -71,7 +71,7 @@ struct RBRow: Identifiable, Hashable {
 final class RekordboxStore: ObservableObject {
     static let shared = RekordboxStore()
 
-    @Published var data = RBData()
+    @Published var data = RBData() { didSet { infoIndexCount = -1 } }
     @Published var root: String?               // dossier Rekordbox de Mika (Google Drive)
     @Published var indexed = 0                 // fichiers trouvés dans ce dossier
     @Published var expanded = true
@@ -79,6 +79,8 @@ final class RekordboxStore: ObservableObject {
     private var byName: [String: [String]] = [:]   // nom de fichier normalisé -> chemins absolus
     private var byStem: [String: [String]] = [:]
     private var cache: [String: String] = [:]      // clé du morceau -> fichier retrouvé ("" = introuvable)
+    private var infoIndex: [String: RBTrack] = [:]   // nom de fichier normalisé -> infos Rekordbox
+    private var infoIndexCount = -1
 
     private let fileURL: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -232,6 +234,32 @@ final class RekordboxStore: ObservableObject {
             if let c = cache[k] { f = c.isEmpty ? nil : c } else { f = resolve(t); cache[k] = f ?? "" }
             return RBRow(id: "\(i):\(k)", key: k, number: i + 1, info: t, file: f)
         }
+    }
+
+    /// Les infos Rekordbox d'un fichier de la bibliothèque (par son nom de fichier), pour les colonnes des listes.
+    func info(forPath path: String) -> RBTrack? {
+        if infoIndexCount != data.tracks.count {
+            var m: [String: RBTrack] = [:]
+            for t in data.tracks.values {
+                let n = Self.norm(t.fileName)
+                // en double : on garde celui qui a le plus d'infos
+                if let old = m[n], old.bpm > 0, !old.genre.isEmpty { continue }
+                m[n] = t
+            }
+            infoIndex = m
+            infoIndexCount = data.tracks.count
+        }
+        return infoIndex[Self.norm((path as NSString).lastPathComponent)]
+    }
+
+    /// Note (0 à 5 étoiles) donnée dans les listes de Tuner : reprise dans l'export Rekordbox.
+    func setRating(forPath path: String, _ r: Int) {
+        let n = Self.norm((path as NSString).lastPathComponent)
+        var changed = false
+        for (k, t) in data.tracks where Self.norm(t.fileName) == n && t.rating != r {
+            data.tracks[k]?.rating = r; changed = true
+        }
+        if changed { infoIndexCount = -1; save() }
     }
 
     /// Les cues Rekordbox d'un fichier (par son nom), vide si ce n'est pas un morceau Rekordbox.
@@ -597,26 +625,15 @@ struct RekordboxPlaylistView: View {
                 }
                 .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 10)
 
-                Table(rows, selection: $selection) {
-                    TableColumn("#") { r in Text("\(r.number)").monospacedDigit().foregroundStyle(Theme.muted) }.width(46)
-                    TableColumn("Artiste - Titre") { r in
-                        let playing = r.file != nil && player.now?.url.path == r.file
-                        Text(r.info.name).fontWeight(.medium).lineLimit(1)
-                            .foregroundStyle(r.file == nil ? Theme.muted.opacity(0.5) : (playing ? Theme.yellow : .primary))
-                            .strikethrough(r.file == nil, color: Theme.muted.opacity(0.5))
-                            .help(r.file == nil ? "Introuvable : \(r.info.fileName)" : r.file!)
+                TrackTable(lines: rows.map { TrackLine(rekordbox: $0) }, selection: $selection, onOpen: { l, ordered in
+                    guard let r = all.first(where: { $0.id == l.id }) else { return }
+                    if let ordered {
+                        let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+                        play(r, in: ordered.compactMap { byID[$0.id] })
+                    } else {
+                        play(r, in: all)
                     }
-                    TableColumn("Cues") { r in CueChips(cues: r.info.cues ?? []) }.width(min: 60, ideal: 120)
-                    TableColumn("BPM") { r in Text(r.info.bpm > 0 ? String(format: "%.1f", r.info.bpm) : "").monospacedDigit().foregroundStyle(.secondary) }.width(52)
-                    TableColumn("Clé") { r in Text(r.info.key).foregroundStyle(.secondary) }.width(48)
-                    TableColumn("Genre") { r in Text(r.info.genre).lineLimit(1).foregroundStyle(.secondary) }.width(min: 60, ideal: 110)
-                    TableColumn("Format") { r in Text(r.info.format).font(.caption).foregroundStyle(.secondary) }.width(52)
-                    TableColumn("Durée") { r in Text(r.info.duration > 0 ? formatTime(r.info.duration) : "").monospacedDigit().foregroundStyle(.secondary) }.width(56)
-                }
-                .contextMenu(forSelectionType: String.self) { ids in menu(ids, rows: all, p: p) } primaryAction: { ids in
-                    if let first = ids.first, let r = all.first(where: { $0.id == first }) { play(r, in: all) }
-                }
-                .scrollContentBackground(.hidden)
+                }) { ids in menu(ids, rows: all, p: p) }
             }
             .onChange(of: id) { _ in selection = [] }
             .onAppear { if missing > 0 { rb.findMissing() } }

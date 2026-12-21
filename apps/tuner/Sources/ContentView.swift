@@ -166,17 +166,11 @@ struct TrackListView: View {
     let tracks: [Track]
     let playlistID: UUID?
     @Binding var search: String
-    @State private var selection = Set<UUID>()
-    @State private var sortOrder = [KeyPathComparator(\Track.name)]
+    @State private var selection = Set<String>()
     @Environment(\.openWindow) private var openWindow
-    @State private var sorted = false
 
     private var shown: [Track] {
-        var list = tracks
-        if !search.isEmpty {
-            list = list.filter { $0.name.localizedCaseInsensitiveContains(search) }
-        }
-        return sorted ? list.sorted(using: sortOrder) : list
+        search.isEmpty ? tracks : tracks.filter { $0.name.localizedCaseInsensitiveContains(search) }
     }
     /// En aléatoire, la liste montre l'ordre de lecture.
     private var displayed: [Track] { player.shuffled(shown) }
@@ -200,31 +194,19 @@ struct TrackListView: View {
                            ? "Glisse tes fichiers ou dossiers audio ici, ou fais Cmd + O."
                            : "Playlist vide. Clic droit sur un morceau > Ajouter à la playlist, ou glisse-le sur son nom.")
             } else {
-                Table(displayed, selection: $selection, sortOrder: $sortOrder) {
-                    TableColumn("Artiste - Titre", value: \.name) { t in
-                        Text(t.name).fontWeight(.medium).lineLimit(1)
-                            .foregroundStyle(player.now?.trackID == t.id ? Theme.yellow : .primary)
-                            .draggable(t.id.uuidString)
-                    }
-                    TableColumn("Format", value: \.format) { t in Text(t.format).font(.caption).foregroundStyle(.secondary) }
-                        .width(56)
-                    TableColumn("Durée", value: \.duration) { t in
-                        Text(t.durationText).monospacedDigit().foregroundStyle(.secondary)
-                    }
-                    .width(60)
-                }
-                .onChange(of: sortOrder) { _ in
-                    sorted = true
-                    if player.shuffle { player.toggleShuffle() }   // trier une colonne = revenir à l'ordre
-                }
-                .contextMenu(forSelectionType: UUID.self) { ids in
-                    menu(for: ids)
-                } primaryAction: { ids in
-                    if let id = ids.first, let t = tracks.first(where: { $0.id == id }) {
+                TrackTable(lines: displayed.map { TrackLine(track: $0) }, selection: $selection, onOpen: { l, ordered in
+                    guard let t = tracks.first(where: { $0.id.uuidString == l.id }) else { return }
+                    if let ordered {
+                        let byID = Dictionary(tracks.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { a, _ in a })
+                        player.play(tracks: ordered.compactMap { byID[$0.id] }, start: t)
+                    } else {
                         player.play(tracks: shown, start: t)
                     }
+                }, onSort: {
+                    if player.shuffle { player.toggleShuffle() }   // trier une colonne = revenir à l'ordre
+                }) { ids in
+                    menu(for: Set(ids.compactMap(UUID.init(uuidString:))))
                 }
-                .scrollContentBackground(.hidden)
             }
         }
     }
