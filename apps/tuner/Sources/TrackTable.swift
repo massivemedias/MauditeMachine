@@ -3,7 +3,7 @@ import AppKit
 import AVFoundation
 
 // Listes de morceaux façon collection Rekordbox (Mika, 21 déc.) :
-// Aperçu (mini waveform) | Pochette | Titre | Genre | BPM | Note | Durée | Clé (Camelot : 8A, 11B...).
+// Pochette | Aperçu (mini waveform, clic = écoute rapide) | Titre | Genre | BPM | Note | Durée | Clé (Camelot : 8A, 11B...).
 // Mika (21 déc.) : pas d'Artiste ni d'Album, note en simple texte (les 5 étoiles cliquables ramaient).
 // L'aperçu reste dans les tons de la couleur d'interface et de sa couleur d'accompagnement (AccentTone.partner).
 
@@ -109,12 +109,13 @@ struct TrackTable<MenuContent: View>: View {
         let playing = player.now?.url.path
         let tone = appearance.key
         Table(rows, selection: $selection, sortOrder: $sortOrder) {
-            TableColumn("Aperçu") { l in
-                PreviewCell(line: l, tone: tone).frame(height: 20)
-            }
-            .width(min: 110, ideal: 170, max: 260)
+            // pochettes tout à gauche (Mika, 21 déc.)
             TableColumn("") { l in CoverThumb(path: l.path) }
                 .width(24)
+            TableColumn("Aperçu") { l in
+                PreviewCell(line: l, tone: tone) { f in preview(l, f, rows) }.frame(height: 20)
+            }
+            .width(min: 110, ideal: 170, max: 260)
             TableColumn("Titre", value: \.title) { l in
                 TitleCell(line: l, color: l.path == nil ? Theme.muted.opacity(0.5) : (l.path == playing ? Theme.yellow : Theme.label))
                     .help(l.path ?? "Introuvable")
@@ -171,6 +172,13 @@ struct TrackTable<MenuContent: View>: View {
         }
     }
 
+    /// Clic sur l'aperçu = écoute rapide (Mika, 21 déc.) : lance le morceau à l'endroit cliqué.
+    private func preview(_ l: TrackLine, _ f: Double, _ rows: [TrackLine]) {
+        guard let p = l.path else { return }
+        if player.now?.url.path != p || player.web != nil { onOpen(l, sorted ? rows : nil) }
+        player.seekWhenReady(path: p, fraction: f)
+    }
+
     /// Note de Mika (clic droit > Note), gardée dans Tuner et reprise dans Rekordbox.
     private func rate(_ ids: Set<String>, _ n: Int, _ rows: [TrackLine]) {
         for l in rows where ids.contains(l.id) {
@@ -204,6 +212,8 @@ struct TitleCell: View {
 struct PreviewCell: View {
     let line: TrackLine
     let tone: String
+    var onClick: ((Double) -> Void)? = nil
+    @State private var hover = false
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
@@ -221,8 +231,21 @@ struct PreviewCell: View {
                     }
                 }
             }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onEnded { v in
+                guard let onClick, line.path != nil else { return }
+                onClick(max(0, min(0.995, Double(v.location.x / max(1, geo.size.width)))))
+            })
         }
         .padding(.vertical, 1)
+        .brightness(hover && onClick != nil && line.path != nil ? 0.12 : 0)
+        .onHover { h in
+            hover = h
+            guard onClick != nil, line.path != nil else { return }
+            if h { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+        }
+        .help(line.path == nil ? "" : "Clic : écouter à partir d'ici")
     }
 }
 

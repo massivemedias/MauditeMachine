@@ -315,6 +315,16 @@ final class Player: ObservableObject {
         load(queue[index])
     }
 
+    /// Avance au point voulu dès que le morceau est chargé (écoute rapide depuis l'aperçu des listes).
+    func seekWhenReady(path: String, fraction: Double) {
+        Task { @MainActor in
+            for _ in 0..<60 {
+                if now?.url.path == path, web == nil, duration > 0 { seek(to: fraction); return }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+    }
+
     func seek(to fraction: Double) {
         if let w = web { webSeek(w.service, fraction); return }
         guard let n = now, !n.isLive else { return }
