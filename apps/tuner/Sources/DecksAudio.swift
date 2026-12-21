@@ -503,6 +503,13 @@ final class DeckCore {
     var loopStart = -1.0, loopEnd = -1.0
     var loopBeatsActive = 0
     var playing = false, cuePreview = false, syncOn = false, jogHeld = false, alignRequest = false
+    /// KEY SYNC (comme les CDJ) : la platine prend la tonalité du MASTER, tempo gardé (Master Tempo).
+    var keySync = false
+    /// Réglés par le moteur à chaque bloc : demi-tons appliqués, rapport de hauteur du son (1 = rien),
+    /// correction fine de la vitesse qui garde la phase sur le MASTER.
+    var keySemis = 0, keyRatio = 1.0, phaseTrim = 0.0
+    /// Départ calé sur le grid : images de sortie à attendre avant de partir (-1 = aucun départ en attente).
+    var startIn = -1
     var bend = 0
     var jogPending = 0.0
     var sample: (l: [Float], r: [Float])?
@@ -511,6 +518,9 @@ final class DeckCore {
     var lastRate = 1.0
     var hot = [Double](repeating: -1, count: 4)
     private var hostSr = 44100.0, bendSm = 0.0, jogSpeed = 0.0
+    // KEY SYNC : deux grains en fondu (Hann, 50 %), centrés sur la position réelle (aucun retard sur le grid)
+    private var gSrc = [0.0, 0.0], gAge = [0, 0], gOn = [false, false]
+    private var gLen = 2048, gNext = 0
 
     func setTrack(_ t: DeckTrack?) {
         playing = false; cuePreview = false
@@ -518,13 +528,15 @@ final class DeckCore {
         track = t
         hot = [-1, -1, -1, -1]
         cuePos = 0; pendingSeek = 0
+        startIn = -1; alignRequest = false
         loading = false
     }
 
     func setPlaying(_ b: Bool) {
         guard track != nil else { return }
         cuePreview = false
-        if b && !playing && syncOn { alignRequest = true }   // départ en SYNC : calé sur la mesure de l'autre
+        if b && !playing && syncOn { alignRequest = true }   // départ en SYNC : calé sur le grid du MASTER
+        if !b { startIn = -1; alignRequest = false }
         playing = b
     }
     func togglePlay() { setPlaying(!playing) }
@@ -539,7 +551,7 @@ final class DeckCore {
 
     func cueDown() {
         guard let t = track else { return }
-        if playing && !cuePreview { playing = false; pendingSeek = cuePos; return }
+        if playing && !cuePreview { playing = false; startIn = -1; pendingSeek = cuePos; return }
         if abs(pos - cuePos) < t.sampleRate * 0.02 { cuePreview = true; playing = true }
         else { let c = snap(t, pos); cuePos = c; pendingSeek = c }
     }
@@ -553,6 +565,7 @@ final class DeckCore {
         if h < 0 { hot[i] = snap(t, pos); return }
         if loopStart >= 0 && (h < loopStart || h >= loopEnd) { loopStart = -1; loopEnd = -1; loopBeatsActive = 0 }
         pendingSeek = h; cuePreview = false; playing = true
+        if syncOn { alignRequest = true }   // HOT CUE en SYNC : part calé sur le grid du MASTER
     }
     func hotCueSec(_ i: Int) -> Double {
         guard let t = track, hot[i] >= 0 else { return -1 }
@@ -602,23 +615,26 @@ final class DeckCore {
         let ph = fmod((pos - t.firstBeat * t.sampleRate) / beat, 1)
         return ph < 0 ? ph + 1 : ph
     }
+    /// Où la platine va lire au prochain bloc (un saut demandé compte déjà).
+    var nextPos: Double { pendingSeek >= 0 ? pendingSeek : pos }
     /// Position dans la mesure (4 temps), 0 = le temps 1 de la grille.
-    func barPhase() -> Double {
+    func barPhase(at p: Double? = nil) -> Double {
         guard let t = track, t.bpm > 0 else { return -1 }
         let bar = 4 * t.beatSec * t.sampleRate
-        let ph = fmod((pos - t.firstBeat * t.sampleRate) / bar, 1)
+        let ph = fmod(((p ?? pos) - t.firstBeat * t.sampleRate) / bar, 1)
         return ph < 0 ? ph + 1 : ph
     }
-    /// SYNC : cale la platine sur la mesure de l'autre (temps 1 sur temps 1), au plus court.
+    /// SYNC : cale la platine sur la mesure du MASTER (temps 1 sur temps 1), au plus court.
     func alignBar(_ phase: Double) {
         guard let t = track, t.bpm > 0, phase >= 0 else { return }
         let bar = 4 * t.beatSec * t.sampleRate
-        var d = phase - barPhase()
+        let from = nextPos
+        var d = phase - barPhase(at: from)
         if d > 0.5 { d -= 1 }
         if d < -0.5 { d += 1 }
-        var to = pos + d * bar
+        var to = from + d * bar
         if to < 0 { to += bar }
-        pendingSeek = max(0, to)
+        pendingSeek = max(0, min(Double(t.count - 1), to))
     }
     func alignTo(_ phase: Double) {
         guard let t = track, t.bpm > 0, phase >= 0 else { return }
@@ -629,7 +645,11 @@ final class DeckCore {
         pendingSeek = max(0, pos + d * beat)
     }
 
-    func prepare(_ sr: Double) { hostSr = sr; bendSm = 0; jogSpeed = 0 }
+    func prepare(_ sr: Double) {
+        hostSr = sr; bendSm = 0; jogSpeed = 0
+        gLen = max(512, Int(sr * 0.05)) & ~1
+        gOn = [false, false]; gNext = 0
+    }
 
     @inline(__always) private func hermite(_ d: UnsafeMutablePointer<Int16>, _ len: Int, _ p: Double) -> Float {
         let i = Int(p)
@@ -664,11 +684,41 @@ final class DeckCore {
         let bendTarget = 0.04 * Double(bend)
         let looping = loopStart >= 0 && loopEnd > loopStart
         var rate = 0.0
-        for i in 0..<n {
+        // départ calé : la platine attend le bon temps du MASTER, à l'image près
+        var i0 = 0
+        if !isPlaying { startIn = -1 }
+        if startIn >= 0 {
+            let w = min(n, startIn)
+            startIn -= w
+            if startIn > 0 { pos = p; lastRate = 0; return }
+            startIn = -1; i0 = w
+        }
+        let shift = isPlaying && abs(keyRatio - 1) > 1e-4
+        if !shift { gOn[0] = false; gOn[1] = false; gNext = 0 }
+        let half = gLen / 2
+        for i in i0..<n {
             bendSm += 0.0008 * (bendTarget - bendSm)
             let inc = isPlaying ? base * pf * (1 + bendSm) + jogInc : jogSpeed
             if abs(inc) < 1e-9 && !isPlaying { break }
-            if p >= 0 && p < Double(len) {
+            if shift {
+                // KEY SYNC : chaque grain lit à la vitesse de la nouvelle hauteur, centré sur la position du tempo
+                let incP = inc * keyRatio
+                if gNext <= 0 {
+                    let g = !gOn[0] ? 0 : (!gOn[1] ? 1 : (gAge[0] > gAge[1] ? 0 : 1))
+                    gSrc[g] = p + Double(half) * (inc - incP); gAge[g] = 0; gOn[g] = true
+                    gNext = half
+                }
+                gNext -= 1
+                var l: Float = 0, r: Float = 0
+                for g in 0..<2 where gOn[g] {
+                    let w = Float(0.5 - 0.5 * cos(2 * Double.pi * Double(gAge[g]) / Double(gLen)))
+                    let q = gSrc[g] + Double(gAge[g]) * incP
+                    if q >= 0 && q < Double(len) { l += hermite(t.left, len, q) * w; r += hermite(t.right, len, q) * w }
+                    gAge[g] += 1
+                    if gAge[g] >= gLen { gOn[g] = false }
+                }
+                L[i] = l; R[i] = r
+            } else if p >= 0 && p < Double(len) {
                 L[i] = hermite(t.left, len, p)
                 R[i] = hermite(t.right, len, p)
             }
@@ -786,6 +836,8 @@ final class DecksEngine: @unchecked Sendable {
     var params = MixerParams()
     var looper = DeckLooper()
     var syncPitch: [Double] = [0, 0]
+    /// La platine MASTER du SYNC (comme les CDJ) : -1 = aucune. Les platines en SYNC suivent son tempo et son grid.
+    var master = -1
     var meters: [Float] = [0, 0, 0, 0]       // A L, A R, B L, B R
     var masterMeters: [Float] = [0, 0]
     var shownBpm = 120.0
@@ -834,6 +886,18 @@ final class DecksEngine: @unchecked Sendable {
         writer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.flushRecordings() }
     }
 
+    /// Banc (tests/synctest.swift) : prépare et rend sans carte son.
+    func prepareOffline(_ rate: Double) {
+        sr = rate
+        locked {
+            for d in decks { d.prepare(rate) }
+            for i in 0..<2 { strips[i].prepare(rate) }
+            fx.prepare(rate)
+            looper.prepare(rate)
+        }
+    }
+    func renderOffline(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int) { render(l, r, n) }
+
     /// Arrête les platines (une autre source de Tuner démarre).
     func stopAll() {
         locked { for d in decks { d.playing = false; d.cuePreview = false } }
@@ -842,28 +906,114 @@ final class DecksEngine: @unchecked Sendable {
     var anyPlaying: Bool { locked { decks.contains { $0.playing } } }
 
     func pitchFactor(_ d: Int) -> Double {
-        decks[d].syncOn ? 1 + syncPitch[d] * DecksEngine.pitchRange : 1 + Double(params.pitch[d]) * DecksEngine.pitchRange
+        isFollower(d) ? 1 + syncPitch[d] * DecksEngine.pitchRange : 1 + Double(params.pitch[d]) * DecksEngine.pitchRange
+    }
+
+    /// La platine suit le MASTER (SYNC allumé et ce n'est pas elle le MASTER).
+    func isFollower(_ d: Int) -> Bool {
+        master >= 0 && master != d && decks[d].syncOn && (decks[d].track?.bpm ?? 0) > 0 && (decks[master].track?.bpm ?? 0) > 0
+    }
+
+    /// Donne le MASTER à une platine (touche MASTER, ou le MASTER s'arrête et l'autre joue). Sous le verrou.
+    func setMaster(_ d: Int) {
+        guard d >= 0, d < 2, (decks[d].track?.bpm ?? 0) > 0, d != master else { return }
+        // elle garde le tempo qu'elle avait en suivant
+        if isFollower(d) { params.pitch[d] = Float(max(-1, min(1, syncPitch[d]))) }
+        master = d
+    }
+
+    /// Règles des CDJ : le MASTER reste tant qu'il joue ; s'il s'arrête (ou se vide) pendant que l'autre joue,
+    /// l'autre devient MASTER ; sans MASTER, la première platine qui joue le devient.
+    private func updateMaster() {
+        let ok = decks.map { ($0.track?.bpm ?? 0) > 0 }
+        if master >= 0 && !ok[master] { master = -1 }
+        if master >= 0 {
+            let o = 1 - master
+            if !decks[master].playing && decks[o].playing && ok[o] { setMaster(o) }
+            return
+        }
+        let order = [0, 1]
+        if let d = order.first(where: { ok[$0] && decks[$0].playing && !decks[$0].syncOn })
+            ?? order.first(where: { ok[$0] && decks[$0].playing })
+            ?? order.first(where: { ok[$0] && !decks[$0].syncOn })
+            ?? order.first(where: { ok[$0] }) { master = d }
+    }
+
+    /// Numéro Camelot (1-12) d'une clé "8A" / "11B".
+    static func camelotNumber(_ k: String) -> Int? {
+        guard let n = Int(k.filter(\.isNumber)), (1...12).contains(n) else { return nil }
+        return n
+    }
+    /// La clé jouée après un décalage de demi-tons (un demi-ton = 7 crans sur la roue Camelot).
+    static func shiftedKey(_ k: String, _ semis: Int) -> String {
+        guard semis != 0, let n = camelotNumber(k), let l = k.last, l == "A" || l == "B" else { return k }
+        let m = (((n - 1) + 7 * semis) % 12 + 12) % 12 + 1
+        return "\(m)\(l)"
+    }
+
+    /// SYNC (tempo + grid) et KEY SYNC, une fois par rendu, sous le verrou.
+    private func runSync() {
+        updateMaster()
+        let range = DecksEngine.pitchRange
+        for d in 0..<2 {
+            let deck = decks[d]
+            deck.phaseTrim = 0
+            guard isFollower(d), let t = deck.track else {
+                syncPitch[d] = Double(params.pitch[d])
+                if !deck.syncOn || master == d { deck.alignRequest = false }
+                continue
+            }
+            let m = decks[master], mt = m.track!
+            let mpf = 1 + Double(params.pitch[master]) * range
+            // tempo : celui du MASTER (moitié / double si les BPM sont du simple au double)
+            var ratio = mt.bpm * mpf / t.bpm, mult = 1.0
+            while ratio > 1.45 { ratio /= 2; mult *= 2 }
+            while ratio < 0.69 { ratio *= 2; mult /= 2 }
+            syncPitch[d] = (ratio - 1) / range
+            guard m.playing, m.startIn < 0, mult == 1 else { continue }
+            guard deck.playing else { deck.alignRequest = false; continue }
+            let mPh = m.barPhase()
+            let barOut = 4 * mt.beatSec / mpf * sr          // une mesure du MASTER, en images de sortie
+            if deck.alignRequest {
+                deck.alignRequest = false
+                // départ calé sur le grid : si le MASTER arrive sur la même place de la mesure dans moins d'un
+                // demi-temps, on l'attend (départ pile sur le temps) ; sinon on part tout de suite, en phase.
+                let ahead = fmod(deck.barPhase(at: deck.nextPos) - mPh + 2, 1)
+                if ahead * 4 <= 0.5 { deck.startIn = Int((ahead * barOut).rounded()) }
+                else { deck.alignBar(mPh) }
+                continue
+            }
+            guard deck.startIn < 0, !deck.jogHeld, deck.bend == 0, !deck.cuePreview, deck.pendingSeek < 0 else { continue }
+            // garde la phase : écart ramené vers zéro par une correction fine de la vitesse.
+            // En boucle (LOOP 1, 2 temps...), seule la phase du temps compte et on ne saute jamais hors de la boucle.
+            let looping = deck.loopStart >= 0 && deck.loopEnd > deck.loopStart
+            var e = looping ? deck.beatPhase() - m.beatPhase() : deck.barPhase() - mPh
+            if e > 0.5 { e -= 1 }
+            if e < -0.5 { e += 1 }
+            if !looping && abs(e) > 1.0 / 16 { deck.alignBar(mPh); continue }   // saut (clic sur la forme d'onde...) : recalé net
+            let eSec = e * (looping ? barOut / 4 : barOut) / sr
+            deck.phaseTrim = max(-0.02, min(0.02, -eSec * 0.9))
+        }
+        // KEY SYNC : la tonalité du MASTER (relatives majeure/mineure = même numéro Camelot), Master Tempo
+        for d in 0..<2 {
+            let deck = decks[d]
+            guard deck.keySync, deck.track != nil else { deck.keySemis = 0; deck.keyRatio = 1; continue }
+            var semis = 0
+            if master >= 0, master != d, let a = DecksEngine.camelotNumber(deck.track?.key ?? ""),
+               let b = DecksEngine.camelotNumber(decks[master].track?.key ?? "") {
+                let mShift = Int((12 * log2(pitchFactor(master))).rounded())
+                var s = (((b - a) * 7 + mShift) % 12 + 12) % 12
+                if s > 6 { s -= 12 }
+                semis = s
+            }
+            deck.keySemis = semis
+            deck.keyRatio = pow(2, Double(semis) / 12) / pitchFactor(d)
+        }
     }
 
     private func render(_ outL: UnsafeMutablePointer<Float>, _ outR: UnsafeMutablePointer<Float>, _ total: Int) {
         os_unfair_lock_lock(lockPtr); defer { os_unfair_lock_unlock(lockPtr) }
-        // SYNC : la platine en SYNC suit l'autre
-        for d in 0..<2 {
-            let deck = decks[d]
-            guard deck.syncOn, let t = deck.track, t.bpm > 0 else { continue }
-            let other = decks[1 - d]
-            let otherOk = (other.track?.bpm ?? 0) > 0
-            // maître : la platine sans SYNC, sinon celle qui jouait d'abord, sinon A (les deux partent ensemble)
-            let follow = otherOk && (!other.syncOn || (other.playing && !deck.playing) || (other.playing == deck.playing && d == 1))
-            if follow, let ot = other.track {
-                let of = other.syncOn ? 1 + syncPitch[1 - d] * DecksEngine.pitchRange : 1 + Double(params.pitch[1 - d]) * DecksEngine.pitchRange
-                syncPitch[d] = (ot.bpm * of / t.bpm - 1) / DecksEngine.pitchRange
-                let phase = other.playing ? other.barPhase() : -1
-                if deck.alignRequest { deck.alignRequest = false; if phase >= 0 && deck.playing { deck.alignBar(phase) } }
-            } else if !follow && !other.syncOn {
-                syncPitch[d] = Double(params.pitch[d])
-            }
-        }
+        runSync()
         let p = params
         var offset = 0
         while offset < total {
@@ -882,7 +1032,7 @@ final class DecksEngine: @unchecked Sendable {
             shownBpm = bpm
             for d in 0..<2 {
                 let L = buf[2 + d * 2], R = buf[3 + d * 2]
-                decks[d].render(L, R, n, pitch: pitchFactor(d))
+                decks[d].render(L, R, n, pitch: pitchFactor(d) * (1 + decks[d].phaseTrim))
                 recDeck[d].write(L, R, n)
             }
             let fxSec = DecksEngine.fxTimes[max(0, min(5, p.fxTime))] * 60 / max(40, bpm)

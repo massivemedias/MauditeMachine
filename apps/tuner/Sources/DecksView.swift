@@ -413,6 +413,8 @@ private enum G {
     static func pitchX(_ d: Int) -> CGFloat { X(d, 500) }
     static let pitchTop: CGFloat = 690 - OY, pitchBot: CGFloat = 890 - OY
     static func pitchPad(_ d: Int, _ i: Int) -> CGRect { R(X(d, 428 + CGFloat(i) * 62), 940, 56, 40) }
+    /// SYNC, MASTER, KEY SYNC sous le jog (comme les CDJ).
+    static func syncPad(_ d: Int, _ i: Int) -> CGRect { R(X(d, 166 + CGFloat(i) * 84), 964, 76, 36) }
     static let fxScreen = R(MX(30), 134, 300, 84)
     static func timeBtn(_ i: Int) -> CGRect { R(MX(344 + CGFloat(i) * 44), 162, 40, 28) }
     static let fxR: CGFloat = 29
@@ -443,6 +445,7 @@ private struct DeckSnap {
     var track: DeckTrack?
     var loading = false, error = "", pos = 0.0, cue = 0.0, loopS = -1.0, loopE = -1.0, loopBeats = 0
     var playing = false, sync = false, bend = 0, hasSample = false, samplePlaying = false
+    var master = false, keySync = false, keySemis = 0, waiting = false
     var hot = [-1.0, -1.0, -1.0, -1.0]
     var pf = 1.0, pitch: Float = 0
     var rec = false, recSec = 0.0
@@ -452,7 +455,7 @@ private struct DeckSnap {
 
 final class DecksFaceView: NSView, NSTextFieldDelegate {
     private enum Hit { case none, knob, fader, pitch, jog, jogCentre, cue, bend, pitchPad, list, tab, hotCue, loop, sampler, recDeck, recMix, time, fxTo,
-                       machines, sync, play, back, overview, wave, zoom, looperBars, looperPad, lane }
+                       machines, sync, deckSync, master, keySync, play, back, overview, wave, zoom, looperBars, looperPad, lane }
     private enum Param: Equatable { case gain(Int), hi(Int), mid(Int), low(Int), filter(Int), fader(Int), master, fx(Int), looperLevel, pitch(Int), fxTo }
     private struct Target {
         var type = Hit.none, param: Param?, deck = -1, index = -1
@@ -574,7 +577,8 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
                 n.hasSample = k.sample != nil; n.samplePlaying = k.samplePos >= 0
                 n.hot = (0..<4).map { k.hotCueSec($0) }
                 n.pf = eng.pitchFactor(d)
-                n.pitch = k.syncOn ? Float(max(-1, min(1, eng.syncPitch[d]))) : eng.params.pitch[d]
+                n.pitch = eng.isFollower(d) ? Float(max(-1, min(1, eng.syncPitch[d]))) : eng.params.pitch[d]
+                n.master = eng.master == d; n.keySync = k.keySync; n.keySemis = k.keySemis; n.waiting = k.startIn >= 0
                 n.rec = eng.recDeck[d].active; n.recSec = eng.recDeck[d].elapsed
                 anyPlaying = anyPlaying || k.playing
                 s[d] = n
@@ -738,7 +742,6 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             g.bracket(X(d, 305), X(d, 453), 608 - OY, "SAMPLER")
             g.bracket(X(d, 473), X(d, 543), 608 - OY, "DECK")
             g.text("BEND", X(d, 93), 686 - OY, 11, 700, labelC, .center, 0.22)
-            g.text("TOUCH CENTER TO SYNC", X(d, 290), 966 - OY, 10, 600, Col.grey, .center, 0.2)
             g.text("PITCH", X(d, 484), 922 - OY, 13, 700, Col.orange, .center, 0.2)
             let px = G.pitchX(d)
             g.slot(px, G.pitchTop - 12, G.pitchBot + 12)
@@ -876,7 +879,10 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         let wb = g.tab(bpm, x1, l1, 30, 600, Col.bone, .right)
         let pct = (pf - 1) * 100
         let pitch = abs(pct) < 0.005 ? "0.00%" : (pct > 0 ? "+" : "-") + String(format: "%.2f", abs(pct)) + "%"
-        g.tab(pitch + "   " + (t.key.isEmpty ? "--" : t.key), x1, l2, 14, 500, Col.dim, .right)
+        let shown = DecksEngine.shiftedKey(t.key, s.keySemis)
+        let keyTxt = t.key.isEmpty ? "--" : (s.keySemis != 0 ? shown + " (" + (s.keySemis > 0 ? "+" : "") + "\(s.keySemis))" : shown)
+        let kw = g.tab(keyTxt, x1, l2, 14, 500, s.keySync ? Col.orange : Col.dim, .right)
+        g.tab(pitch + "   ", x1 - kw, l2, 14, 500, Col.dim, .right)
         let tr = x1 - max(wb, 120) - 18
         let wt = g.tab("-" + clock(t.lengthSec - pos), tr, l1 + 2, 21, 600, s.playing ? Col.yellow : Col.bone, .right)
         let room = tr - wt - 16 - tx
@@ -958,7 +964,8 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         g.tab(bpm, x0 + 28, big ? cy - 9 : cy, 17, 700, Col.bone)
         if big {
             g.tab("-" + clock(t.lengthSec - s.pos), x0, cy + 13, 12, 600, s.playing ? Col.yellow : Col.dim)
-            if !t.key.isEmpty { g.tab(t.key, x0 + 92, cy + 13, 12, 500, Col.dim) }
+            if !t.key.isEmpty { g.tab(DecksEngine.shiftedKey(t.key, s.keySemis), x0 + 92, cy + 13, 12, 500, s.keySync ? Col.orange : Col.dim) }
+            if s.master { g.text("MASTER", x0 + 124, cy + 13, 10, 800, Col.orange, .left, 0.12) }
         }
         g.c.saveGState(); g.c.clip(to: wb)
         paintWave(g, s, t, wb, laneZoom * s.pf, max(60, Int(wb.width / 5)))
@@ -1042,6 +1049,10 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         g.pad(G.bendPad(d, 1), s.bend > 0 ? 1 : 0, "+", 22)
         g.pad(G.pitchPad(d, 0), pitchHeld == d * 2 ? 1 : 0, "-", 22)
         g.pad(G.pitchPad(d, 1), pitchHeld == d * 2 + 1 ? 1 : 0, "+", 22)
+        // SYNC clignote tant que la platine attend le temps du MASTER
+        g.pad(G.syncPad(d, 0), s.sync ? (s.waiting ? blink : 1) : 0, "SYNC", 12)
+        g.pad(G.syncPad(d, 1), s.master ? 1 : 0, "MASTER", 12)
+        g.pad(G.syncPad(d, 2), s.keySync ? 1 : 0, "KEY SYNC", 11.5)
         let pl = G.playC(d), cu = G.cueC(d)
         g.ledRing(pl.x, pl.y, G.cueR, Col.orange, s.playing ? 1 : 0)
         g.ledRing(cu.x, cu.y, G.cueR, Col.orange, s.track != nil && !s.playing ? blink : 0)
@@ -1185,6 +1196,8 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             if G.recPad(d).insetBy(dx: -3, dy: -3).contains(p) { t.type = .recDeck; return t }
             for i in 0..<2 where G.bendPad(d, i).insetBy(dx: -3, dy: -3).contains(p) { t.type = .bend; t.index = i; return t }
             for i in 0..<2 where G.pitchPad(d, i).insetBy(dx: -3, dy: -3).contains(p) { t.type = .pitchPad; t.index = i; return t }
+            let st: [Hit] = [.deckSync, .master, .keySync]
+            for i in 0..<3 where G.syncPad(d, i).insetBy(dx: -3, dy: -3).contains(p) { t.type = st[i]; t.index = i; return t }
             if inCircle(p, G.cueC(d), G.cueR) { t.type = .cue; return t }
             if inCircle(p, G.playC(d), G.cueR) { t.type = .play; return t }
             if inCircle(p, G.jogC(d), 46) { t.type = .jogCentre; return t }
@@ -1290,16 +1303,16 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         var t = drag
         if let prm = t.param, [.knob, .fader, .pitch, .fxTo].contains(t.type) {
             if right || e.clickCount > 1 {
-                if case .pitch(let d) = prm { eng.locked { eng.decks[d].syncOn = false } }
+                if case .pitch(let d) = prm { eng.locked { if eng.isFollower(d) { eng.decks[d].syncOn = false } } }
                 set(prm, defaultValue(prm)); drag = Target(); return
             }
             t.startValue = value(prm); t.startY = p.y
             if t.type == .fader { t.grab = p.y - (G.faderBot - t.startValue * (G.faderBot - G.faderTop)) }
             if t.type == .pitch {
                 let d = t.deck
-                if snaps[d].sync {
-                    // toucher le pitch sort du SYNC (comme une platine)
-                    eng.locked { eng.decks[d].syncOn = false; eng.params.pitch[d] = Float(max(-1, min(1, eng.syncPitch[d]))) }
+                if snaps[d].sync && !snaps[d].master {
+                    // toucher le pitch d'une platine qui suit sort du SYNC (comme une CDJ) ; celui du MASTER règle le tempo de tous
+                    eng.locked { eng.params.pitch[d] = Float(max(-1, min(1, eng.syncPitch[d]))); eng.decks[d].syncOn = false }
                     t.startValue = value(prm)
                 }
                 t.grab = p.y - (G.pitchTop + t.startValue * (G.pitchBot - G.pitchTop))
@@ -1317,7 +1330,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         case .bend: eng.locked { deck.bend = t.index == 0 ? -1 : 1 }
         case .pitchPad:
             pitchHeld = d * 2 + t.index
-            if !snaps[d].sync {
+            if !snaps[d].sync || snaps[d].master {
                 let step: Float = (t.index == 0 ? -1 : 1) * 0.0005 / Float(DecksEngine.pitchRange)
                 eng.locked { eng.params.pitch[d] = max(-1, min(1, eng.params.pitch[d] + step)) }
             }
@@ -1338,19 +1351,17 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         case .machines:
             eng.locked {
                 let any = eng.decks.contains { $0.playing }
+                // départ des deux : celle en SYNC se cale sur le grid du MASTER (fait par le moteur)
                 for k in eng.decks { k.setPlaying(!any) }
-                // départ des deux en SYNC (comme Rekordbox) : B calé sur la mesure de A dès le premier temps
-                let a = eng.decks[0], b = eng.decks[1]
-                if !any && a.syncOn && b.syncOn && a.playing && b.playing {
-                    b.alignRequest = false; a.alignRequest = false
-                    b.alignBar(a.barPhase())
-                }
             }
         case .sync:
             eng.locked {
                 let both = eng.decks[0].syncOn && eng.decks[1].syncOn
                 for k in eng.decks { k.syncOn = !both; if !both { k.alignRequest = true } }
             }
+        case .deckSync: eng.locked { deck.syncOn.toggle(); if deck.syncOn { deck.alignRequest = true } }
+        case .master: eng.locked { eng.setMaster(d) }
+        case .keySync: eng.locked { deck.keySync.toggle() }
         case .tab: clickTab(d, t.index)
         case .list: clickList(d, p, e.clickCount)
         case .back: browsing[d] = true; scroll[d] = 0
