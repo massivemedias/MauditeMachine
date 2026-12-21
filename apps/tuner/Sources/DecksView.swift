@@ -1028,7 +1028,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             }
         }
         g.pad(G.recMixPad, recMixOn ? blink : 0, red: true, "REC MIX", 13, off: argb(0xffff6a50))
-        let rs = recMixOn ? clock(recMixSec) : (hasRecording ? "SAVED" : "~/MUSIC/MM-DECKS")
+        let rs = recMixOn ? clock(recMixSec) : (hasRecording ? "SAVED ON DESKTOP" : "DESKTOP · WAV 32-BIT")
         g.text(rs, G.recMixPad.midX, G.recMixPad.maxY + 14, recMixOn ? 15 : 9, 700, recMixOn ? Col.red : Col.grey, .center, 0.12)
         paintLooper(g)
         let m = G.machinesC

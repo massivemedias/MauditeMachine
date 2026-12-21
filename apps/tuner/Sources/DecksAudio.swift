@@ -696,7 +696,9 @@ final class DeckCore {
     }
 }
 
-// MARK: - Enregistreur (REC DECK, REC MIX) : WAV 24 bits dans ~/Music/MM-DECKS
+// MARK: - Enregistreur (REC DECK, REC MIX) : WAV 32 bits flottant, à la fréquence du moteur, sans conversion
+// (copie exacte du mix interne, aucune perte, les crêtes au-dessus de 0 dBFS sont gardées).
+// REC MIX va sur le Bureau, REC DECK dans ~/Music/MM-DECKS.
 
 final class DeckRecorder {
     private(set) var url: URL?
@@ -709,7 +711,7 @@ final class DeckRecorder {
     func start(_ u: URL, sampleRate: Double) -> Bool {
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
-            AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false
+            AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false
         ]
         guard let f = try? AVAudioFile(forWriting: u, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false) else { return false }
         file = f; url = u; started = Date(); pending = []
@@ -951,10 +953,17 @@ final class DecksEngine: @unchecked Sendable {
         return base.appendingPathComponent("MM-DECKS", isDirectory: true)
     }
 
+    /// REC MIX : directement sur le Bureau (Mika).
+    static var mixFolder: URL {
+        FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop", isDirectory: true)
+    }
+
     private func newRecordingURL(_ what: String) -> URL {
-        try? FileManager.default.createDirectory(at: DecksEngine.recordingsFolder, withIntermediateDirectories: true)
+        let dir = what == "MIX" ? DecksEngine.mixFolder : DecksEngine.recordingsFolder
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd HH'h'mm'm'ss"
-        return DecksEngine.recordingsFolder.appendingPathComponent("MM-DECKS \(what) \(df.string(from: Date())).wav")
+        return dir.appendingPathComponent("MM-DECKS \(what) \(df.string(from: Date())).wav")
     }
 
     func toggleRec(_ r: DeckRecorder, name: String) {
