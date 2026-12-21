@@ -13,7 +13,6 @@ enum Pane: Hashable {
 
 struct ContentView: View {
     @EnvironmentObject var library: Library
-    @EnvironmentObject var player: Player
     @EnvironmentObject var appearance: Appearance
     @State private var section: Pane? = .music
     @State private var search = ""
@@ -171,12 +170,14 @@ struct ContentView: View {
 
 struct TrackListView: View {
     @EnvironmentObject var library: Library
-    @EnvironmentObject var player: Player
+    private var player: Player { Player.shared }
+    @ObservedObject private var nowState = NowState.shared
     let title: String
     let tracks: [Track]
     let playlistID: UUID?
     @Binding var search: String
     @State private var selection = Set<String>()
+    @State private var memo = LineMemo()
     @Environment(\.openWindow) private var openWindow
 
     private var shown: [Track] {
@@ -186,16 +187,19 @@ struct TrackListView: View {
     private var displayed: [Track] { player.shuffled(shown) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // lignes gardées tant que la liste, la recherche et l'aléatoire ne changent pas (sélection fluide)
+        var h = Hasher()
+        for t in tracks { h.combine(t.id) }
+        let key = "\(library.generation)|\(RekordboxStore.shared.generation)|\(h.finalize())|\(search)|\(nowState.shuffle)|\(nowState.shuffleSeed)"
+        if memo.key != key {
+            memo.rows = displayed.map { TrackLine(track: $0) }
+            memo.key = key
+        }
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 PageTitle(title, size: 14)
                 Spacer()
-                if library.importing > 0 {
-                    ProgressView().controlSize(.small)
-                    Text("Analyse de \(library.importing) fichier(s)").foregroundStyle(Theme.muted)
-                } else {
-                    Text("\(tracks.count) morceaux · glisse des fichiers ou un dossier ici").foregroundStyle(Theme.muted)
-                }
+                ImportStatus(idle: "\(tracks.count) morceaux · glisse des fichiers ou un dossier ici")
             }
             .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 12)
 
@@ -204,7 +208,7 @@ struct TrackListView: View {
                            ? "Glisse tes fichiers ou dossiers audio ici, ou fais Cmd + O."
                            : "Playlist vide. Clic droit sur un morceau > Ajouter à la playlist, ou glisse-le sur son nom.")
             } else {
-                TrackTable(lines: displayed.map { TrackLine(track: $0) }, selection: $selection, onOpen: { l, ordered in
+                TrackTable(lines: memo.rows, selection: $selection, onOpen: { l, ordered in
                     guard let t = tracks.first(where: { $0.id.uuidString == l.id }) else { return }
                     if let ordered {
                         let byID = Dictionary(tracks.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { a, _ in a })
@@ -214,7 +218,7 @@ struct TrackListView: View {
                     }
                 }, onSort: {
                     if player.shuffle { player.toggleShuffle() }   // trier une colonne = revenir à l'ordre
-                }) { ids in
+                }, dataKey: "list|" + key) { ids in
                     menu(for: Set(ids.compactMap(UUID.init(uuidString:))))
                 }
             }
@@ -265,7 +269,8 @@ struct EmptyState: View {
 
 struct VideosView: View {
     @EnvironmentObject var library: Library
-    @EnvironmentObject var player: Player
+    private var player: Player { Player.shared }
+    @ObservedObject private var nowState = NowState.shared
     @Binding var search: String
 
     var body: some View {
@@ -295,4 +300,18 @@ struct VideoSurface: NSViewRepresentable {
     }
     func updateNSView(_ nsView: NSView, context: Context) {}
     static func toggleFullScreen() { NSApp.keyWindow?.toggleFullScreen(nil) }
+}
+
+/// « Analyse de n fichier(s) » ou le texte au repos : seule cette ligne suit le compteur d'analyse.
+struct ImportStatus: View {
+    let idle: String
+    @ObservedObject private var progress = LibraryProgress.shared
+    var body: some View {
+        if progress.importing > 0 {
+            ProgressView().controlSize(.small)
+            Text("Analyse de \(progress.importing) fichier(s)").foregroundStyle(Theme.muted)
+        } else {
+            Text(idle).foregroundStyle(Theme.muted)
+        }
+    }
 }

@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var quitting = false
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         quitting = false
+        Library.shared.saveIfPending()
         Task { @MainActor in await WebStore.shared.saveCookies(); self.finishQuit() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.finishQuit() }
         return .terminateLater
@@ -49,8 +50,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct TunerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    @StateObject private var library = Library.shared
-    @StateObject private var player = Player.shared
+    // l'App n'observe pas la bibliothèque ni le lecteur (chaque changement réévaluait toute la scène)
+    private let library = Library.shared
+    private let player = Player.shared
     @StateObject private var appearance = Appearance.shared
 
     init() { FA.register() }   // polices Font Awesome avant le premier dessin
@@ -74,7 +76,7 @@ struct TunerApp: App {
             }
             CommandMenu("Lecture") {
                 // la barre d'espace est gérée par SpaceKey (une seule bascule, sans passer par le site web)
-                Button(player.isPlaying ? "Pause (espace)" : "Lecture (espace)") { SpaceKey.toggle() }
+                PlayPauseCommand()
                 InfoCommand()
                 Button("Suivant") { player.next() }
                     .keyboardShortcut(.rightArrow, modifiers: [.command])
@@ -185,5 +187,13 @@ struct InfoWindow: View {
         }
         .background(Theme.bg)
         .background(WindowFitter())
+    }
+}
+
+/// Entrée Lecture / Pause du menu : seule à suivre l'état de lecture.
+struct PlayPauseCommand: View {
+    @ObservedObject private var player = Player.shared
+    var body: some View {
+        Button(player.isPlaying ? "Pause (espace)" : "Lecture (espace)") { SpaceKey.toggle() }
     }
 }

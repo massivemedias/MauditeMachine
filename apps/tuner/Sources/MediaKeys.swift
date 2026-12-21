@@ -6,6 +6,7 @@ import MediaPlayer
 @MainActor
 enum MediaKeys {
     private static var timer: Timer?
+    private static var lastKey = "", lastTime = 0.0, lastAt = Date.distantPast, lastPlaying = false
 
     static func setup() {
         let c = MPRemoteCommandCenter.shared()
@@ -54,6 +55,13 @@ enum MediaKeys {
             info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = p.time
         }
         info[MPNowPlayingInfoPropertyPlaybackRate] = playing ? 1.0 : 0.0
+        // macOS fait avancer le temps tout seul : on ne republie que si quelque chose change vraiment
+        // (morceau, lecture/pause, saut dans le morceau), pas chaque seconde
+        let key = "\(info[MPMediaItemPropertyTitle] ?? "")|\(info[MPMediaItemPropertyArtist] ?? "")|\(p.duration)|\(playing)"
+        let now = Date()
+        let expected = lastTime + (lastPlaying ? now.timeIntervalSince(lastAt) : 0)
+        if key == lastKey, abs(expected - p.time) < 1.5 { return }
+        lastKey = key; lastTime = p.time; lastAt = now; lastPlaying = playing
         let center = MPNowPlayingInfoCenter.default()
         center.nowPlayingInfo = info
         center.playbackState = playing ? .playing : .paused

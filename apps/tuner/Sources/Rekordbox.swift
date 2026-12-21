@@ -71,7 +71,9 @@ struct RBRow: Identifiable, Hashable {
 final class RekordboxStore: ObservableObject {
     static let shared = RekordboxStore()
 
-    @Published var data = RBData() { didSet { infoIndexCount = -1 } }
+    @Published var data = RBData() { didSet { infoIndexCount = -1; generation &+= 1 } }
+    /// Change à chaque modification de la collection : clé des caches de listes.
+    private(set) var generation = 0
     @Published var root: String?               // dossier Rekordbox de Mika (Google Drive)
     @Published var indexed = 0                 // fichiers trouvés dans ce dossier
     @Published var expanded = true
@@ -601,7 +603,7 @@ struct RekordboxSidebarSection: View {
 
 struct RekordboxPlaylistView: View {
     @ObservedObject var rb = RekordboxStore.shared
-    @EnvironmentObject var player: Player
+    private var player: Player { Player.shared }
     @Environment(\.openWindow) private var openWindow
     let id: String
     @Binding var search: String

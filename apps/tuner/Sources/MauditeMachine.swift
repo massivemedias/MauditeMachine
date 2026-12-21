@@ -236,7 +236,7 @@ extension WebStore {
 
 struct MauditeMachineView: View {
     @ObservedObject private var mm = MMCatalog.shared
-    @EnvironmentObject var player: Player
+    private var player: Player { Player.shared }
     @EnvironmentObject var library: Library
     @Binding var search: String
     @State private var selection = Set<String>()

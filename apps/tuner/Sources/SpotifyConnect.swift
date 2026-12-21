@@ -253,10 +253,22 @@ final class SpotifyApp {
     @discardableResult
     private func run(_ script: String) -> String? {
         guard isRunning else { return nil }
+        // scripts compilés une seule fois (le sondage de chaque seconde recompilait tout à chaque fois)
+        let source = "tell application \"Spotify\"\n\(script)\nend tell"
+        let s: NSAppleScript
+        if let c = compiled[source] { s = c } else {
+            guard let n = NSAppleScript(source: source) else { return nil }
+            var cerr: NSDictionary?
+            n.compileAndReturnError(&cerr)
+            if compiled.count > 40 { compiled.removeAll() }
+            compiled[source] = n
+            s = n
+        }
         var err: NSDictionary?
-        let out = NSAppleScript(source: "tell application \"Spotify\"\n\(script)\nend tell")?.executeAndReturnError(&err)
+        let out: NSAppleEventDescriptor? = s.executeAndReturnError(&err)
         return err == nil ? out?.stringValue : nil
     }
+    private var compiled: [String: NSAppleScript] = [:]
 
     private func poll() {
         guard isRunning, isSource || NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.bundleID || lastPlaying || probe() else { return }

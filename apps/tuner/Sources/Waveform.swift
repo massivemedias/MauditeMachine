@@ -106,7 +106,11 @@ enum Waveform {
 }
 
 /// Waveform en barres dessinée d'un seul coup (Canvas) : fluide même à 320 barres.
-struct WaveformView: View {
+struct WaveformView: View, Equatable {
+    /// Comparée sans la fermeture : avec .equatable(), le dessin n'est refait que si la waveform ou la position changent.
+    nonisolated static func == (a: WaveformView, b: WaveformView) -> Bool {
+        a.progress == b.progress && a.cues == b.cues && a.peaks == b.peaks && a.rgb == b.rgb
+    }
     let peaks: [Float]
     var rgb: [UInt8]? = nil
     var cues: [CueMark] = []
@@ -155,7 +159,8 @@ func drawBars(_ ctx: GraphicsContext, size: CGSize, peaks: [Float], progress: Do
         let pos = Double(i) / Double(max(1, n - 1))
         let h = max(3, CGFloat(peaks[i]) * size.height)
         let r = CGRect(x: CGFloat(i) * (w + gap), y: size.height - h, width: w, height: h)
-        let rr = Path(roundedRect: r, cornerRadius: min(1.5, w / 2))
+        // barres fines : un simple rectangle (l'arrondi d'un demi-point ne se voit pas et coûte cher à dessiner)
+        let rr = w < 3 ? Path(r) : Path(roundedRect: r, cornerRadius: min(1.5, w / 2))
         if pos <= progress { p1.addPath(rr) }
         else if let hv = hover, pos <= hv { p2.addPath(rr) }
         else { p3.addPath(rr) }
@@ -166,7 +171,7 @@ func drawBars(_ ctx: GraphicsContext, size: CGSize, peaks: [Float], progress: Do
 }
 
 /// Un repère de cue sur la waveform.
-struct CueMark: Identifiable {
+struct CueMark: Identifiable, Equatable {
     let id: Int
     let fraction: Double
     let num: Int            // -1 = cue mémoire, 0...7 = hot cue A...H

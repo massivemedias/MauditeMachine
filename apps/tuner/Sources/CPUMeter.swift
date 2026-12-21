@@ -142,7 +142,7 @@ struct CPUBadge: View {
 
 private struct CPUDetail: View {
     @ObservedObject private var meter = CPUMeter.shared
-    @ObservedObject private var library = Library.shared
+    @ObservedObject private var library = LibraryProgress.shared
     @ObservedObject private var covers = Covers.shared
     @EnvironmentObject var appearance: Appearance
     @State private var paused = BackgroundWork.paused

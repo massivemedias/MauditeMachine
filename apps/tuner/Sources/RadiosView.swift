@@ -2,7 +2,8 @@ import SwiftUI
 
 struct RadiosView: View {
     @EnvironmentObject var library: Library
-    @EnvironmentObject var player: Player
+    private var player: Player { Player.shared }
+    @ObservedObject private var nowState = NowState.shared
     @State private var adding = false
 
     private let cols = [GridItem(.adaptive(minimum: 180, maximum: 260), spacing: 14)]

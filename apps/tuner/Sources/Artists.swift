@@ -112,7 +112,7 @@ struct ArtistView: View {
     let name: String
     @Binding var search: String
     @EnvironmentObject var library: Library
-    @EnvironmentObject var player: Player
+    private var player: Player { Player.shared }
     @State private var own: [Track] = []
     @State private var recs: [Track] = []
     @State private var collabs: [String] = []

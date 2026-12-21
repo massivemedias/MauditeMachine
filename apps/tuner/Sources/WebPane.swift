@@ -331,6 +331,10 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
         ];
         rules.forEach(function(r){
           document.querySelectorAll(r[0]).forEach(function(e){
+            // n'écrire que si l'état change (élément neuf ou bascule) : réécrire le style toutes les 0,5 s
+            // relançait les calculs de mise en page du site, donc du processeur pour rien
+            if (!!e.__tunerHid === on) return;
+            e.__tunerHid = on;
             Object.keys(r[1]).forEach(function(k){
               if (on) e.style.setProperty(k, r[1][k], 'important'); else e.style.removeProperty(k);
             });
@@ -442,6 +446,7 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
     /// Volume de Tuner appliqué aux sons des onglets web (repris à chaque nouveau morceau par le script).
     private(set) var volume: Double = 0.8
     func setVolume(_ v: Double) {
+        guard abs(v - volume) > 0.0005 else { return }
         volume = v
         let js = "window.__tunerVol = \(String(format: "%.3f", v)); Array.from(document.querySelectorAll('video,audio')).concat(window.__tunerMedia||[]).forEach(function(e){ e.volume = window.__tunerVol; });"
         for wv in views.values { wv.evaluateJavaScript(js, completionHandler: nil) }

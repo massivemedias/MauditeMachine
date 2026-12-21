@@ -91,16 +91,31 @@ struct TrackTable<MenuContent: View>: View {
     /// Double-clic : la ligne, et l'ordre trié par Mika (nil = ordre de la liste reçue).
     let onOpen: (TrackLine, [TrackLine]?) -> Void
     var onSort: () -> Void = {}
+    /// Clé des données (bibliothèque, recherche, aléatoire) : même clé = lignes déjà prêtes, rien n'est refait
+    /// quand on sélectionne une ligne ou que le morceau en cours change.
+    var dataKey: String? = nil
     @ViewBuilder let menu: (Set<String>) -> MenuContent
 
     @ObservedObject private var meta = TrackMetaStore.shared
-    @EnvironmentObject private var player: Player
+    private var player: Player { Player.shared }
+    /// Seulement le morceau en cours et l'aléatoire : le volume, le temps ou la pause ne redessinent pas la liste.
+    @ObservedObject private var nowState = NowState.shared
     @EnvironmentObject private var appearance: Appearance
     @Environment(\.openWindow) private var openWindow
     @State private var sortOrder = [KeyPathComparator(\TrackLine.title)]
     @State private var sorted = false
 
+    @State private var memo = LineMemo()
+
     private var resolved: [TrackLine] {
+        guard let k = dataKey else { return compute() }
+        let full = "\(k)|\(meta.tick)|\(sorted)|\(sortOrder)"
+        if memo.key == full { return memo.rows }
+        let r = compute()
+        memo.key = full; memo.rows = r
+        return r
+    }
+    private func compute() -> [TrackLine] {
         let filled = lines.map { meta.fill($0) }
         return sorted ? filled.sorted(using: sortOrder) : filled
     }
@@ -561,4 +576,11 @@ final class RatingKeys {
             return h(n) ? nil : e
         }
     }
+}
+
+/// Cache de lignes gardé par une vue (classe : le remplir ne redessine rien).
+final class LineMemo {
+    var key = ""
+    var rows: [TrackLine] = []
+    var tracks: [Track] = []
 }

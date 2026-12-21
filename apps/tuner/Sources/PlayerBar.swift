@@ -1,17 +1,12 @@
 import SwiftUI
 
 struct PlayerBar: View {
+    // La barre n'observe PAS le temps de lecture : seuls la waveform (BarWave) et le compteur (BarTime)
+    // se redessinent pendant la lecture, et seul le knob suit le volume (VolumeKnob).
     @EnvironmentObject var player: Player
-    @ObservedObject private var clock = PlayClock.shared
     @EnvironmentObject var appearance: Appearance
     @State private var bigCover = false
     private let coverSide: CGFloat = 104
-
-    private var cueMarks: [CueMark] {
-        let d = clock.duration
-        guard d > 0 else { return [] }
-        return player.cues.enumerated().map { i, c in CueMark(id: i, fraction: min(1, c.t / d), num: c.num, loop: c.end != nil) }
-    }
 
     var body: some View {
         // knob à droite sur toute la hauteur : la barre ne fait plus que la waveform + une rangée de touches
@@ -24,20 +19,7 @@ struct PlayerBar: View {
         .help("Voir la pochette en grand")
         .popover(isPresented: $bigCover, arrowEdge: .top) { BigCover(webArt: player.web?.art) }
         VStack(spacing: 8) {
-            Group {
-                if let w = player.web, let p = player.webPeaks, clock.duration > 0 {
-                    WaveformView(peaks: p, progress: player.progress) { player.seek(to: $0) }
-                        .opacity(w.playing ? 1 : 0.7)
-                } else if let w = player.web {
-                    LiveBars(active: w.playing, progress: clock.duration > 0 ? player.progress : nil) { player.seek(to: $0) }
-                } else if let n = player.now, n.isLive {
-                    LiveBars(active: player.isPlaying)
-                } else if let p = player.peaks, !p.isEmpty {
-                    WaveformView(peaks: p, rgb: player.rgb, cues: cueMarks, progress: player.progress) { player.seek(to: $0) }
-                } else {
-                    SimpleProgress(progress: player.progress) { player.seek(to: $0) }
-                }
-            }
+            BarWave()
             .frame(height: 38)
             .padding(.horizontal, 10).padding(.vertical, 6)
             .background(ScreenGlass(radius: 8))
@@ -58,23 +40,7 @@ struct PlayerBar: View {
                         }
                         Text(subtitle).font(.jak(11)).foregroundStyle(Theme.muted).lineLimit(1)
                     }
-                    HStack(spacing: 6) {
-                        if player.web != nil {
-                            Text(formatTime(clock.time)).monospacedDigit()
-                            if clock.duration > 0 {
-                                Text("/").foregroundStyle(Theme.muted.opacity(0.6))
-                                Text(formatTime(clock.duration)).monospacedDigit().foregroundStyle(Theme.muted)
-                            }
-                        } else if player.now?.isLive == true {
-                            Text("EN DIRECT").font(.jak(11, .heavy)).tracking(1.5).foregroundStyle(appearance.accent)
-                        } else {
-                            Text(formatTime(player.time)).monospacedDigit()
-                            Text("/").foregroundStyle(Theme.muted.opacity(0.6))
-                            Text(formatTime(player.duration)).monospacedDigit().foregroundStyle(Theme.muted)
-                        }
-                    }
-                    .font(.jak(12, .bold))
-                    .padding(.top, 2)
+                    BarTime()
                 }
                 .padding(.leading, 4)
                 .frame(width: 300, alignment: .leading)
@@ -102,7 +68,7 @@ struct PlayerBar: View {
 
             }
         }
-            Knob(value: Binding(get: { player.volume }, set: { player.setVolume($0) }), size: 122, legend: "Main Volume")
+            VolumeKnob()
                 .padding(.vertical, -8)
         }
         .padding(.horizontal, 26).padding(.top, 10).padding(.bottom, 10)
@@ -126,6 +92,83 @@ struct PlayerBar: View {
         guard let n = player.now else { return "Glisse un fichier pour commencer" }
         if n.isLive, !player.liveInfo.isEmpty { return player.liveInfo }
         return n.subtitle
+    }
+}
+
+/// Waveform de la barre : la seule partie (avec le compteur) qui suit le temps de lecture.
+/// La position est arrondie au 1/1500 : la waveform n'est redessinée que quand la tête de lecture bouge à l'écran.
+private struct BarWave: View {
+    @EnvironmentObject var player: Player
+    @ObservedObject private var clock = PlayClock.shared
+
+    var body: some View {
+        let d = clock.duration
+        let prog = d > 0 ? (min(1, max(0, clock.time / d)) * 1500).rounded(.down) / 1500 : 0
+        Group {
+            if let w = player.web, let p = player.webPeaks, d > 0 {
+                WaveformView(peaks: p, progress: prog) { player.seek(to: $0) }
+                    .equatable()
+                    .opacity(w.playing ? 1 : 0.7)
+            } else if let w = player.web {
+                LiveBars(active: w.playing, progress: d > 0 ? prog : nil) { player.seek(to: $0) }
+            } else if let n = player.now, n.isLive {
+                LiveBars(active: player.isPlaying)
+            } else if let p = player.peaks, !p.isEmpty {
+                WaveformView(peaks: p, rgb: player.rgb, cues: cueMarks(d), progress: prog) { player.seek(to: $0) }
+                    .equatable()
+            } else {
+                SimpleProgress(progress: prog) { player.seek(to: $0) }
+            }
+        }
+    }
+
+    private func cueMarks(_ d: Double) -> [CueMark] {
+        guard d > 0 else { return [] }
+        return player.cues.enumerated().map { i, c in CueMark(id: i, fraction: min(1, c.t / d), num: c.num, loop: c.end != nil) }
+    }
+}
+
+/// Temps écoulé / durée : redessiné seulement quand la seconde affichée change.
+private struct BarTime: View {
+    @EnvironmentObject var player: Player
+    @ObservedObject private var clock = PlayClock.shared
+    @EnvironmentObject var appearance: Appearance
+    var body: some View {
+        BarTimeText(web: player.web != nil, live: player.now?.isLive == true,
+                    time: Int(clock.time.isFinite ? clock.time : 0), duration: Int(clock.duration.isFinite ? clock.duration : 0), accent: appearance.accent)
+            .equatable()
+    }
+}
+
+private struct BarTimeText: View, Equatable {
+    let web: Bool, live: Bool, time: Int, duration: Int
+    let accent: Color
+    var body: some View {
+        HStack(spacing: 6) {
+            if web {
+                Text(formatTime(Double(time))).monospacedDigit()
+                if duration > 0 {
+                    Text("/").foregroundStyle(Theme.muted.opacity(0.6))
+                    Text(formatTime(Double(duration))).monospacedDigit().foregroundStyle(Theme.muted)
+                }
+            } else if live {
+                Text("EN DIRECT").font(.jak(11, .heavy)).tracking(1.5).foregroundStyle(accent)
+            } else {
+                Text(formatTime(Double(time))).monospacedDigit()
+                Text("/").foregroundStyle(Theme.muted.opacity(0.6))
+                Text(formatTime(Double(duration))).monospacedDigit().foregroundStyle(Theme.muted)
+            }
+        }
+        .font(.jak(12, .bold))
+        .padding(.top, 2)
+    }
+}
+
+/// Le knob de volume : seul à suivre le volume pendant qu'on le tourne.
+struct VolumeKnob: View {
+    @ObservedObject private var volume = VolumeState.shared
+    var body: some View {
+        Knob(value: Binding(get: { volume.value }, set: { Player.shared.setVolume($0) }), size: 122, legend: "Main Volume")
     }
 }
 
@@ -208,7 +251,7 @@ struct LiveBars: View {
     var onSeek: ((Double) -> Void)? = nil
     var body: some View {
         GeometryReader { geo in
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !active)) { tl in
+        TimelineView(.animation(minimumInterval: 1.0 / 15, paused: !active)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             Canvas { ctx, size in
                 let n = 320

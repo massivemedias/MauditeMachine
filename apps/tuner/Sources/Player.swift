@@ -28,6 +28,23 @@ struct NowPlaying: Equatable {
     var kind: MediaKind
 }
 
+/// Volume à part : tourner le knob ne redessine que le knob (avant, toute la fenêtre et les listes suivaient).
+@MainActor
+final class VolumeState: ObservableObject {
+    static let shared = VolumeState()
+    @Published var value: Double = 0.8
+}
+
+/// Ce que les listes ont besoin de savoir du lecteur (morceau en cours, aléatoire), sans le reste :
+/// la pause, le temps, le volume ou la waveform ne redessinent plus les listes de milliers de morceaux.
+@MainActor
+final class NowState: ObservableObject {
+    static let shared = NowState()
+    @Published var now: NowPlaying?
+    @Published var shuffle = false
+    @Published var shuffleSeed: UInt64 = 0
+}
+
 /// Temps de lecture à part : seul le bas de l'écran se redessine 10 fois par seconde, pas les listes.
 @MainActor
 final class PlayClock: ObservableObject {
@@ -40,7 +57,7 @@ final class PlayClock: ObservableObject {
 final class Player: ObservableObject {
     static let shared = Player()
 
-    @Published var now: NowPlaying?
+    @Published var now: NowPlaying? { didSet { if NowState.shared.now != now { NowState.shared.now = now } } }
     @Published var isPlaying = false
     private let clock = PlayClock.shared
     var time: Double {
@@ -51,11 +68,13 @@ final class Player: ObservableObject {
         get { clock.duration }
         set { if clock.duration != newValue { clock.duration = newValue } }
     }
-    @Published var volume: Double = 0.8
-    @Published var shuffle = false
+    var volume: Double { VolumeState.shared.value }
+    @Published var shuffle = false { didSet { if NowState.shared.shuffle != shuffle { NowState.shared.shuffle = shuffle } } }
     /// Tirage du mode aléatoire : chaque pression en refait un. Les listes affichent les morceaux dans
     /// l'ordre de lecture (ce qu'on voit = ce qui joue), et la lecture suit ce même ordre.
-    @Published private(set) var shuffleSeed = UInt64.random(in: 0...UInt64.max)
+    @Published private(set) var shuffleSeed = UInt64.random(in: 0...UInt64.max) {
+        didSet { NowState.shared.shuffleSeed = shuffleSeed }
+    }
     /// Touche à icône qui fait défiler les trois modes : lecture automatique (fin de liste = suite de la
     /// bibliothèque mélangée), répéter la liste, répéter le morceau.
     enum RepeatMode: String { case auto, all, one
@@ -95,6 +114,7 @@ final class Player: ObservableObject {
     private var baseQueue: [Track] = []
     private var index = 0
     private var timer: Timer?
+    private static let tickInterval = 0.1
     private var endedHandled = false
     private var seekTarget: Double = 0
     private var seekHoldUntil = Date.distantPast
@@ -111,7 +131,9 @@ final class Player: ObservableObject {
         vlc.drawable = videoView
         let a: VLCAudio? = vlc.audio
         a?.volume = Int32((volume * 100).rounded())
-        timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+        NowState.shared.shuffleSeed = shuffleSeed
+        // 10 fois par seconde suffit (temps à la seconde, tête de lecture) : avant 20, pour rien
+        timer = Timer.scheduledTimer(withTimeInterval: Self.tickInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
         Task { @MainActor in MediaKeys.setup(); SpaceKey.setup() }   // touches lecture / suivant / précédent du clavier
@@ -369,11 +391,36 @@ final class Player: ObservableObject {
     }
 
     func setVolume(_ v: Double) {
-        volume = v
-        let a: VLCAudio? = vlc.audio
-        a?.volume = Int32((v * 100).rounded())
-        WebStore.shared.setVolume(v)          // onglets web
-        SpotifyApp.shared.setVolume(v)        // app Spotify du Mac
+        let v = max(0, min(1, v))
+        let vs = VolumeState.shared
+        if vs.value != v { vs.value = v }
+        let n = Int32((v * 100).rounded())
+        if n != lastVLCVolume {
+            lastVLCVolume = n
+            let a: VLCAudio? = vlc.audio
+            a?.volume = n
+        }
+        scheduleVolumeOut()
+    }
+
+    /// Onglets web (JavaScript dans chaque page) et app Spotify (AppleScript) : au plus ~8 fois par seconde
+    /// pendant qu'on tourne le knob, la dernière valeur part toujours. Avant : à chaque pixel de souris.
+    private var lastVLCVolume: Int32 = -1
+    private var volumeOutPending = false
+    private var lastVolumeOut = Date.distantPast
+    private func scheduleVolumeOut() {
+        guard !volumeOutPending else { return }
+        volumeOutPending = true
+        let wait = max(0, 0.12 - Date().timeIntervalSince(lastVolumeOut))
+        Task { @MainActor [weak self] in
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            guard let self else { return }
+            self.volumeOutPending = false
+            self.lastVolumeOut = Date()
+            let v = self.volume
+            WebStore.shared.setVolume(v)          // onglets web
+            SpotifyApp.shared.setVolume(v)        // app Spotify du Mac
+        }
     }
 
     /// Aléatoire : nouveau tirage à chaque activation. Le morceau en cours continue ; la suite prend
@@ -416,7 +463,7 @@ final class Player: ObservableObject {
 
     private func tick() {
         if let w = web {
-            if w.playing, duration > 0, clock.time < duration { clock.time = min(duration, clock.time + 0.05) }
+            if w.playing, duration > 0, clock.time < duration { clock.time = min(duration, clock.time + Self.tickInterval) }
             return
         }
         guard now != nil else { return }

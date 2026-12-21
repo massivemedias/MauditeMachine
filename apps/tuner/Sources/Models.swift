@@ -147,14 +147,20 @@ let videoExtensions: Set<String> = ["mp4","m4v","mov","mkv","avi","webm","wmv","
 final class Library: ObservableObject {
     static let shared = Library()
 
-    @Published var tracks: [Track] = [] { didSet { audioCache = nil; sortedCache = nil } }
+    @Published var tracks: [Track] = [] { didSet { audioCache = nil; sortedCache = nil; generation &+= 1 } }
+    /// Change à chaque modification des morceaux : clé des caches de listes.
+    private(set) var generation = 0
     private var audioCache: [Track]?
     private var sortedCache: [Track]?
     private var byID: [UUID: Int] = [:]
     @Published var playlists: [Playlist] = []
     @Published var radios: [Radio] = []
     @Published var roots: [String] = []      // dossiers ajoutés (vue dossiers façon Finder)
-    @Published var importing = 0
+    /// Fichiers restant à analyser : compteur à part (LibraryProgress), il ne redessine pas les listes.
+    var importing: Int {
+        get { LibraryProgress.shared.importing }
+        set { if LibraryProgress.shared.importing != newValue { LibraryProgress.shared.importing = newValue } }
+    }
 
     private var byPath: [String: Int] = [:]
     private var queue: [UUID] = []            // morceaux à analyser
@@ -207,7 +213,8 @@ final class Library: ObservableObject {
         for t in tracks where needsWork(t) { queue.append(t.id) }
         importing = queue.count
         // résultats appliqués toutes les 2 s (le morceau écouté, lui, tout de suite) : chaque paquet redessine les listes
-        flushTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+        // toutes les 6 s (avant 2) : chaque paquet redessine les listes et réécrit la bibliothèque
+        flushTimer = Timer.scheduledTimer(withTimeInterval: 6.0, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.flush() }
         }
         pump()
@@ -219,11 +226,25 @@ final class Library: ObservableObject {
     }
 
     /// Sauvegarde groupée, hors du fil principal.
-    func save() {
+    func save() { save(after: 1.0) }
+    /// L'analyse en fond sauvegarde au plus toutes les 20 s (la bibliothèque entière, waveforms comprises,
+    /// était réencodée en JSON à chaque paquet). Une sauvegarde déjà prévue plus tôt est gardée.
+    private var saveDue = Date.distantFuture
+    func save(after delay: TimeInterval) {
+        let due = Date().addingTimeInterval(delay)
+        if saveTimer?.isValid == true, saveDue <= due { return }
         saveTimer?.invalidate()
-        saveTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: false) { [weak self] _ in
-            Task { @MainActor in self?.saveNow() }
+        saveDue = due
+        saveTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.saveDue = .distantFuture; self?.saveNow() }
         }
+    }
+    /// En quittant : la sauvegarde en attente (analyse) est écrite tout de suite, sans attendre.
+    func saveIfPending() {
+        guard saveTimer?.isValid == true else { return }
+        saveTimer?.invalidate(); saveDue = .distantFuture
+        let lib = LibraryData(tracks: tracks, playlists: playlists, radios: radios, roots: roots)
+        if let data = try? JSONEncoder().encode(lib) { try? data.write(to: fileURL, options: .atomic) }
     }
     func saveNow() {
         let lib = LibraryData(tracks: tracks, playlists: playlists, radios: radios, roots: roots)
@@ -324,7 +345,8 @@ final class Library: ObservableObject {
     /// Priorité « arrière-plan » : sur Apple Silicon elle reste sur les cœurs économes (pas de ventilateur).
     /// En pause quand Mika le demande (compteur CPU) ou pendant l'isolation IA ; seul le morceau écouté passe.
     func pump() {
-        while running < 2, !queue.isEmpty {
+        // un seul fichier à la fois en fond (cœurs économes, Mac au calme) ; le morceau écouté passe en plus
+        while let first = queue.first, running < (first == urgentID || Player.shared.now?.trackID == first ? 2 : 1) {
             if BackgroundWork.holding, let first = queue.first, first != urgentID, Player.shared.now?.trackID != first { return }
             let id = queue.removeFirst()
             guard let t = track(id), needsWork(t) else { continue }
@@ -368,7 +390,7 @@ final class Library: ObservableObject {
         guard !results.isEmpty else { return }
         var copy = tracks
         for (id, r) in results {
-            guard let i = copy.firstIndex(where: { $0.id == id }) else { continue }
+            guard let i = byID[id].flatMap({ $0 < copy.count && copy[$0].id == id ? $0 : nil }) ?? copy.firstIndex(where: { $0.id == id }) else { continue }
             let (meta, peaks) = r
             if let ti = meta.title, !ti.isEmpty, !(meta.artist ?? "").isEmpty || copy[i].artist.isEmpty { copy[i].title = ti }
             if let ar = meta.artist, !ar.isEmpty { copy[i].artist = ar }
@@ -384,7 +406,7 @@ final class Library: ObservableObject {
         }
         results = [:]
         tracks = copy
-        save()
+        save(after: 20)
     }
 
     /// Les morceaux de Tuner pour ces fichiers : ceux qui existent, sinon de nouveaux avec les infos de Rekordbox
@@ -463,4 +485,11 @@ enum MediaInfo {
         }
         return m
     }
+}
+
+/// Compteur de l'analyse en cours : seuls les petits textes de progression l'observent.
+@MainActor
+final class LibraryProgress: ObservableObject {
+    static let shared = LibraryProgress()
+    @Published var importing = 0
 }
