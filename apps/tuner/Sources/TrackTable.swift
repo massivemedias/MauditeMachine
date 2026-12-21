@@ -130,10 +130,9 @@ struct TrackTable<MenuContent: View>: View {
             }
             .width(60)
             TableColumn("Note", value: \.rating) { l in
-                Text(l.stars).font(.jak(10)).lineLimit(1)
-                    .foregroundStyle(Theme.label.opacity(0.85))
+                StarCell(rating: l.rating) { n in rate([l.id], n == l.rating ? 0 : n, rows) }
             }
-            .width(62)
+            .width(78)
             TableColumn("Durée", value: \.duration) { l in
                 cell(l.duration > 0 ? formatTime(l.duration) : "", l, playing).frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -150,7 +149,10 @@ struct TrackTable<MenuContent: View>: View {
             sorted = true
             onSort()
         }
-        .onChange(of: player.shuffle) { on in if on { sorted = false } }   // l'aléatoire reprend l'ordre de lecture
+        .onChange(of: player.shuffle) { on in if on { sorted = false } }
+        // touches 1 à 5 (0 = aucune) : notent les morceaux sélectionnés quand la liste a le focus
+        .onAppear { RatingKeys.shared.handler = { n in rate(selection, n, rows); return !selection.isEmpty } }
+        .onChange(of: selection) { _ in RatingKeys.shared.handler = { n in rate(selection, n, rows); return !selection.isEmpty } }   // l'aléatoire reprend l'ordre de lecture
         .contextMenu(forSelectionType: String.self) { ids in
             menu(ids)
             if let id = ids.first, let l = rows.first(where: { $0.id == id }) {
@@ -504,5 +506,49 @@ enum Camelot {
         let rest = String(chars).lowercased()
         let minor = rest.hasPrefix("m") && !rest.hasPrefix("maj")
         return minor ? "\(DeckAnalysis.minorCamelot[pc])A" : "\(DeckAnalysis.majorCamelot[pc])B"
+    }
+}
+
+// MARK: - Note en étoiles
+
+/// Cinq étoiles dans un seul texte (léger), toute la cellule est cliquable : l'étoile visée selon la position du clic.
+/// Re-cliquer la note en cours l'enlève.
+struct StarCell: View {
+    let rating: Int
+    let set: (Int) -> Void
+    static let size: CGFloat = 12
+    static let step: CGFloat = 13     // largeur d'une étoile, espacement compris
+
+    var body: some View {
+        let r = max(0, min(5, rating))
+        (Text(String(repeating: "★", count: r)).foregroundColor(Theme.label)
+         + Text(String(repeating: "★", count: 5 - r)).foregroundColor(Theme.muted.opacity(0.28)))
+            .font(.system(size: Self.size))
+            .kerning(Self.step - Self.size)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .gesture(SpatialTapGesture().onEnded { e in
+                set(max(1, min(5, Int(e.location.x / Self.step) + 1)))
+            })
+            .help("Clic = note, touches 1 à 5 (0 = aucune) sur la sélection")
+    }
+}
+
+/// Touches 0 à 5 sur la liste qui a le focus : notent la sélection (comme Rekordbox).
+@MainActor
+final class RatingKeys {
+    static let shared = RatingKeys()
+    var handler: ((Int) -> Bool)?
+    private var monitor: Any?
+
+    init() {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+            guard e.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+                  let c = e.charactersIgnoringModifiers, c.count == 1, let n = Int(c), (0...5).contains(n),
+                  NSApp.keyWindow?.firstResponder is NSTableView,
+                  let h = RatingKeys.shared.handler else { return e }
+            return h(n) ? nil : e
+        }
     }
 }
