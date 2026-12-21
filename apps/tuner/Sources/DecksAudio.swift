@@ -69,9 +69,33 @@ final class DeckTrack: @unchecked Sendable {
         }
         let res = DeckAnalysis.analyse(mono, sampleRate: fmt.sampleRate)
         // la grille de Rekordbox (ou celle de l'analyse de Tuner) prime : le premier temps y est un temps 1
-        let bpm = grid?.bpm ?? res.bpm, first = grid?.first ?? res.firstBeat
+        let bpm = grid?.bpm ?? res.bpm
+        var first = grid?.first ?? res.firstBeat
+        // grid posé pile sur l'attaque du kick, quelle que soit sa source (Rekordbox, MP3 décodé autrement que
+        // par Rekordbox, analyse) : deux platines calées sur le grid sonnent alors calées à l'oreille.
+        if grid != nil, bpm > 0 { first = DeckTrack.onKick(mono, sampleRate: fmt.sampleRate, bpm: bpm, first: first) }
         return DeckTrack(left: l, right: r, count: total, sampleRate: fmt.sampleRate, path: path, title: title,
                          bpm: bpm, firstBeat: first, key: res.key, wave: wb.bytes())
+    }
+}
+
+extension DeckTrack {
+    /// Décale le premier temps (de 60 ms au plus) sur l'attaque moyenne du kick, au tempo donné.
+    static func onKick(_ mono: [Float], sampleRate: Double, bpm: Double, first: Double) -> Double {
+        let dec = max(1, Int((sampleRate / 11025).rounded()))
+        let sr = sampleRate / Double(dec)
+        var x = [Float](repeating: 0, count: mono.count / dec)
+        for i in 0..<x.count {
+            var s: Float = 0
+            for k in 0..<dec { s += mono[i * dec + k] }
+            x[i] = s / Float(dec)
+        }
+        guard let t = DeckAnalysis.attack(x, sr: sr, bpm: bpm) else { return first }
+        let p = 60 / bpm
+        var d = fmod(t - first, p)
+        if d > p / 2 { d -= p }
+        if d < -p / 2 { d += p }
+        return abs(d) <= 0.06 ? first + d : first
     }
 }
 
@@ -510,6 +534,9 @@ final class DeckCore {
     var keySemis = 0, keyRatio = 1.0, phaseTrim = 0.0
     /// Départ calé sur le grid : images de sortie à attendre avant de partir (-1 = aucun départ en attente).
     var startIn = -1
+    /// Décalage gardé sur le MASTER (secondes) : un coup de BEND / jog en SYNC est retenu, comme à l'oreille.
+    var syncOffset = 0.0
+    var nudging = false
     var bend = 0
     var jogPending = 0.0
     var sample: (l: [Float], r: [Float])?
@@ -960,6 +987,7 @@ final class DecksEngine: @unchecked Sendable {
             deck.phaseTrim = 0
             guard isFollower(d), let t = deck.track else {
                 syncPitch[d] = Double(params.pitch[d])
+                deck.syncOffset = 0; deck.nudging = false
                 if !deck.syncOn || master == d { deck.alignRequest = false }
                 continue
             }
@@ -972,8 +1000,9 @@ final class DecksEngine: @unchecked Sendable {
             syncPitch[d] = (ratio - 1) / range
             guard m.playing, m.startIn < 0, mult == 1 else { continue }
             guard deck.playing else { deck.alignRequest = false; continue }
-            let mPh = m.barPhase()
             let barOut = 4 * mt.beatSec / mpf * sr          // une mesure du MASTER, en images de sortie
+            // la place visée dans la mesure : celle du MASTER, plus le décalage retenu à l'oreille
+            let mPh = fmod(m.barPhase() + deck.syncOffset * sr / barOut + 2, 1)
             if deck.alignRequest {
                 deck.alignRequest = false
                 // départ calé sur le grid : si le MASTER arrive sur la même place de la mesure dans moins d'un
@@ -983,15 +1012,23 @@ final class DecksEngine: @unchecked Sendable {
                 else { deck.alignBar(mPh) }
                 continue
             }
-            guard deck.startIn < 0, !deck.jogHeld, deck.bend == 0, !deck.cuePreview, deck.pendingSeek < 0 else { continue }
+            if deck.jogHeld || deck.bend != 0 { deck.nudging = true; continue }
+            guard deck.startIn < 0, !deck.cuePreview, deck.pendingSeek < 0 else { continue }
             // garde la phase : écart ramené vers zéro par une correction fine de la vitesse.
             // En boucle (LOOP 1, 2 temps...), seule la phase du temps compte et on ne saute jamais hors de la boucle.
             let looping = deck.loopStart >= 0 && deck.loopEnd > deck.loopStart
-            var e = looping ? deck.beatPhase() - m.beatPhase() : deck.barPhase() - mPh
+            let unit = looping ? barOut / 4 : barOut
+            var e = looping ? deck.beatPhase() - fmod(m.beatPhase() + deck.syncOffset * sr / unit + 2, 1) : deck.barPhase() - mPh
             if e > 0.5 { e -= 1 }
             if e < -0.5 { e += 1 }
+            if deck.nudging {
+                // fin du BEND / jog : l'écart que l'oreille a choisi devient le nouveau calage
+                deck.nudging = false
+                let off = deck.syncOffset + e * unit / sr
+                if abs(off) < 0.08 { deck.syncOffset = off; continue }
+            }
             if !looping && abs(e) > 1.0 / 16 { deck.alignBar(mPh); continue }   // saut (clic sur la forme d'onde...) : recalé net
-            let eSec = e * (looping ? barOut / 4 : barOut) / sr
+            let eSec = e * unit / sr
             deck.phaseTrim = max(-0.02, min(0.02, -eSec * 0.9))
         }
         // KEY SYNC : la tonalité du MASTER (relatives majeure/mineure = même numéro Camelot), Master Tempo

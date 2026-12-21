@@ -130,6 +130,41 @@ struct SyncTest {
             check(abs(f - want) < 4, String(format: "hauteur : %.1f Hz (attendu %.1f)", f, want))
         }
 
+        // 4. Un coup de BEND en SYNC est gardé (calage à l'oreille), sans dérive ensuite
+        do {
+            let e = DecksEngine()
+            e.prepareOffline(sr)
+            e.locked {
+                e.decks[0].setTrack(track(bpm: 126, first: 0.37, key: "7B"))
+                e.decks[1].setTrack(track(bpm: 124, first: 0.12, key: "6A"))
+                e.decks[1].syncOn = true
+                e.decks[0].setPlaying(true)
+            }
+            run(e, 1.3)
+            e.locked { e.decks[1].setPlaying(true) }
+            run(e, 1)
+            e.locked { e.decks[1].bend = 1 }
+            run(e, 0.25)
+            e.locked { e.decks[1].bend = 0 }
+            run(e, 0.3)
+            let kept = errMs(e, 0)
+            var lo = 1e9, hi = -1e9
+            run(e, 5) { let x = errMs(e, 0); lo = min(lo, x); hi = max(hi, x) }
+            check(abs(kept) > 3, String(format: "BEND : écart choisi %.2f ms", kept))
+            check(hi - lo < 1.0, String(format: "écart gardé ensuite (variation %.3f ms)", hi - lo))
+        }
+
+        // 5. Grid recalé sur l'attaque du kick (grid de Rekordbox / MP3 décalé de 25 ms)
+        do {
+            let t = track(bpm: 124, first: 0.12, key: "6A")
+            var mono = [Float](repeating: 0, count: t.count)
+            for i in 0..<t.count { mono[i] = Float(t.left[i]) / 32768 }
+            let ref = DeckAnalysis.attack(stride(from: 0, to: mono.count - 3, by: 4).map { (mono[$0] + mono[$0 + 1] + mono[$0 + 2] + mono[$0 + 3]) / 4 }, sr: sr / 4, bpm: 124) ?? -1
+            let a = DeckTrack.onKick(mono, sampleRate: sr, bpm: 124, first: 0.12 + 0.025)
+            let b = DeckTrack.onKick(mono, sampleRate: sr, bpm: 124, first: 0.12 - 0.02)
+            check(abs(a - b) < 0.0005 && abs(a - ref) < 0.0005, String(format: "grid recalé : %.4f et %.4f (kick %.4f)", a, b, ref))
+        }
+
         if failed { print("ÉCHEC"); exit(1) }
         print("Tout est bon")
     }

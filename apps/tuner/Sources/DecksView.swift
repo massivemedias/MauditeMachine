@@ -1330,7 +1330,10 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         case .bend: eng.locked { deck.bend = t.index == 0 ? -1 : 1 }
         case .pitchPad:
             pitchHeld = d * 2 + t.index
-            if !snaps[d].sync || snaps[d].master {
+            if snaps[d].sync && !snaps[d].master {
+                // en SYNC, - / + poussent la platine (comme le BEND) : le calage choisi à l'oreille est gardé
+                eng.locked { deck.bend = t.index == 0 ? -1 : 1 }
+            } else {
                 let step: Float = (t.index == 0 ? -1 : 1) * 0.0005 / Float(DecksEngine.pitchRange)
                 eng.locked { eng.params.pitch[d] = max(-1, min(1, eng.params.pitch[d] + step)) }
             }
@@ -1418,7 +1421,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             let deck = eng.decks[t.deck]
             eng.locked {
                 if t.type == .cue { deck.cueUp() }
-                if t.type == .bend { deck.bend = 0 }
+                if t.type == .bend || t.type == .pitchPad { deck.bend = 0 }
                 if t.type == .jog { deck.jogHeld = false }
                 if t.type == .jogCentre && !t.moved { deck.syncOn.toggle(); if deck.syncOn { deck.alignRequest = true } }
             }
