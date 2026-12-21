@@ -156,15 +156,28 @@ enum Theme {
 struct InfoCommand: View {
     @Environment(\.openWindow) private var openWindow
     var body: some View {
-        Button("Infos du morceau") { openWindow(id: "info") }.keyboardShortcut("i", modifiers: [.command])
+        Button("Infos du morceau") { InfoTarget.shared.path = nil; openWindow(id: "info") }.keyboardShortcut("i", modifiers: [.command])
     }
+}
+
+/// Morceau choisi par clic droit > Infos du morceau (nil = le morceau qui joue).
+@MainActor
+final class InfoTarget: ObservableObject {
+    static let shared = InfoTarget()
+    @Published var path: String?
+    @Published var title = ""
 }
 
 struct InfoWindow: View {
     @EnvironmentObject var player: Player
+    @ObservedObject private var target = InfoTarget.shared
     var body: some View {
         Group {
-            if let n = player.now, player.web == nil {
+            if let p = target.path {
+                let u = URL(fileURLWithPath: p)
+                TrackInfoView(now: NowPlaying(title: target.title, subtitle: "", url: u, isLive: false,
+                                              trackID: nil, radioID: nil, kind: .audio)).id(u)
+            } else if let n = player.now, player.web == nil {
                 TrackInfoView(now: n).id(n.url)
             } else {
                 Text("Lance un morceau local pour voir ses infos.").foregroundStyle(Theme.muted).padding(40)

@@ -96,6 +96,7 @@ struct TrackTable<MenuContent: View>: View {
     @ObservedObject private var meta = TrackMetaStore.shared
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var appearance: Appearance
+    @Environment(\.openWindow) private var openWindow
     @State private var sortOrder = [KeyPathComparator(\TrackLine.title)]
     @State private var sorted = false
 
@@ -154,6 +155,15 @@ struct TrackTable<MenuContent: View>: View {
         .onAppear { RatingKeys.shared.handler = { n in rate(selection, n, rows); return !selection.isEmpty } }
         .onChange(of: selection) { _ in RatingKeys.shared.handler = { n in rate(selection, n, rows); return !selection.isEmpty } }   // l'aléatoire reprend l'ordre de lecture
         .contextMenu(forSelectionType: String.self) { ids in
+            // Mika (21 déc.) : les infos du morceau au clic droit, plus dans le menu hamburger
+            if let id = ids.first, let l = rows.first(where: { $0.id == id }), let p = l.path {
+                Button("Infos du morceau") {
+                    InfoTarget.shared.title = l.title
+                    InfoTarget.shared.path = p
+                    openWindow(id: "info")
+                }
+                Divider()
+            }
             menu(ids)
             if let id = ids.first, let l = rows.first(where: { $0.id == id }) {
                 let names = ArtistNames.split(ArtistNames.splitName(l.title, artist: l.artist).artist)
