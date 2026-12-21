@@ -41,7 +41,7 @@ final class VolumeState: ObservableObject {
 final class NowState: ObservableObject {
     static let shared = NowState()
     @Published var now: NowPlaying?
-    @Published var shuffle = false
+    @Published var shuffle = true      // Mika : morceaux mélangés par défaut
     @Published var shuffleSeed: UInt64 = 0
 }
 
@@ -69,7 +69,8 @@ final class Player: ObservableObject {
         set { if clock.duration != newValue { clock.duration = newValue } }
     }
     var volume: Double { VolumeState.shared.value }
-    @Published var shuffle = false { didSet { if NowState.shared.shuffle != shuffle { NowState.shared.shuffle = shuffle } } }
+    /// Aléatoire actif au lancement (Mika : par défaut, les morceaux sont mélangés).
+    @Published var shuffle = true { didSet { if NowState.shared.shuffle != shuffle { NowState.shared.shuffle = shuffle } } }
     /// Tirage du mode aléatoire : chaque pression en refait un. Les listes affichent les morceaux dans
     /// l'ordre de lecture (ce qu'on voit = ce qui joue), et la lecture suit ce même ordre.
     @Published private(set) var shuffleSeed = UInt64.random(in: 0...UInt64.max) {
