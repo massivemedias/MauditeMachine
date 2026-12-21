@@ -178,13 +178,14 @@ struct TunerHeader: View {
                 .frame(height: 17)
                 .accessibilityLabel("Maudite Machine")
             Text("Tuner").font(.jak(13, .bold)).foregroundStyle(appearance.accent)
-            CPUBadge()
+            CPUBadge().headerControl()
             Spacer()
             if mode.decks {
                 Button { mode.decks = false } label: { FAGlyph(code: FAI.close, size: 13) }
                     .buttonStyle(HardwareKeyStyle(width: 44, height: 30, corner: 6))
                     .help("Revenir à Tuner")
                     .accessibilityLabel("Revenir à Tuner")
+                    .headerControl()
             }
             Button { showColors.toggle() } label: {
                 FAGlyph(code: 0xf0c9, size: 13)
@@ -192,6 +193,7 @@ struct TunerHeader: View {
                 .buttonStyle(HardwareKeyStyle(width: 44, height: 30, corner: 6))
                 .help("Paramètres")
                 .accessibilityLabel("Paramètres")
+                .headerControl()
                 .popover(isPresented: $showColors, arrowEdge: .bottom) { SettingsMenu(close: { showColors = false }).environmentObject(appearance).frame(width: 340) }
             if !mode.decks {
             HStack(spacing: 6) {
@@ -202,10 +204,12 @@ struct TunerHeader: View {
             .background(RoundedRectangle(cornerRadius: 7).fill(Color(white: 0.05)))
             .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color(white: 0.16), lineWidth: 1))
             .frame(width: 240)
+            .headerControl()
             }
         }
         .padding(.leading, 86).padding(.trailing, 16)
         .frame(height: 46)
+        .headerZoomBar()   // double-clic : agrandir / réduire la fenêtre
         .background(Color(white: 0.035))
     }
 }
