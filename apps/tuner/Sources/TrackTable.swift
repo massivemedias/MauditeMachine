@@ -186,22 +186,14 @@ struct TrackTable<MenuContent: View>: View {
     }
 }
 
-/// Titre "Artiste - Titre" : chaque nom d'artiste est cliquable (ouvre sa page), le titre reste du texte.
+/// Titre "Artiste - Titre" en texte simple.
 struct TitleCell: View {
     let line: TrackLine
     let color: Color
     var body: some View {
-        let parts = ArtistNames.splitName(line.title, artist: line.artist)
-        HStack(spacing: 0) {
-            if !parts.artist.isEmpty, line.path != nil {
-                ArtistLinks(artists: parts.artist, font: .jak(13), color: color)
-                    .layoutPriority(1)
-                Text(" - " + parts.title).lineLimit(1).foregroundStyle(color)
-            } else {
-                Text(line.title).lineLimit(1).foregroundStyle(color)
-                    .strikethrough(line.path == nil, color: Theme.muted.opacity(0.5))
-            }
-        }
+        // Mika (21 déc.) : pas de liens d'artistes dans les listes, texte simple (clic droit > Voir l'artiste)
+        Text(line.title).lineLimit(1).foregroundStyle(color)
+            .strikethrough(line.path == nil, color: Theme.muted.opacity(0.5))
     }
 }
 
