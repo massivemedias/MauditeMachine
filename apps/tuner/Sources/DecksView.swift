@@ -32,8 +32,9 @@ enum DecksUI {
 
 private let OY: CGFloat = 85
 private let kFaceW: CGFloat = 1828, kFaceH: CGFloat = 945
-/// Hauteur ajoutée aux écrans au maximum (unités de la face).
-private let kMaxExtra: CGFloat = 900
+/// Fenêtre plus haute que la face : une bande d'ondes parallèles A / B (comme Rekordbox ou Serato) prend le surplus
+/// au-dessus des platines, entre ces deux hauteurs (unités de la face). Sous le minimum : face centrée.
+private let kBandMin: CGFloat = 110, kBandMax: CGFloat = 380
 private let kDeckW: CGFloat = 580, kMixW: CGFloat = 620, kMixX: CGFloat = 604
 private let kDeckX: [CGFloat] = [16, kMixX + kMixW + 8]
 private let kPanelTop: CGFloat = 92, kPanelBottom: CGFloat = 1022
@@ -382,14 +383,7 @@ private func clock(_ s0: Double, tenths: Bool = false) -> String {
 // MARK: - Géométrie (PluginEditor.cpp)
 
 private enum G {
-    /// Fenêtre plus haute que la face : les écrans des platines grandissent de `ext`,
-    /// tout ce qui est dessous (platines) ou sous les effets (table) descend de `sh`.
-    static var ext: CGFloat = 0, sh: CGFloat = 0
-    /// Lignes de coupe (unités de la face) : sous l'écran des platines, entre les effets et les tranches de la table.
-    static let cutDeck: CGFloat = 458 - OY, cutMix: CGFloat = 325 - OY
-    /// Colonnes : platine A | table | platine B.
-    static let colMix: ClosedRange<CGFloat> = (kDeckX[0] + kDeckW + kMixX) / 2 ... (kMixX + kMixW + kDeckX[1]) / 2
-    static func screenBox(_ d: Int) -> CGRect { R(X(d, 24), 132, 532, 318 + ext) }
+    static func screenBox(_ d: Int) -> CGRect { R(X(d, 24), 132, 532, 318) }
     static func tabPill(_ d: Int, _ tab: Int) -> CGRect {
         switch tab {
         case 0: return R(X(d, 58), 142, 88, 28)
@@ -401,25 +395,24 @@ private enum G {
         }
     }
     static func searchBox(_ d: Int) -> CGRect { R(X(d, 34), 178, 298, 28) }
-    static func listBox(_ d: Int) -> CGRect { R(X(d, 26), 214, 528, 232 + ext) }
+    static func listBox(_ d: Int) -> CGRect { R(X(d, 26), 214, 528, 232) }
     static let rowH: CGFloat = 46
     static func backBtn(_ d: Int) -> CGRect { R(X(d, 34), 140, 76, 56) }
-    static func waveBox(_ d: Int) -> CGRect { R(X(d, 26), 206, 528, 150 + ext) }
-    static func overBox(_ d: Int) -> CGRect { R(X(d, 26), 366 + ext, 528, 54) }
-    static func zoomBtn(_ d: Int, _ i: Int) -> CGRect { R(X(d, i == 0 ? 444 : 522), 426 + ext, 30, 20) }
-    static func hotPad(_ d: Int, _ i: Int) -> CGRect { R(X(d, 37 + CGFloat(i) * 130), 466 + sh, 116, 58) }
-    static func loopPad(_ d: Int, _ i: Int) -> CGRect { R(X(d, 37 + CGFloat(i) * 64), 554 + sh, 56, 40) }
-    static func smplPad(_ d: Int, _ i: Int) -> CGRect { R(X(d, 305 + CGFloat(i) * 78), 554 + sh, 70, 40) }
-    static func recPad(_ d: Int) -> CGRect { R(X(d, 473), 554 + sh, 70, 40) }
-    static func bendPad(_ d: Int, _ i: Int) -> CGRect { R(X(d, 34 + CGFloat(i) * 62), 630 + sh, 56, 40) }
-    static func cueC(_ d: Int) -> CGPoint { CGPoint(x: X(d, 82), y: 762 - OY + sh) }
-    static func playC(_ d: Int) -> CGPoint { CGPoint(x: X(d, 82), y: 910 - OY + sh) }
+    static func waveBox(_ d: Int) -> CGRect { R(X(d, 26), 206, 528, 150) }
+    static func overBox(_ d: Int) -> CGRect { R(X(d, 26), 366, 528, 54) }
+    static func zoomBtn(_ d: Int, _ i: Int) -> CGRect { R(X(d, i == 0 ? 444 : 522), 426, 30, 20) }
+    static func hotPad(_ d: Int, _ i: Int) -> CGRect { R(X(d, 37 + CGFloat(i) * 130), 466, 116, 58) }
+    static func loopPad(_ d: Int, _ i: Int) -> CGRect { R(X(d, 37 + CGFloat(i) * 64), 554, 56, 40) }
+    static func smplPad(_ d: Int, _ i: Int) -> CGRect { R(X(d, 305 + CGFloat(i) * 78), 554, 70, 40) }
+    static func recPad(_ d: Int) -> CGRect { R(X(d, 473), 554, 70, 40) }
+    static func bendPad(_ d: Int, _ i: Int) -> CGRect { R(X(d, 34 + CGFloat(i) * 62), 630, 56, 40) }
+    static func cueC(_ d: Int) -> CGPoint { CGPoint(x: X(d, 82), y: 762 - OY) }
+    static func playC(_ d: Int) -> CGPoint { CGPoint(x: X(d, 82), y: 910 - OY) }
     static let cueR: CGFloat = 46
-    static func jogC(_ d: Int) -> CGPoint { CGPoint(x: X(d, 290), y: 820 - OY + sh) }
+    static func jogC(_ d: Int) -> CGPoint { CGPoint(x: X(d, 290), y: 820 - OY) }
     static func pitchX(_ d: Int) -> CGFloat { X(d, 500) }
-    static var pitchTop: CGFloat { 690 - OY + sh }
-    static var pitchBot: CGFloat { 890 - OY + sh }
-    static func pitchPad(_ d: Int, _ i: Int) -> CGRect { R(X(d, 428 + CGFloat(i) * 62), 940 + sh, 56, 40) }
+    static let pitchTop: CGFloat = 690 - OY, pitchBot: CGFloat = 890 - OY
+    static func pitchPad(_ d: Int, _ i: Int) -> CGRect { R(X(d, 428 + CGFloat(i) * 62), 940, 56, 40) }
     static let fxScreen = R(MX(30), 134, 300, 84)
     static func timeBtn(_ i: Int) -> CGRect { R(MX(344 + CGFloat(i) * 44), 162, 40, 28) }
     static let fxR: CGFloat = 29
@@ -459,7 +452,7 @@ private struct DeckSnap {
 
 final class DecksFaceView: NSView, NSTextFieldDelegate {
     private enum Hit { case none, knob, fader, pitch, jog, jogCentre, cue, bend, pitchPad, list, tab, hotCue, loop, sampler, recDeck, recMix, time, fxTo,
-                       machines, sync, play, back, overview, wave, zoom, looperBars, looperPad }
+                       machines, sync, play, back, overview, wave, zoom, looperBars, looperPad, lane }
     private enum Param: Equatable { case gain(Int), hi(Int), mid(Int), low(Int), filter(Int), fader(Int), master, fx(Int), looperLevel, pitch(Int), fxTo }
     private struct Target {
         var type = Hit.none, param: Param?, deck = -1, index = -1
@@ -475,6 +468,10 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
     private var background: CGImage?
     private var bgKey = CGSize.zero
     private var scale: CGFloat = 1, origin = CGPoint.zero
+    /// Hauteur de la bande d'ondes parallèles (0 = pas de bande), et secondes réelles montrées par ses deux lignes.
+    private var band: CGFloat = 0
+    private var laneZoom = 12.0
+    private var faceH: CGFloat { kFaceH + band }
     private var search: [NSTextField] = []
     private var tabs = (0..<2).map { UserDefaults.standard.integer(forKey: "decksTab\($0)") }, scroll = [0, 0], keysOn = [false, false], browsing = [false, false], zoom = [8.0, 8.0]
     private var lastTrack: [ObjectIdentifier?] = [nil, nil]
@@ -527,12 +524,11 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
 
     override func layout() {
         super.layout()
-        // fenêtre plus haute que la face : la largeur fixe l'échelle et le surplus de hauteur va aux écrans
+        // la largeur fixe l'échelle ; le surplus de hauteur devient la bande d'ondes parallèles
         let sw = bounds.width / kFaceW, sh = bounds.height / kFaceH
         scale = max(0.1, min(sw, sh))
-        let extra = sh > sw ? min(kMaxExtra, max(0, bounds.height / scale - kFaceH)) : 0
-        let dy = (extra * 2).rounded() / 2
-        if dy != G.ext { G.ext = dy; G.sh = dy }
+        let extra = sh > sw ? bounds.height / scale - kFaceH : 0
+        band = extra >= kBandMin ? (min(extra, kBandMax) * 2).rounded() / 2 : 0
         origin = CGPoint(x: (bounds.width - kFaceW * scale) / 2, y: (bounds.height - faceH * scale) / 2)
         for d in 0..<2 {
             let b = G.searchBox(d).insetBy(dx: 2, dy: 2)
@@ -541,19 +537,25 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             search[d].font = font
             search[d].placeholderAttributedString = NSAttributedString(string: "Search", attributes: [
                 .font: font, .foregroundColor: NSColor(cgColor: argb(0xff77736c)) ?? .gray])
-            search[d].frame = CGRect(x: origin.x + (b.minX + 10) * scale, y: origin.y + b.midY * scale - h / 2,
+            search[d].frame = CGRect(x: origin.x + (b.minX + 10) * scale, y: origin.y + (b.midY + band) * scale - h / 2,
                                      width: (b.width - 14) * scale, height: h)
         }
     }
-    private var faceH: CGFloat { kFaceH + G.ext }
-    /// Point de la vue -> unités de la face. Platines : écran agrandi et commandes décalées sont déjà dans G.
-    /// Table : sous la coupe, on remonte du décalage (la bande vide de la coupe colle à la coupe).
-    private func face(_ p: NSPoint) -> CGPoint {
-        var f = CGPoint(x: (p.x - origin.x) / scale, y: (p.y - origin.y) / scale)
-        if G.sh > 0 && G.colMix.contains(f.x) && f.y >= G.cutMix {
-            f.y = f.y >= G.cutMix + G.sh ? f.y - G.sh : G.cutMix - 0.5
-        }
-        return f
+    /// Point de la vue -> unités de la face (la bande d'ondes est au-dessus, en y négatif).
+    private func face(_ p: NSPoint) -> CGPoint { CGPoint(x: (p.x - origin.x) / scale, y: (p.y - origin.y) / scale - band) }
+
+    // MARK: Bande d'ondes parallèles
+
+    private var bandPanel: CGRect { CGRect(x: 16, y: -band + 7, width: kFaceW - 32, height: band - 8) }
+    private var bandScreen: CGRect { bandPanel.insetBy(dx: 34, dy: 14) }
+    private static let laneInfoW: CGFloat = 170
+    private func lane(_ d: Int) -> CGRect {
+        let sb = bandScreen, lh = (sb.height - 1) / 2
+        return CGRect(x: sb.minX, y: sb.minY + CGFloat(d) * (lh + 1), width: sb.width, height: lh)
+    }
+    private func laneWave(_ d: Int) -> CGRect {
+        let l = lane(d)
+        return CGRect(x: l.minX + Self.laneInfoW, y: l.minY + 3, width: l.width - Self.laneInfoW - 6, height: l.height - 6)
     }
 
     // MARK: Lecture de l'état
@@ -653,17 +655,19 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         if background == nil || bgKey != key { background = renderBackground(px); bgKey = key }
         c.saveGState()
         c.translateBy(x: origin.x, y: origin.y); c.scaleBy(x: scale, y: scale)
+        c.translateBy(x: 0, y: band)
         let p = Pen(c: c)
         if let bg = background {
             c.saveGState(); c.interpolationQuality = .high
-            c.translateBy(x: 0, y: faceH); c.scaleBy(x: 1, y: -1)
+            c.translateBy(x: 0, y: kFaceH); c.scaleBy(x: 1, y: -1)
             c.draw(bg, in: CGRect(x: 0, y: 0, width: kFaceW, height: faceH))
             c.restoreGState()
         }
+        if band > 0 { for d in 0..<2 { paintLane(p, d) } }
         for d in 0..<2 { paintScreen(p, d); paintDeckControls(p, d) }
         paintMixer(p)
         if dropHighlight >= 0 {
-            let r = dropHighlight == 2 ? R(kMixX, kPanelTop, kMixW, kPanelBottom - kPanelTop + G.ext) : R(kDeckX[dropHighlight], kPanelTop, kDeckW, kPanelBottom - kPanelTop + G.ext)
+            let r = dropHighlight == 2 ? R(kMixX, kPanelTop, kMixW, kPanelBottom - kPanelTop) : R(kDeckX[dropHighlight], kPanelTop, kDeckW, kPanelBottom - kPanelTop)
             p.fillRound(r, 8, Col.orange.a(0.10))
             p.strokeRound(r.insetBy(dx: 2, dy: 2), 8, Col.orange, 3)
             p.text(dropHighlight == 2 ? "LOAD A FREE DECK" : (dropHighlight == 0 ? "LOAD DECK A" : "LOAD DECK B"), r.midX, r.midY, 30, 700, Col.orange, .center, 0.2)
@@ -677,8 +681,9 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         guard w > 0, h > 0, let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
                                               space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         c.translateBy(x: 0, y: CGFloat(h)); c.scaleBy(x: px, y: -px)
+        c.translateBy(x: 0, y: band)
         let g = Pen(c: c)
-        g.radial(kFaceW / 2, faceH * 0.4, hypot(kFaceW / 2, faceH * 0.6), [argb(0xff121110), argb(0xff040404)], [0, 1])
+        g.radial(kFaceW / 2, -band + faceH * 0.4, hypot(kFaceW / 2, faceH * 0.6), [argb(0xff121110), argb(0xff040404)], [0, 1])
         func panel(_ r: CGRect, _ img: String) {
             for i in stride(from: 6, through: 1, by: -1) {
                 let k = CGFloat(i)
@@ -691,23 +696,43 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             g.strokeRound(r.insetBy(dx: -0.7, dy: -0.7), 7.5, argb(0xff000000), 1.4)
         }
         let labelC = Col.label
-        let dy = G.ext
-        // les plaques et les écrans des platines, à leur taille agrandie
-        for d in 0..<2 {
-            panel(R(kDeckX[d], kPanelTop, kDeckW, kPanelBottom - kPanelTop + dy), "panel-deck.jpg")
-            let sb = G.screenBox(d)
+        if band > 0 {
+            // la bande : une plaque sur toute la largeur (matière à l'échelle, jamais déformée), un écran, deux lignes
+            let r = bandPanel
+            for i in stride(from: 6, through: 1, by: -1) {
+                let k = CGFloat(i)
+                g.fillRound(r.offsetBy(dx: 0, dy: 3 + k * 1.6).insetBy(dx: -k * 1.8, dy: -k * 1.8), 8 + k * 1.8, argb(0x18000000))
+            }
+            c.saveGState()
+            c.addPath(CGPath(roundedRect: r, cornerWidth: 7, cornerHeight: 7, transform: nil)); c.clip()
+            if let img = Art.img("panel-deck.jpg") {
+                let k = r.width / CGFloat(img.width)
+                g.image("panel-deck.jpg", CGRect(x: r.minX, y: r.minY, width: r.width, height: CGFloat(img.height) * k))
+            }
+            c.restoreGState()
+            g.strokeRound(r.insetBy(dx: -0.7, dy: -0.7), 7.5, argb(0xff000000), 1.4)
+            g.screw(r.minX + 14, r.minY + 14); g.screw(r.maxX - 14, r.minY + 14)
+            g.screw(r.minX + 14, r.maxY - 14); g.screw(r.maxX - 14, r.maxY - 14)
+            let sb = bandScreen
             g.recess(sb.insetBy(dx: -7, dy: -7), 7)
             g.fillRound(sb.insetBy(dx: -6, dy: -6), 6, argb(0xff0b0b0b))
             g.fillRound(sb, 3, Col.screen)
+            g.fill(CGRect(x: sb.minX, y: lane(0).maxY, width: sb.width, height: 1), Col.faint)
+            for d in 0..<2 {
+                let l = lane(d)
+                g.fill(CGRect(x: l.minX + Self.laneInfoW - 8, y: l.minY + 6, width: 1, height: l.height - 12), Col.faint)
+            }
         }
-        panel(R(kMixX, kPanelTop, kMixW, kPanelBottom - kPanelTop + dy), "panel-mixer.jpg")
-        // le reste en deux bandes : au-dessus des coupes tel quel, en dessous décalé de dy
-        func statics() {
         for d in 0..<2 {
+            panel(R(kDeckX[d], kPanelTop, kDeckW, kPanelBottom - kPanelTop), "panel-deck.jpg")
             g.screw(X(d, 14), 105 - OY); g.screw(X(d, kDeckW - 14), 105 - OY)
             g.screw(X(d, 14), 1008 - OY); g.screw(X(d, kDeckW - 14), 1008 - OY)
             g.text(d == 0 ? "DECK A" : "DECK B", X(d, 46), 112 - OY, 26, 700, Col.title, .left, 0.26)
             g.logo(X(d, 520), 99 - OY, 26, argb(0xffd6d0c4))
+            let sb = G.screenBox(d)
+            g.recess(sb.insetBy(dx: -7, dy: -7), 7)
+            g.fillRound(sb.insetBy(dx: -6, dy: -6), 6, argb(0xff0b0b0b))
+            g.fillRound(sb, 3, Col.screen)
             g.bracket(X(d, 37), X(d, 543), 538 - OY, "HOT CUE   (SHIFT + CLICK : CLEAR)")
             g.bracket(X(d, 37), X(d, 285), 608 - OY, "LOOP")
             g.bracket(X(d, 305), X(d, 453), 608 - OY, "SAMPLER")
@@ -735,6 +760,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             g.image("jog.png", CGRect(x: j.x - 132, y: j.y - 132, width: 264, height: 264))
         }
         // la table
+        panel(R(kMixX, kPanelTop, kMixW, kPanelBottom - kPanelTop), "panel-mixer.jpg")
         g.screw(kMixX + 14, 105 - OY); g.screw(kMixX + kMixW - 14, 105 - OY)
         g.screw(kMixX + 14, 1008 - OY); g.screw(kMixX + kMixW - 14, 1008 - OY)
         g.text("MIXER", MX(40), 112 - OY, 26, 700, Col.title, .left, 0.26)
@@ -790,26 +816,6 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         g.text("BOTH DECKS", G.machinesC.x, 878 - OY, 11, 700, Col.orange, .center, 0.2)
         g.text("SYNC", G.syncC.x, 878 - OY, 11, 700, Col.orange, .center, 0.2)
         g.text("BOTH DECKS", G.syncC.x, 892 - OY, 8.5, 700, Col.grey, .center, 0.2)
-        }
-        let sh0 = G.sh
-        G.sh = 0
-        defer { G.sh = sh0 }
-        let a = G.colMix.lowerBound, b = G.colMix.upperBound, big: CGFloat = 4000
-        for band in 0..<(dy > 0 ? 2 : 1) {
-            c.saveGState()
-            if band == 0 && dy > 0 {
-                c.clip(to: [CGRect(x: -100, y: -100, width: a + 100, height: G.cutDeck + 100),
-                            CGRect(x: a, y: -100, width: b - a, height: G.cutMix + 100),
-                            CGRect(x: b, y: -100, width: big, height: G.cutDeck + 100)])
-            } else if band == 1 {
-                c.translateBy(x: 0, y: dy)
-                c.clip(to: [CGRect(x: -100, y: G.cutDeck, width: a + 100, height: big),
-                            CGRect(x: a, y: G.cutMix, width: b - a, height: big),
-                            CGRect(x: b, y: G.cutDeck, width: big, height: big)])
-            }
-            statics()
-            c.restoreGState()
-        }
         return c.makeImage()
     }
 
@@ -881,30 +887,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         g.text(Pen.fit(sub, x1 - 150 - tx, 14, 500), tx, l2, 14, 500, Col.dim)
 
         // la forme d'onde qui défile
-        let wbx = G.waveBox(d)
-        let win = zoom[d], t0 = pos - win / 2, t1 = pos + win / 2, pxs = Double(wbx.width) / win
-        func xAt(_ sec: Double) -> CGFloat { wbx.minX + CGFloat((sec - t0) * pxs) }
-        if s.loopS >= 0 && s.loopE > s.loopS {
-            let a = max(wbx.minX, xAt(s.loopS)), e = min(wbx.maxX, xAt(s.loopE))
-            if e > a { g.fill(CGRect(x: a, y: wbx.minY, width: e - a, height: wbx.height), Col.orange.a(0.16)) }
-        }
-        if t.bpm > 0 {
-            let beat = 60 / t.bpm
-            let b0 = Int(floor((t0 - t.firstBeat) / beat)), b1 = Int(ceil((t1 - t.firstBeat) / beat))
-            if b1 >= b0 {
-                for bb in b0...b1 {
-                    let sec = t.firstBeat + Double(bb) * beat
-                    if sec < 0 { continue }
-                    let bar = ((bb % 4) + 4) % 4 == 0
-                    g.fill(CGRect(x: xAt(sec) - 0.5, y: wbx.minY, width: bar ? 1.4 : 1, height: wbx.height), bar ? argb(0x55f6f1e7) : argb(0x1ff6f1e7))
-                }
-            }
-        }
-        g.bars(wbx, t, t0, t1, 110, played: pos)
-        marker(g, wbx, xAt(s.cue), Col.yellow, "")
-        for i in 0..<4 where s.hot[i] >= 0 { marker(g, wbx, xAt(s.hot[i]), Col.orange, "\(i + 1)") }
-        g.fill(CGRect(x: wbx.midX - 2.5, y: wbx.minY, width: 5, height: wbx.height), Col.black.a(0.85))
-        g.fill(CGRect(x: wbx.midX - 1, y: wbx.minY, width: 2, height: wbx.height), Col.white)
+        paintWave(g, s, t, G.waveBox(d), zoom[d], 110)
 
         // la piste entière
         let ob = G.overBox(d)
@@ -922,15 +905,64 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         g.fill(CGRect(x: px - 1, y: ob.minY, width: 2, height: ob.height), Col.white)
         g.c.setStrokeColor(Col.faint); g.c.setLineWidth(1); g.c.stroke(ob.insetBy(dx: 0.5, dy: 0.5))
         let el = clock(pos, tenths: true)
-        let we = g.tab(el, X(d, 30), 437 - OY + G.ext, 12, 600, Col.dim)
-        g.tab("/ " + clock(t.lengthSec), X(d, 30) + we + 6, 437 - OY + G.ext, 12, 600, Col.dim)
+        let we = g.tab(el, X(d, 30), 437 - OY, 12, 600, Col.dim)
+        g.tab("/ " + clock(t.lengthSec), X(d, 30) + we + 6, 437 - OY, 12, 600, Col.dim)
         for i in 0..<2 {
             let zb = G.zoomBtn(d, i)
             g.strokeRound(zb.insetBy(dx: 0.5, dy: 0.5), 4, Col.faint, 1)
             g.fill(CGRect(x: zb.midX - 5, y: zb.midY - 0.8, width: 10, height: 1.6), Col.bone)
             if i == 1 { g.fill(CGRect(x: zb.midX - 0.8, y: zb.midY - 5, width: 1.6, height: 10), Col.bone) }
         }
-        g.tab("\(Int(win.rounded()))s", X(d, 498), 437 - OY + G.ext, 12, 600, Col.dim, .center)
+        g.tab("\(Int(zoom[d].rounded()))s", X(d, 498), 437 - OY, 12, 600, Col.dim, .center)
+    }
+
+    /// L'onde qui défile, la tête de lecture au centre : grille des temps, boucle, CUE et hot cues.
+    /// `win` = secondes du morceau montrées dans `wbx`.
+    private func paintWave(_ g: Pen, _ s: DeckSnap, _ t: DeckTrack, _ wbx: CGRect, _ win: Double, _ count: Int) {
+        let pos = s.pos, t0 = pos - win / 2, t1 = pos + win / 2, pxs = Double(wbx.width) / win
+        func xAt(_ sec: Double) -> CGFloat { wbx.minX + CGFloat((sec - t0) * pxs) }
+        if s.loopS >= 0 && s.loopE > s.loopS {
+            let a = max(wbx.minX, xAt(s.loopS)), e = min(wbx.maxX, xAt(s.loopE))
+            if e > a { g.fill(CGRect(x: a, y: wbx.minY, width: e - a, height: wbx.height), Col.orange.a(0.16)) }
+        }
+        if t.bpm > 0 {
+            let beat = 60 / t.bpm
+            let b0 = Int(floor((t0 - t.firstBeat) / beat)), b1 = Int(ceil((t1 - t.firstBeat) / beat))
+            if b1 >= b0 {
+                for bb in b0...b1 {
+                    let sec = t.firstBeat + Double(bb) * beat
+                    if sec < 0 { continue }
+                    let bar = ((bb % 4) + 4) % 4 == 0
+                    g.fill(CGRect(x: xAt(sec) - 0.5, y: wbx.minY, width: bar ? 1.4 : 1, height: wbx.height), bar ? argb(0x55f6f1e7) : argb(0x1ff6f1e7))
+                }
+            }
+        }
+        g.bars(wbx, t, t0, t1, count, played: pos)
+        marker(g, wbx, xAt(s.cue), Col.yellow, "")
+        for i in 0..<4 where s.hot[i] >= 0 { marker(g, wbx, xAt(s.hot[i]), Col.orange, "\(i + 1)") }
+        g.fill(CGRect(x: wbx.midX - 2.5, y: wbx.minY, width: 5, height: wbx.height), Col.black.a(0.85))
+        g.fill(CGRect(x: wbx.midX - 1, y: wbx.minY, width: 2, height: wbx.height), Col.white)
+    }
+
+    /// Une ligne de la bande d'ondes parallèles : même échelle de temps réel pour A et B (le pitch compte),
+    /// pour caler les temps à l'œil.
+    private func paintLane(_ g: Pen, _ d: Int) {
+        let s = snaps[d], l = lane(d), wb = laneWave(d)
+        let cy = l.midY, x0 = l.minX + 16, big = l.height >= 46
+        g.text(d == 0 ? "A" : "B", x0, big ? cy - 9 : cy, 21, 800, Col.orange)
+        guard let t = s.track else {
+            g.text(s.loading ? "LOADING..." : "NO TRACK", wb.minX + 10, cy, 12, 700, argb(0xff6d6963), .left, 0.16)
+            return
+        }
+        let bpm = t.bpm > 0 ? String(format: "%.1f", t.bpm * s.pf) : "--.-"
+        g.tab(bpm, x0 + 28, big ? cy - 9 : cy, 17, 700, Col.bone)
+        if big {
+            g.tab("-" + clock(t.lengthSec - s.pos), x0, cy + 13, 12, 600, s.playing ? Col.yellow : Col.dim)
+            if !t.key.isEmpty { g.tab(t.key, x0 + 92, cy + 13, 12, 500, Col.dim) }
+        }
+        g.c.saveGState(); g.c.clip(to: wb)
+        paintWave(g, s, t, wb, laneZoom * s.pf, max(60, Int(wb.width / 5)))
+        g.c.restoreGState()
     }
 
     private func paintList(_ g: Pen, _ d: Int) {
@@ -1062,9 +1094,6 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         for i in 0..<6 { g.pad(G.timeBtn(i), i == ti ? 1 : 0) }
         for i in 0..<7 { let k = G.fxKnobC(i); g.knobSmall(k.x, k.y, G.fxR, CGFloat(mix.fx[i])) }
         g.selector(G.fxToC.x, G.fxToC.y, 30, G.fxToAngle(mix.fxTo))
-        // sous la coupe : les tranches, le master et le looper descendent avec le bas de la fenêtre
-        g.c.saveGState(); defer { g.c.restoreGState() }
-        g.c.translateBy(x: 0, y: G.sh)
         for c in 0..<2 {
             let vals = [mix.gain[c], mix.hi[c], mix.mid[c], mix.low[c], mix.filter[c]]
             for r in 0..<5 { g.knob(kChX[c], G.knobY(r), G.knobR(r), CGFloat(vals[r]), orange: r == 4) }
@@ -1131,6 +1160,10 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
 
     private func findTarget(_ p: CGPoint) -> Target {
         var t = Target()
+        if p.y < 0 {
+            if band > 0 { for d in 0..<2 where laneWave(d).contains(p) && snaps[d].track != nil { t.deck = d; t.type = .lane; return t } }
+            return t
+        }
         for d in 0..<2 {
             t.deck = d
             if G.screenBox(d).contains(p) {
@@ -1323,7 +1356,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         case .back: browsing[d] = true; scroll[d] = 0
         case .overview: seekOverview(d, p)
         case .zoom: zoom[d] = max(2, min(32, zoom[d] * (t.index == 0 ? 2 : 0.5)))
-        case .wave: drag.startValue = p.x
+        case .wave, .lane: drag.startValue = p.x
         default: break
         }
         tick()
@@ -1354,6 +1387,11 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         case .overview: seekOverview(t.deck, p)
         case .wave:
             let secPerPx = zoom[t.deck] / Double(G.waveBox(t.deck).width)
+            let dt = -Double(p.x - t.startValue) * secPerPx
+            drag.startValue = p.x
+            eng.locked { eng.decks[t.deck].jogPending += dt / DeckCore.secPerRev }
+        case .lane:
+            let secPerPx = laneZoom * snaps[t.deck].pf / Double(laneWave(t.deck).width)
             let dt = -Double(p.x - t.startValue) * secPerPx
             drag.startValue = p.x
             eng.locked { eng.decks[t.deck].jogPending += dt / DeckCore.secPerRev }
@@ -1392,6 +1430,8 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
                 let d = t.deck
                 if p.x < G.listBox(d).minX + RBG.leftW { rbScrollP[d] += steps } else { rbScrollT[d] += steps }
             } else { scroll[t.deck] += steps }
+        } else if t.type == .lane {
+            if abs(dy) > 0.3 { laneZoom = max(4, min(32, laneZoom * (dy > 0 ? 0.9 : 1.1))) }
         } else if t.type == .wave || t.type == .overview {
             if abs(dy) > 0.3 { zoom[t.deck] = max(2, min(32, zoom[t.deck] * (dy > 0 ? 0.9 : 1.1))) }
         } else if let prm = t.param, t.type != .fxTo {
