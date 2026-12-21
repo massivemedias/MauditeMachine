@@ -249,7 +249,7 @@ struct USBExportSheet: View {
             }
 
             HStack {
-                Text("PLAYLISTS").font(.system(size: 11, weight: .bold)).tracking(2).foregroundStyle(Theme.muted)
+                Text("PLAYLISTS").font(.jak(11, .bold)).tracking(2).foregroundStyle(Theme.muted)
                 Spacer()
                 Button("Tout") { m.selected = Set(rb.data.playlists.map(\.id)) }.buttonStyle(.plain).foregroundStyle(Theme.yellow)
                 Button("Rien") { m.selected = [] }.buttonStyle(.plain).foregroundStyle(Theme.muted)
@@ -265,9 +265,9 @@ struct USBExportSheet: View {
 
             // 1. La clé pour les CDJ, écrite par rekordbox
             VStack(alignment: .leading, spacing: 8) {
-                Text("CLÉ POUR CDJ-3000 ET PLATINES PIONEER").font(.system(size: 11, weight: .bold)).tracking(2).foregroundStyle(Theme.muted)
+                Text("CLÉ POUR CDJ-3000 ET PLATINES PIONEER").font(.jak(11, .bold)).tracking(2).foregroundStyle(Theme.muted)
                 Text("Tuner prépare tes playlists (BPM, tonalités, hot cues) et rekordbox écrit la clé au format Pioneer officiel. L'export USB de rekordbox est gratuit, sans abonnement.")
-                    .font(.system(size: 12)).foregroundStyle(Theme.label).fixedSize(horizontal: false, vertical: true)
+                    .font(.jak(12)).foregroundStyle(Theme.label).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
                     Button("PRÉPARER") { if m.writeXML() != nil { m.openRekordbox() } }
                         .buttonStyle(HardwareKeyStyle(lit: true, width: 120, height: 36, corner: 6))
@@ -277,13 +277,13 @@ struct USBExportSheet: View {
                     }
                 }
                 Text("Dans rekordbox : Préférences > Avancé > Base de données > rekordbox xml > Bibliothèque importée = ~/Music/Tuner/rekordbox.xml, puis dans l'arbre « rekordbox xml > Tuner », clic droit sur une playlist > Exporter la playlist vers la clé.")
-                    .font(.system(size: 11)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.jak(11)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(12).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 8))
 
             // 2. Secours en dossiers
             VStack(alignment: .leading, spacing: 8) {
-                Text("COPIE DE SECOURS EN DOSSIERS").font(.system(size: 11, weight: .bold)).tracking(2).foregroundStyle(Theme.muted)
+                Text("COPIE DE SECOURS EN DOSSIERS").font(.jak(11, .bold)).tracking(2).foregroundStyle(Theme.muted)
                 HStack(spacing: 10) {
                     Picker("Clé", selection: $m.volume) {
                         if m.volumes.isEmpty { Text("Aucune clé branchée").tag(URL?.none) }
@@ -301,13 +301,13 @@ struct USBExportSheet: View {
                     }
                 }
                 Text("Les fichiers vont dans TUNER/<playlist>/ sur la clé, numérotés dans l'ordre, avec une playlist .m3u8. Lecture en mode dossier sur toutes les platines, sans hot cues.")
-                    .font(.system(size: 11)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.jak(11)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 if m.busy { ProgressView(value: m.progress).tint(Theme.red) }
             }
             .padding(12).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 8))
 
             if !m.status.isEmpty {
-                Text(m.status).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.yellow).lineLimit(2)
+                Text(m.status).font(.jak(12, .medium)).foregroundStyle(Theme.yellow).lineLimit(2)
             }
         }
         .padding(22)

@@ -14,7 +14,7 @@ struct RadiosView: View {
                     PageTitle("RADIOS", size: 14)
                     Spacer()
                     LabeledKey(legend: "Ajouter une radio", width: 70, height: 46, action: { adding = true }) {
-                        Image(systemName: "plus").font(.system(size: 15, weight: .bold))
+                        Image(systemName: "plus").font(.jak(15, .bold))
                     }
                 }
                 LazyVGrid(columns: cols, spacing: 14) {
@@ -33,7 +33,7 @@ struct RadiosView: View {
                     }
                 }
                 Text("Astuce : colle l'URL directe du flux (.mp3, .aac, .m3u8, .pls). Clic droit sur une radio pour la supprimer.")
-                    .font(.callout).foregroundStyle(Theme.muted)
+                    .font(.jak(12)).foregroundStyle(Theme.muted)
             }
             .padding(24)
         }
@@ -48,14 +48,14 @@ struct RadioCard: View {
         VStack(alignment: .leading, spacing: 10) {
             ZStack(alignment: .topTrailing) {
                 RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.06))
-                    .overlay(Text(initials).font(.system(size: 20, weight: .bold)).foregroundStyle(active ? Theme.yellow : .secondary))
+                    .overlay(Text(initials).font(.jak(20, .bold)).foregroundStyle(active ? Theme.yellow : .secondary))
                 Circle().fill(active ? Theme.red : Color(white: 0.2)).frame(width: 6, height: 6)
                     .shadow(color: active ? Theme.red : .clear, radius: 4).padding(8)
             }
             .frame(height: 70)
             Text(radio.name).fontWeight(.semibold).lineLimit(1)
             Text(radio.note.isEmpty ? (URL(string: radio.url)?.host ?? radio.url) : radio.note)
-                .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                .font(.jak(11)).foregroundStyle(Theme.muted).lineLimit(1)
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 12).fill(active ? Theme.selected : Theme.card))
@@ -77,7 +77,7 @@ struct AddRadioSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Ajouter une radio").font(.title2.weight(.bold))
+            Text("Ajouter une radio").font(.jak(17, .bold))
             TextField("Nom (ex. Rinse FM)", text: $name)
             TextField("URL du flux (https://...)", text: $url)
             TextField("Ville ou note (facultatif)", text: $note)

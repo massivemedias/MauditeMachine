@@ -121,14 +121,20 @@ private struct Pen {
         c.restoreGState()
     }
 
-    // texte : SF Pro comme la face (taille JUCE = ascendante + descendante)
+    // texte : Plus Jakarta Sans (autrefois SF Pro comme la face) (taille JUCE = ascendante + descendante)
     enum Align { case left, center, right }
     static var fonts: [String: NSFont] = [:]
     static func font(_ size: CGFloat, _ weight: Int, mono: Bool) -> NSFont {
         let key = "\(size)-\(weight)-\(mono)"
         if let f = fonts[key] { return f }
         let w: NSFont.Weight = weight >= 800 ? .heavy : weight >= 700 ? .bold : weight >= 600 ? .semibold : .medium
-        let f = mono ? NSFont.monospacedDigitSystemFont(ofSize: size * 0.838, weight: w) : NSFont.systemFont(ofSize: size * 0.838, weight: w)
+        // Plus Jakarta Sans partout (Mika, 21 déc.) ; chiffres à chasse fixe pour les compteurs
+        var f = NSFont(name: Jakarta.nsName(w), size: size * 0.838) ?? NSFont.systemFont(ofSize: size * 0.838, weight: w)
+        if mono {
+            let d = f.fontDescriptor.addingAttributes([.featureSettings: [[NSFontDescriptor.FeatureKey.typeIdentifier: kNumberSpacingType,
+                                                                          NSFontDescriptor.FeatureKey.selectorIdentifier: kMonospacedNumbersSelector]]])
+            f = NSFont(descriptor: d, size: f.pointSize) ?? f
+        }
         fonts[key] = f
         return f
     }

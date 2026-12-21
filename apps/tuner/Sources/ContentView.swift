@@ -8,6 +8,7 @@ enum Pane: Hashable {
     case folder(String)
     case rekordbox(String)
     case maudite
+    case artist(String)
 }
 
 struct ContentView: View {
@@ -22,6 +23,7 @@ struct ContentView: View {
 
     @ObservedObject private var mode = AppMode.shared
     @ObservedObject private var usb = USBExportModel.shared
+    @ObservedObject private var nav = Nav.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -53,12 +55,18 @@ struct ContentView: View {
         .overlay {
             if dropTargeted {
                 RoundedRectangle(cornerRadius: 14).fill(Theme.yellow.opacity(0.06))
-                    .overlay(Text("DÉPOSE POUR AJOUTER À TUNER").font(.title3.weight(.bold)).tracking(3).foregroundStyle(Theme.yellow))
+                    .overlay(Text("DÉPOSE POUR AJOUTER À TUNER").font(.jak(15, .bold)).tracking(3).foregroundStyle(Theme.yellow))
                     .padding(8).allowsHitTesting(false)
             }
         }
         .onAppear { Covers.shared.startScan() }
         .onChange(of: section) { s in if s != nil { mode.editor = false } }
+        // clic sur un nom d'artiste (barre du bas ou liste) : sa page
+        .onChange(of: nav.artist) { a in
+            guard let a else { return }
+            section = .artist(a)
+            nav.artist = nil
+        }
         // éditeur ouvert : aucune entrée sélectionnée à gauche, un clic sur n'importe laquelle ramène à Tuner
         .onChange(of: mode.editor) { on in if on { section = nil } else if section == nil { section = .music } }
         .sheet(isPresented: $usb.shown) { USBExportSheet().environmentObject(appearance) }
@@ -141,6 +149,8 @@ struct ContentView: View {
             RekordboxPlaylistView(id: id, search: $search)
         case .maudite:
             MauditeMachineView(search: $search)
+        case .artist(let name):
+            ArtistView(name: name, search: $search)
         case .playlist(let id):
             if let p = library.playlists.first(where: { $0.id == id }) {
                 TrackListView(title: p.name, tracks: library.tracks(in: p), playlistID: id, search: $search)
@@ -244,7 +254,7 @@ struct EmptyState: View {
     let text: String
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: "waveform").font(.system(size: 44)).foregroundStyle(Theme.red)
+            Image(systemName: "waveform").font(.jak(44)).foregroundStyle(Theme.red)
             Text(text).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             Button("AJOUTER") { Library.shared.openPanel() }
                 .buttonStyle(HardwareKeyStyle(width: 110, height: 40))

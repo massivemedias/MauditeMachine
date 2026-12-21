@@ -322,13 +322,13 @@ struct MMRow: View {
             }
             .frame(width: 34, height: 34).clipShape(RoundedRectangle(cornerRadius: 3))
             VStack(alignment: .leading, spacing: 1) {
-                Text(release.title).font(.system(size: 14, weight: .medium)).lineLimit(1)
+                Text(release.title).font(.jak(14, .medium)).lineLimit(1)
                     .foregroundStyle(playing ? Theme.yellow : Color.primary)
-                Text("\(release.meta) · \(String(release.year))").font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1)
+                Text("\(release.meta) · \(String(release.year))").font(.jak(11)).foregroundStyle(Theme.muted).lineLimit(1)
             }
             Spacer(minLength: 12)
             source
-            Text(local?.durationText ?? release.duration ?? "").font(.system(size: 12)).monospacedDigit()
+            Text(local?.durationText ?? release.duration ?? "").font(.jak(12)).monospacedDigit()
                 .foregroundStyle(Theme.muted).frame(width: 60, alignment: .trailing)
         }
         .padding(.vertical, 2)

@@ -3,6 +3,7 @@ import SwiftUI
 struct PlayerBar: View {
     @EnvironmentObject var player: Player
     @ObservedObject private var clock = PlayClock.shared
+    @EnvironmentObject var appearance: Appearance
     @State private var bigCover = false
     private let coverSide: CGFloat = 104
 
@@ -39,34 +40,44 @@ struct PlayerBar: View {
             }
             .frame(height: 38)
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.75)))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.06), lineWidth: 1))
+            .background(ScreenGlass(radius: 8))
 
             HStack(alignment: .center, spacing: 12) {
-                // écran : titre / temps, façon écran MM-RYTM
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(titleLine).font(.system(size: 12, weight: .bold)).lineLimit(1)
-                    Text(subtitle).font(.system(size: 10)).foregroundStyle(Theme.muted).lineLimit(1)
-                    HStack(spacing: 8) {
+                // écran : titre, artistes cliquables, temps. Plus de boîte noire (Mika, 21 déc.) :
+                // le texte est posé sur la plaque, en Plus Jakarta Sans
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(heading.title).font(.jak(14, .heavy)).foregroundStyle(Color.white.opacity(0.95)).lineLimit(1)
+                        .help(heading.title)
+                    HStack(spacing: 0) {
+                        if !heading.artist.isEmpty {
+                            ArtistLinks(artists: heading.artist, font: .jak(12, .semibold), color: appearance.accent)
+                                .layoutPriority(1)
+                            if !subtitle.isEmpty {
+                                Text("  ·  ").font(.jak(11)).foregroundStyle(Theme.muted.opacity(0.6))
+                            }
+                        }
+                        Text(subtitle).font(.jak(11)).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
+                    HStack(spacing: 6) {
                         if player.web != nil {
                             Text(formatTime(clock.time)).monospacedDigit()
                             if clock.duration > 0 {
-                                Text("/").foregroundStyle(Theme.muted)
+                                Text("/").foregroundStyle(Theme.muted.opacity(0.6))
                                 Text(formatTime(clock.duration)).monospacedDigit().foregroundStyle(Theme.muted)
                             }
                         } else if player.now?.isLive == true {
-                            Text("EN DIRECT").font(.system(size: 11, weight: .bold)).tracking(1.5).foregroundStyle(Theme.red)
+                            Text("EN DIRECT").font(.jak(11, .heavy)).tracking(1.5).foregroundStyle(appearance.accent)
                         } else {
                             Text(formatTime(player.time)).monospacedDigit()
-                            Text("/").foregroundStyle(Theme.muted)
+                            Text("/").foregroundStyle(Theme.muted.opacity(0.6))
                             Text(formatTime(player.duration)).monospacedDigit().foregroundStyle(Theme.muted)
                         }
                     }
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.jak(12, .bold))
+                    .padding(.top, 2)
                 }
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .frame(width: 280, height: 50, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.85)))
+                .padding(.leading, 4)
+                .frame(width: 300, alignment: .leading)
 
                 Spacer(minLength: 8)
                 HStack(alignment: .center, spacing: 12) {
@@ -98,9 +109,16 @@ struct PlayerBar: View {
         .background(DeckPlate())
     }
 
-    private var titleLine: String {
-        if let w = player.web { return w.artist.isEmpty ? w.title : "\(w.artist) - \(w.title)" }
-        return player.now?.title ?? "RIEN EN LECTURE"
+    /// Titre et artistes séparés : les artistes deviennent des liens vers leur page.
+    private var heading: (artist: String, title: String) {
+        if let w = player.web { return (w.artist, w.title) }
+        guard let n = player.now else { return ("", "RIEN EN LECTURE") }
+        if let id = n.trackID, let t = Library.shared.track(id) {
+            let a = ArtistNames.of(t)
+            let parts = ArtistNames.splitName(t.name, artist: a)
+            return (parts.artist, parts.title)
+        }
+        return ("", n.title)
     }
 
     private var subtitle: String {
@@ -111,13 +129,26 @@ struct PlayerBar: View {
     }
 }
 
+/// Fond des écrans de la barre : verre fumé à peine teinté de la couleur de Tuner, au lieu du noir (Mika, 21 déc.).
+struct ScreenGlass: View {
+    var radius: CGFloat = 8
+    @EnvironmentObject var appearance: Appearance
+    var body: some View {
+        RoundedRectangle(cornerRadius: radius)
+            .fill(LinearGradient(colors: [Color.white.opacity(0.07), Color.white.opacity(0.025)], startPoint: .top, endPoint: .bottom))
+            .overlay(RoundedRectangle(cornerRadius: radius).fill(appearance.accent.opacity(0.05)))
+            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(
+                LinearGradient(colors: [Color.white.opacity(0.14), Color.white.opacity(0.04)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+    }
+}
+
 /// Pochette du morceau web ou Spotify, à gauche de l'écran.
 struct Artwork: View {
     let url: String
     var side: CGFloat = 50
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.85))
+            RoundedRectangle(cornerRadius: 6).fill(Theme.card)
             if let u = URL(string: url), u.scheme == "https" {
                 AsyncImage(url: u) { img in img.resizable().scaledToFill() } placeholder: { Color.clear }
             } else {

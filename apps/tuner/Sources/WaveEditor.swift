@@ -725,7 +725,7 @@ struct WaveEditorView: View {
             }
             if !m.message.isEmpty {
                 HStack(spacing: 10) {
-                    Text(m.message).font(.system(size: 11)).foregroundStyle(Theme.label).lineLimit(2)
+                    Text(m.message).font(.jak(11)).foregroundStyle(Theme.label).lineLimit(2)
                     if m.askPrivacy {
                         Button("Ouvrir les réglages") {
                             if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") { NSWorkspace.shared.open(u) }
@@ -759,10 +759,10 @@ struct WaveEditorView: View {
         HStack(spacing: 10) {
             FAGlyph(code: FAI.wave, size: 15).foregroundStyle(appearance.accent)
             VStack(alignment: .leading, spacing: 2) {
-                Text(m.clip == nil ? "EDITOR" : m.title).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                Text(m.clip == nil ? "EDITOR" : m.title).font(.jak(13, .bold)).lineLimit(1)
                 if let c = m.clip {
                     Text("\(formatTime(c.seconds))  ·  \(String(format: "%g", c.sampleRate / 1000)) kHz" + (m.bpm.map { String(format: "  ·  %.2f BPM", $0) } ?? "  ·  tempo en cours..."))
-                        .font(.system(size: 10)).foregroundStyle(Theme.muted)
+                        .font(.jak(10)).foregroundStyle(Theme.muted)
                 }
             }
             if m.loading { ProgressView().controlSize(.small) }
@@ -771,7 +771,7 @@ struct WaveEditorView: View {
             EdKey(help: "Ouvrir le morceau local en lecture", width: 40, action: { m.openNowPlaying() }) { FAGlyph(code: FAI.music) }
             if m.recording {
                 HStack(spacing: 6) {
-                    Text(formatTime(m.recSeconds)).monospacedDigit().font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.red)
+                    Text(formatTime(m.recSeconds)).monospacedDigit().font(.jak(11, .bold)).foregroundStyle(Theme.red)
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Theme.barIdle)
@@ -802,7 +802,7 @@ struct WaveEditorView: View {
             Text(embedded ? "Clic droit sur un morceau dans Tuner > Ouvrir dans l'Editor, ou glisse un fichier audio ici." : "Choisis un morceau à gauche, ou glisse un fichier audio ici.")
                 .foregroundStyle(Theme.label)
             Text("Pour Spotify, YouTube ou SoundCloud : lance le morceau, appuie sur REC (rond rouge en haut), puis à nouveau pour arrêter.\nL'enregistrement s'ouvre ici, prêt à découper.")
-                .font(.system(size: 11)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                .font(.jak(11)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             HStack(spacing: 10) {
                 Button("OUVRIR") { m.openPanel() }.buttonStyle(HardwareKeyStyle(width: 110, height: 38))
                 Button("REC") { m.toggleRecord() }.buttonStyle(HardwareKeyStyle(lit: m.recording, width: 110, height: 38))
@@ -823,21 +823,21 @@ struct WaveEditorView: View {
                 Divider().frame(height: 26)
                 ForEach([1.0, 2, 4, 8, 16], id: \.self) { n in
                     EdKey(help: "Boucle de \(Int(n)) mesure\(n > 1 ? "s" : "")", width: 32, action: { m.setBars(n) }) {
-                        Text("\(Int(n))").font(.system(size: 12, weight: .bold))
+                        Text("\(Int(n))").font(.jak(12, .bold))
                     }
                 }
-                EdKey(help: "Boucle deux fois plus courte", width: 34, action: { m.scaleSelection(0.5) }) { Text("÷2").font(.system(size: 11, weight: .bold)) }
-                EdKey(help: "Boucle deux fois plus longue", width: 34, action: { m.scaleSelection(2) }) { Text("×2").font(.system(size: 11, weight: .bold)) }
+                EdKey(help: "Boucle deux fois plus courte", width: 34, action: { m.scaleSelection(0.5) }) { Text("÷2").font(.jak(11, .bold)) }
+                EdKey(help: "Boucle deux fois plus longue", width: 34, action: { m.scaleSelection(2) }) { Text("×2").font(.jak(11, .bold)) }
                 EdKey(help: "Décaler la boucle d'un temps vers la gauche", width: 30, action: { m.nudge(-1) }) { FAGlyph(code: FAI.previous, size: 11) }
                 EdKey(help: "Décaler la boucle d'un temps vers la droite", width: 30, action: { m.nudge(1) }) { FAGlyph(code: FAI.next, size: 11) }
                 Spacer(minLength: 8)
                 EdKey(help: "Gauche et droite sur deux lignes", lit: m.stereo, width: 38, action: { m.stereo.toggle() }) {
-                    Text("L/R").font(.system(size: 10, weight: .bold))
+                    Text("L/R").font(.jak(10, .bold))
                 }
                 EdKey(help: "Zoom vertical : agrandir la hauteur de la wave (Option + molette)", lit: m.vzoom > 1.01, width: 34,
                       action: { m.setVZoom(m.vzoom * 2) }) { FAGlyph(code: FAI.expand, size: 11).rotationEffect(.degrees(45)) }
                     .contextMenu { Button("Hauteur normale") { m.setVZoom(1) } }
-                EdKey(help: "Hauteur normale", width: 30, action: { m.setVZoom(1) }) { Text("1:1").font(.system(size: 9, weight: .bold)) }
+                EdKey(help: "Hauteur normale", width: 30, action: { m.setVZoom(1) }) { Text("1:1").font(.jak(9, .bold)) }
                 Divider().frame(height: 26)
                 EdKey(help: "Zoom avant (⌘+, molette ou pince sur la wave)", width: 34, action: { m.zoom(0.5) }) { FAGlyph(code: FAI.zoomIn, size: 12) }
                     .keyboardShortcut("=", modifiers: .command)
@@ -847,7 +847,7 @@ struct WaveEditorView: View {
                 EdKey(help: "Tout le morceau (⌘0)", width: 34, action: { m.zoomAll() }) { FAGlyph(code: FAI.expand, size: 12) }
                     .keyboardShortcut("0", modifiers: .command)
             }
-            Text(m.selectionText).font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.muted)
+            Text(m.selectionText).font(.jak(11, .semibold)).monospacedDigit().foregroundStyle(Theme.muted)
 
             // isolation des parties
             HStack(spacing: 8) {
@@ -855,17 +855,17 @@ struct WaveEditorView: View {
                       lit: m.separating != nil, width: 44, action: { m.separate() }) { FAGlyph(code: FAI.magic) }
                 if let p = m.separating {
                     ProgressView(value: p).frame(width: 160)
-                    Text("\(m.sepStage)... \(Int(p * 100)) %").font(.system(size: 11)).foregroundStyle(Theme.muted)
+                    Text("\(m.sepStage)... \(Int(p * 100)) %").font(.jak(11)).foregroundStyle(Theme.muted)
                 } else if let st = m.stems {
                     ForEach(StemKind.allCases) { k in
                         StemKey(kind: k, on: m.stemOn[k.rawValue], share: st.share[k.rawValue], color: stemColors[k.rawValue]) { solo in
                             m.toggleStem(k.rawValue, solo: solo)
                         }
                     }
-                    Text((m.stemsAI ? "IA  ·  " : "") + "Clic : couper / remettre  ·  Option + clic : solo").font(.system(size: 10)).foregroundStyle(Theme.muted)
+                    Text((m.stemsAI ? "IA  ·  " : "") + "Clic : couper / remettre  ·  Option + clic : solo").font(.jak(10)).foregroundStyle(Theme.muted)
                 } else {
                     Text("Isoler rythmique, basse, voix et mélodie" + (m.selection != nil ? " de la sélection" : ""))
-                        .font(.system(size: 11)).foregroundStyle(Theme.muted)
+                        .font(.jak(11)).foregroundStyle(Theme.muted)
                 }
                 Spacer()
             }
@@ -877,7 +877,7 @@ struct WaveEditorView: View {
                     EdKey(help: "Exporter chaque partie de la boucle dans un WAV à part", width: 44, action: { m.export(separately: true) }) { FAGlyph(code: FAI.cut) }
                 }
                 EdKey(help: "Raccord de boucle fondu (8 ms) : aucun clic au bouclage", lit: m.fade, width: 44, action: { m.fade.toggle(); m.selectionChanged() }) {
-                    Text("XF").font(.system(size: 10, weight: .bold))
+                    Text("XF").font(.jak(10, .bold))
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
@@ -893,20 +893,20 @@ struct WaveEditorView: View {
 
     private var bpmBox: some View {
         HStack(spacing: 4) {
-            Text(m.bpm.map { String(format: "%.2f", $0) } ?? "---").font(.system(size: 13, weight: .bold)).monospacedDigit()
+            Text(m.bpm.map { String(format: "%.2f", $0) } ?? "---").font(.jak(13, .bold)).monospacedDigit()
                 .frame(width: 58, alignment: .trailing)
-            Text("BPM").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.muted)
+            Text("BPM").font(.jak(9, .bold)).foregroundStyle(Theme.muted)
             VStack(spacing: 2) {
                 Button("+") { m.bpm = m.bpm.map { $0 + (NSEvent.modifierFlags.contains(.shift) ? 1 : 0.01) } }
                 Button("-") { m.bpm = m.bpm.map { max(40, $0 - (NSEvent.modifierFlags.contains(.shift) ? 1 : 0.01)) } }
             }
-            .buttonStyle(.plain).font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.label)
+            .buttonStyle(.plain).font(.jak(10, .bold)).foregroundStyle(Theme.label)
             .help("Ajuster le tempo (Maj : par 1 BPM)")
-            EdKey(help: "Tempo divisé par deux", width: 30, height: 26, action: { m.bpm = m.bpm.map { $0 / 2 } }) { Text("½").font(.system(size: 11, weight: .bold)) }
-            EdKey(help: "Tempo doublé", width: 30, height: 26, action: { m.bpm = m.bpm.map { $0 * 2 } }) { Text("2×").font(.system(size: 10, weight: .bold)) }
+            EdKey(help: "Tempo divisé par deux", width: 30, height: 26, action: { m.bpm = m.bpm.map { $0 / 2 } }) { Text("½").font(.jak(11, .bold)) }
+            EdKey(help: "Tempo doublé", width: 30, height: 26, action: { m.bpm = m.bpm.map { $0 * 2 } }) { Text("2×").font(.jak(10, .bold)) }
             EdKey(help: "Placer le premier temps à la tête de lecture", width: 30, height: 26, action: {
                 m.firstBeat = Double(m.playhead) / m.sampleRate
-            }) { Text("1").font(.system(size: 11, weight: .heavy)) }
+            }) { Text("1").font(.jak(11, .heavy)) }
         }
     }
 }
@@ -923,9 +923,9 @@ private struct StemKey: View {
             HStack(spacing: 6) {
                 FAGlyph(code: kind.glyph, size: 12).foregroundStyle(on ? color : Theme.muted)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(kind.title).font(.system(size: 9, weight: .bold)).tracking(1)
+                    Text(kind.title).font(.jak(9, .bold)).tracking(1)
                     Text(share < 0.01 ? "peu présent" : "\(Int((share * 100).rounded())) %")
-                        .font(.system(size: 8, weight: .semibold)).tracking(0).foregroundStyle(Theme.muted)
+                        .font(.jak(8, .semibold)).tracking(0).foregroundStyle(Theme.muted)
                 }
             }
             .opacity(on ? 1 : 0.45)
@@ -942,7 +942,7 @@ private struct ExportChip: View {
     var body: some View {
         HStack(spacing: 5) {
             FAGlyph(code: FAI.wave, size: 10).foregroundStyle(Theme.yellow)
-            Text(url.deletingPathExtension().lastPathComponent).font(.system(size: 10, weight: .semibold)).lineLimit(1)
+            Text(url.deletingPathExtension().lastPathComponent).font(.jak(10, .semibold)).lineLimit(1)
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.13)))
@@ -1129,10 +1129,10 @@ private struct MainWave: View {
                     if k % 4 == 0 { bars.addRect(CGRect(x: x, y: 0, width: 1, height: h)) }
                     else { beats.addRect(CGRect(x: x, y: top, width: 1, height: h - top)) }
                     if k % 4 == 0 && (bl * 4 / spp > 34 || k % 16 == 0) {
-                        ctx.draw(Text("\(k / 4 + 1)").font(.system(size: 9, weight: .bold)).foregroundColor(Theme.muted),
+                        ctx.draw(Text("\(k / 4 + 1)").font(.jak(9, .bold)).foregroundColor(Theme.muted),
                                  at: CGPoint(x: x + 3, y: 8), anchor: .leading)
                     } else if k % 4 != 0 && bl / spp > 40 {
-                        ctx.draw(Text("\(k / 4 + 1).\(((k % 4) + 4) % 4 + 1)").font(.system(size: 8)).foregroundColor(Theme.muted.opacity(0.7)),
+                        ctx.draw(Text("\(k / 4 + 1).\(((k % 4) + 4) % 4 + 1)").font(.jak(8)).foregroundColor(Theme.muted.opacity(0.7)),
                                  at: CGPoint(x: x + 3, y: 8), anchor: .leading)
                     }
                 }
@@ -1149,7 +1149,7 @@ private struct MainWave: View {
             while t * c.sampleRate <= Double(m.viewEnd) {
                 let x = xOf(t * c.sampleRate, w)
                 if x >= 0 { lines.addRect(CGRect(x: x, y: 0, width: 1, height: h))
-                    ctx.draw(Text(st < 1 ? String(format: "%.3f s", t) : formatTime(t)).font(.system(size: 8)).foregroundColor(Theme.muted),
+                    ctx.draw(Text(st < 1 ? String(format: "%.3f s", t) : formatTime(t)).font(.jak(8)).foregroundColor(Theme.muted),
                              at: CGPoint(x: x + 3, y: 8), anchor: .leading) }
                 t += st
             }
@@ -1173,7 +1173,7 @@ private struct MainWave: View {
             func Y(_ v: Float) -> CGFloat { mid - max(-half, min(half, CGFloat(v) * half * gain)) }
             ctx.fill(Path(CGRect(x: 0, y: mid - 0.5, width: w, height: 1)), with: .color(Color.white.opacity(0.10)))
             if m.stereo {
-                ctx.draw(Text(lane.ch == 0 ? "L" : "R").font(.system(size: 8, weight: .bold)).foregroundColor(Theme.muted),
+                ctx.draw(Text(lane.ch == 0 ? "L" : "R").font(.jak(8, .bold)).foregroundColor(Theme.muted),
                          at: CGPoint(x: 5, y: lane.rect.minY + 6), anchor: .leading)
             }
 
@@ -1281,7 +1281,7 @@ private struct MainWave: View {
         let secs = span / c.sampleRate
         let zoomText = secs >= 1 ? String(format: "%.1f s", secs) : secs >= 0.01 ? String(format: "%.0f ms", secs * 1000) : "\(Int(span)) éch."
         ctx.draw(Text(zoomText + (m.vzoom > 1.01 ? String(format: "  ·  ×%.1f", m.vzoom) : ""))
-                    .font(.system(size: 9, weight: .semibold)).monospacedDigit().foregroundColor(Theme.muted),
+                    .font(.jak(9, .semibold)).monospacedDigit().foregroundColor(Theme.muted),
                  at: CGPoint(x: w - 6, y: 8), anchor: .trailing)
     }
 }
@@ -1382,7 +1382,7 @@ struct EditorLibrary: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 FAGlyph(code: 0xf002, size: 11).foregroundStyle(Theme.muted)
-                TextField("Rechercher", text: $search).textFieldStyle(.plain).font(.system(size: 12))
+                TextField("Rechercher", text: $search).textFieldStyle(.plain).font(.jak(12))
             }
             .padding(.horizontal, 10).frame(height: 30)
             .background(RoundedRectangle(cornerRadius: 7).fill(Color(white: 0.1)))
@@ -1394,7 +1394,7 @@ struct EditorLibrary: View {
                         Button { source = s.id } label: {
                             HStack(spacing: 10) {
                                 FAGlyph(code: s.glyph.code, size: 11).foregroundStyle(source == s.id ? appearance.accent : Theme.muted).frame(width: 16)
-                                Text(s.name).font(.system(size: 12, weight: source == s.id ? .semibold : .regular)).lineLimit(1)
+                                Text(s.name).font(.jak(12, source == s.id ? .semibold : .regular)).lineLimit(1)
                                 Spacer()
                             }
                             .padding(.horizontal, 10).frame(height: 26)
@@ -1415,10 +1415,10 @@ struct EditorLibrary: View {
                         let on = m.sourceURL == t.url
                         Button { m.open(url: t.url, title: t.name) } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(t.name).font(.system(size: 12, weight: on ? .semibold : .regular)).lineLimit(1)
+                                Text(t.name).font(.jak(12, on ? .semibold : .regular)).lineLimit(1)
                                     .foregroundStyle(on ? appearance.accent : Theme.label)
                                 Text([t.durationText, t.format].filter { !$0.isEmpty }.joined(separator: "  ·  "))
-                                    .font(.system(size: 10)).foregroundStyle(Theme.muted)
+                                    .font(.jak(10)).foregroundStyle(Theme.muted)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 10).padding(.vertical, 6)
@@ -1430,7 +1430,7 @@ struct EditorLibrary: View {
                     }
                     if tracks.isEmpty {
                         Text(library.audioTracks.isEmpty ? "Ajoute un dossier de musique dans Tuner (menu hamburger)." : "Aucun morceau.")
-                            .font(.system(size: 11)).foregroundStyle(Theme.muted).padding(12)
+                            .font(.jak(11)).foregroundStyle(Theme.muted).padding(12)
                     }
                 }
                 .padding(.horizontal, 8).padding(.vertical, 6)

@@ -496,14 +496,14 @@ struct CueChips: View {
         HStack(spacing: 3) {
             ForEach(Array(cues.filter { $0.num >= 0 }.sorted { $0.num < $1.num }.enumerated()), id: \.offset) { _, c in
                 let m = CueMark(id: 0, fraction: 0, num: c.num, loop: c.end != nil)
-                Text(m.letter).font(.system(size: 9, weight: .heavy)).foregroundStyle(.black)
+                Text(m.letter).font(.jak(9, .heavy)).foregroundStyle(.black)
                     .frame(width: 13, height: 13)
                     .background(RoundedRectangle(cornerRadius: 3).fill(m.color))
                     .help("\(m.help) : \(formatTime(c.t))")
             }
             let mem = cues.filter { $0.num < 0 }.count
             if mem > 0 {
-                Text("\(mem)").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.red)
+                Text("\(mem)").font(.jak(9, .bold)).foregroundStyle(Theme.red)
                     .help("\(mem) cue(s) mémoire")
             }
         }

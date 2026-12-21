@@ -116,9 +116,7 @@ struct TrackTable<MenuContent: View>: View {
             TableColumn("") { l in CoverThumb(path: l.path) }
                 .width(24)
             TableColumn("Titre", value: \.title) { l in
-                Text(l.title).lineLimit(1)
-                    .foregroundStyle(l.path == nil ? Theme.muted.opacity(0.5) : (l.path == playing ? Theme.yellow : Theme.label))
-                    .strikethrough(l.path == nil, color: Theme.muted.opacity(0.5))
+                TitleCell(line: l, color: l.path == nil ? Theme.muted.opacity(0.5) : (l.path == playing ? Theme.yellow : Theme.label))
                     .help(l.path ?? "Introuvable")
                     .onAppear { if let p = l.path { meta.request(p) } }
                     .draggable(l.trackID?.uuidString ?? (l.path ?? ""))
@@ -131,7 +129,7 @@ struct TrackTable<MenuContent: View>: View {
             }
             .width(60)
             TableColumn("Note", value: \.rating) { l in
-                Text(l.stars).font(.system(size: 10)).lineLimit(1)
+                Text(l.stars).font(.jak(10)).lineLimit(1)
                     .foregroundStyle(Theme.label.opacity(0.85))
             }
             .width(62)
@@ -143,7 +141,7 @@ struct TrackTable<MenuContent: View>: View {
                 .width(44)
         }
         .tableStyle(.bordered(alternatesRowBackgrounds: true))
-        .font(.system(size: 13))
+        .font(.jak(13))
         .environment(\.defaultMinListRowHeight, 24)
         .scrollContentBackground(.hidden)
         .background(Theme.bg)
@@ -154,6 +152,13 @@ struct TrackTable<MenuContent: View>: View {
         .onChange(of: player.shuffle) { on in if on { sorted = false } }   // l'aléatoire reprend l'ordre de lecture
         .contextMenu(forSelectionType: String.self) { ids in
             menu(ids)
+            if let id = ids.first, let l = rows.first(where: { $0.id == id }) {
+                let names = ArtistNames.split(ArtistNames.splitName(l.title, artist: l.artist).artist)
+                if !names.isEmpty {
+                    Divider()
+                    ForEach(names, id: \.self) { n in Button("Voir l'artiste \(n)") { Nav.shared.openArtist(n) } }
+                }
+            }
             Divider()
             Menu("Note") {
                 ForEach((0...5).reversed(), id: \.self) { n in
@@ -181,6 +186,25 @@ struct TrackTable<MenuContent: View>: View {
     }
 }
 
+/// Titre "Artiste - Titre" : chaque nom d'artiste est cliquable (ouvre sa page), le titre reste du texte.
+struct TitleCell: View {
+    let line: TrackLine
+    let color: Color
+    var body: some View {
+        let parts = ArtistNames.splitName(line.title, artist: line.artist)
+        HStack(spacing: 0) {
+            if !parts.artist.isEmpty, line.path != nil {
+                ArtistLinks(artists: parts.artist, font: .jak(13), color: color)
+                    .layoutPriority(1)
+                Text(" - " + parts.title).lineLimit(1).foregroundStyle(color)
+            } else {
+                Text(line.title).lineLimit(1).foregroundStyle(color)
+                    .strikethrough(line.path == nil, color: Theme.muted.opacity(0.5))
+            }
+        }
+    }
+}
+
 // MARK: - Aperçu
 
 /// Mini waveform façon aperçu Rekordbox (barres posées en bas), dans les tons de la couleur de Tuner
@@ -198,7 +222,7 @@ struct PreviewCell: View {
                 if line.duration > 0 {
                     ForEach(Array(line.cues.filter { $0.num >= 0 }.enumerated()), id: \.offset) { _, c in
                         let m = CueMark(id: 0, fraction: 0, num: c.num, loop: c.end != nil)
-                        Text(m.letter).font(.system(size: 7, weight: .heavy)).foregroundStyle(.black)
+                        Text(m.letter).font(.jak(7, .heavy)).foregroundStyle(.black)
                             .frame(width: 8, height: 8)
                             .background(RoundedRectangle(cornerRadius: 1.5).fill(m.color))
                             .offset(x: min(geo.size.width - 8, max(0, CGFloat(c.t / line.duration) * geo.size.width - 4)), y: 0)

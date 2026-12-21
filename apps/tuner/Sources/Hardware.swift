@@ -87,7 +87,7 @@ struct HardwareKeyStyle: ButtonStyle {
                 Asset.deck(kind + "-lit").resizable().interpolation(.high).colorMultiply(Theme.red).frame(width: w, height: h).allowsHitTesting(false)
             }
             configuration.label
-                .font(.system(size: 10, weight: .bold))
+                .font(.jak(10, .bold))
                 .tracking(1.2)
                 .foregroundStyle(lit ? Color(red: 0.1, green: 0.06, blue: 0.03) : Color(red: 0.85, green: 0.82, blue: 0.78))
         }
@@ -177,7 +177,7 @@ struct TunerHeader: View {
             Asset.image("mm-logo").resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                 .frame(height: 17)
                 .accessibilityLabel("Maudite Machine")
-            Text("Tuner").font(.system(size: 13, weight: .bold)).foregroundStyle(appearance.accent)
+            Text("Tuner").font(.jak(13, .bold)).foregroundStyle(appearance.accent)
             CPUBadge()
             Spacer()
             if mode.decks {
@@ -264,7 +264,7 @@ struct ColorSettings: View {
                                 RoundedRectangle(cornerRadius: 4).fill(Color(hex: p.accent)).frame(width: 30, height: 20)
                                 Circle().fill(Color(hex: p.highlight)).frame(width: 8, height: 8)
                             }
-                            Text(p.name).font(.system(size: 10, weight: .semibold))
+                            Text(p.name).font(.jak(10, .semibold))
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 8)
                         .background(RoundedRectangle(cornerRadius: 8).fill(appearance.accentHex == p.accent && appearance.highlightHex == p.highlight ? Color(white: 0.22) : Color(white: 0.11)))
@@ -288,6 +288,25 @@ enum Jakarta {
     static func semibold(_ s: CGFloat) -> Font { .custom("PlusJakartaSans-SemiBold", size: s) }
     static func bold(_ s: CGFloat) -> Font { .custom("PlusJakartaSans-Bold", size: s) }
     static func extrabold(_ s: CGFloat) -> Font { .custom("PlusJakartaSans-ExtraBold", size: s) }
+    /// Nom PostScript pour une graisse (regular et medium = Medium, heavy et black = ExtraBold).
+    static func name(_ w: Font.Weight) -> String {
+        switch w {
+        case .heavy, .black: return "PlusJakartaSans-ExtraBold"
+        case .bold: return "PlusJakartaSans-Bold"
+        case .semibold: return "PlusJakartaSans-SemiBold"
+        default: return "PlusJakartaSans-Medium"
+        }
+    }
+    static func nsName(_ w: NSFont.Weight) -> String {
+        let r = w.rawValue
+        return r >= NSFont.Weight.heavy.rawValue ? "PlusJakartaSans-ExtraBold" : r >= NSFont.Weight.bold.rawValue ? "PlusJakartaSans-Bold"
+            : r >= NSFont.Weight.semibold.rawValue ? "PlusJakartaSans-SemiBold" : "PlusJakartaSans-Medium"
+    }
+}
+
+extension Font {
+    /// Plus Jakarta Sans partout dans Tuner (Mika, 21 déc.).
+    static func jak(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font { .custom(Jakarta.name(weight), size: size) }
 }
 
 /// Menu hamburger : fond encre, tout en Plus Jakarta Sans, lignes numérotées sobres,

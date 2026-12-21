@@ -117,7 +117,7 @@ struct RepeatGlyph: View {
         case .one:
             FAGlyph(code: FAI.repeatIcon, size: 13)
                 .overlay(alignment: .topTrailing) {
-                    Text("1").font(.system(size: 8, weight: .heavy)).tracking(0)
+                    Text("1").font(.jak(8, .heavy)).tracking(0)
                         .padding(.horizontal, 2.5).padding(.vertical, 0.5)
                         .background(Capsule().fill(Color.black.opacity(0.85)))
                         .foregroundStyle(Color.white)

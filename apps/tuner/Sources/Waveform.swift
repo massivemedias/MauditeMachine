@@ -188,7 +188,7 @@ struct CueFlag: View {
     var body: some View {
         if cue.num >= 0 {
             VStack(spacing: 0) {
-                Text(cue.letter).font(.system(size: 8, weight: .heavy)).foregroundStyle(.black)
+                Text(cue.letter).font(.jak(8, .heavy)).foregroundStyle(.black)
                     .frame(width: 11, height: 10)
                     .background(RoundedRectangle(cornerRadius: 2).fill(cue.color))
                 Rectangle().fill(cue.color).frame(width: 1.5, height: 32)

@@ -217,9 +217,9 @@ struct TrackInfoView: View {
             HStack {
                 PageTitle("INFO", size: 14)
                 Spacer()
-                Text(now.isLive ? "FLUX" : (now.url.pathExtension.uppercased())).font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.yellow)
+                Text(now.isLive ? "FLUX" : (now.url.pathExtension.uppercased())).font(.jak(11, .bold)).foregroundStyle(Theme.yellow)
             }
-            Text(now.title).font(.system(size: 15, weight: .semibold)).lineLimit(2)
+            Text(now.title).font(.jak(15, .semibold)).lineLimit(2)
             if now.isLive {
                 group("Flux") {
                     row("URL", now.url.absoluteString)
@@ -252,7 +252,7 @@ struct TrackInfoView: View {
                         row("PLR (crête - sonie)", r.integratedLUFS.isFinite ? String(format: "%.1f dB", r.truePeakDB - r.integratedLUFS) : "-")
                     }
                 }
-                if let note = r.note { Text(note).font(.caption).foregroundStyle(Theme.muted) }
+                if let note = r.note { Text(note).font(.jak(11)).foregroundStyle(Theme.muted) }
                 Button("Afficher dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([now.url]) }
             } else {
                 HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Analyse du fichier...").foregroundStyle(Theme.muted) }
@@ -272,7 +272,7 @@ struct TrackInfoView: View {
 
     @ViewBuilder private func group<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title.uppercased()).font(.system(size: 10, weight: .bold)).tracking(1.5).foregroundStyle(Theme.muted)
+            Text(title.uppercased()).font(.jak(10, .bold)).tracking(1.5).foregroundStyle(Theme.muted)
             content()
         }
         .padding(12)
@@ -288,6 +288,6 @@ struct TrackInfoView: View {
                 .foregroundStyle(strong ? Theme.yellow : Color.primary)
                 .multilineTextAlignment(.trailing).textSelection(.enabled)
         }
-        .font(.system(size: 12))
+        .font(.jak(12))
     }
 }

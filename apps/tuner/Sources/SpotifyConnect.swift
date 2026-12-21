@@ -402,14 +402,14 @@ struct ReleaseCard: View {
                     .aspectRatio(1, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     if hover {
-                        Image(systemName: "play.fill").font(.system(size: 28)).foregroundStyle(.white)
+                        Image(systemName: "play.fill").font(.jak(28)).foregroundStyle(.white)
                             .padding(16).background(Circle().fill(Theme.red))
                     }
                 }
-                Text(release.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Text(release.artist).font(.system(size: 12)).foregroundStyle(Theme.label).lineLimit(1)
+                Text(release.name).font(.jak(13, .semibold)).lineLimit(1)
+                Text(release.artist).font(.jak(12)).foregroundStyle(Theme.label).lineLimit(1)
                 Text("\(release.type == "single" ? "Single" : "Album") · \(release.date)")
-                    .font(.system(size: 10)).foregroundStyle(Theme.muted)
+                    .font(.jak(10)).foregroundStyle(Theme.muted)
             }
         }
         .buttonStyle(.plain)
@@ -424,14 +424,14 @@ struct SpotifySetup: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Connecter Spotify").font(.system(size: 22, weight: .bold))
+                Text("Connecter Spotify").font(.jak(22, .bold))
                 Text("Une seule fois. Tu restes connecté ensuite.").foregroundStyle(Theme.muted)
                 step(1, "Ouvre le tableau de bord développeur de Spotify et clique « Create app ».") {
                     Button("Ouvrir dans Chrome") { SpotifyAuth.openInChrome(URL(string: "https://developer.spotify.com/dashboard")!) }
                 }
                 step(2, "Dans « Redirect URIs », colle cette adresse, puis coche « Web API » et sauvegarde :") {
                     HStack {
-                        Text(SpotifyAuth.redirect).font(.system(size: 13, design: .monospaced)).textSelection(.enabled)
+                        Text(SpotifyAuth.redirect).font(.jak(13).monospacedDigit()).textSelection(.enabled)
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .background(RoundedRectangle(cornerRadius: 5).fill(Color(white: 0.1)))
                         Button("Copier") {
@@ -457,7 +457,7 @@ struct SpotifySetup: View {
 
     private func step<V: View>(_ n: Int, _ text: String, @ViewBuilder _ content: () -> V) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Text("\(n)").font(.system(size: 13, weight: .bold)).frame(width: 24, height: 24)
+            Text("\(n)").font(.jak(13, .bold)).frame(width: 24, height: 24)
                 .background(Circle().fill(Theme.red)).foregroundStyle(.white)
             VStack(alignment: .leading, spacing: 8) {
                 Text(text)
