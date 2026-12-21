@@ -259,7 +259,10 @@ final class RekordboxStore: ObservableObject {
         for (k, t) in data.tracks where Self.norm(t.fileName) == n && t.rating != r {
             data.tracks[k]?.rating = r; changed = true
         }
-        if changed { infoIndexCount = -1; save() }
+        if changed {
+            infoIndex[n]?.rating = r     // l'index reste valable : pas de reconstruction de toute la collection
+            save()
+        }
     }
 
     /// Les cues Rekordbox d'un fichier (par son nom), vide si ce n'est pas un morceau Rekordbox.

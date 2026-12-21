@@ -33,6 +33,10 @@ struct Track: Identifiable, Codable, Hashable {
     var analyzed = false
     /// La grille de l'analyse de Tuner : [premier temps 1 en secondes, BPM] (morceaux de moins de 20 min).
     var grid: [Double]?
+    /// Tonalité trouvée par l'analyse de Tuner, en Camelot ("8A") ; "" = analysé sans résultat, nil = jamais cherché.
+    var key: String?
+    /// Clé encore jamais cherchée (Mika, 21 déc. : toute la bibliothèque est analysée, sauf ce que Rekordbox connaît déjà).
+    var needsKey: Bool { kind == .audio && key == nil && duration < BeatGrid.maxDuration }
     /// À (ré)analyser : jamais analysé, audio sans couleurs (ancienne analyse) ou morceau sans grille.
     var needsAnalysis: Bool {
         !analyzed || (kind == .audio && (rgb == nil || (grid == nil && duration < BeatGrid.maxDuration)))
@@ -66,7 +70,7 @@ struct Track: Identifiable, Codable, Hashable {
     }
 
     // Peaks stockés en base64 de 0 à 255 : fichier de bibliothèque léger même avec des milliers de morceaux.
-    enum CodingKeys: String, CodingKey { case id, path, title, artist, duration, kind, format, peaks8, rgb9, analyzed, grid }
+    enum CodingKeys: String, CodingKey { case id, path, title, artist, duration, kind, format, peaks8, rgb9, analyzed, grid, key }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
@@ -82,6 +86,7 @@ struct Track: Identifiable, Codable, Hashable {
         }
         if let b = try? c.decode(String.self, forKey: .rgb9), let data = Data(base64Encoded: b) { rgb = [UInt8](data) }
         grid = try? c.decode([Double].self, forKey: .grid)
+        key = try? c.decode(String.self, forKey: .key)
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
@@ -91,6 +96,7 @@ struct Track: Identifiable, Codable, Hashable {
         if let p = peaks { try c.encode(Data(p.map { UInt8(max(0, min(255, $0 * 255))) }).base64EncodedString(), forKey: .peaks8) }
         if let r = rgb { try c.encode(Data(r).base64EncodedString(), forKey: .rgb9) }
         if let g = grid { try c.encode(g, forKey: .grid) }
+        if let k = key { try c.encode(k, forKey: .key) }
     }
 }
 
@@ -188,7 +194,7 @@ final class Library: ObservableObject {
             if common.count > 2 { roots = ["/" + common.joined(separator: "/")] }
         }
         reindex()
-        for t in tracks where t.needsAnalysis { queue.append(t.id) }
+        for t in tracks where needsWork(t) { queue.append(t.id) }
         importing = queue.count
         // résultats appliqués toutes les 2 s (le morceau écouté, lui, tout de suite) : chaque paquet redessine les listes
         flushTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
@@ -311,7 +317,7 @@ final class Library: ObservableObject {
         while running < 2, !queue.isEmpty {
             if BackgroundWork.holding, let first = queue.first, first != urgentID, Player.shared.now?.trackID != first { return }
             let id = queue.removeFirst()
-            guard let t = track(id), t.needsAnalysis else { continue }
+            guard let t = track(id), needsWork(t) else { continue }
             running += 1
             let url = t.url, kind = t.kind
             let urgent = id == urgentID || Player.shared.now?.trackID == id
@@ -328,9 +334,18 @@ final class Library: ObservableObject {
         }
     }
 
+    /// Analyse à faire : la normale, ou seulement la clé quand ni Rekordbox ni MM-DECKS ne la connaissent.
+    func needsWork(_ t: Track) -> Bool {
+        if t.needsAnalysis { return true }
+        guard t.needsKey else { return false }
+        if let rb = RekordboxStore.shared.info(forPath: t.path), !rb.key.isEmpty { return false }
+        if let d = DeckAnalysisCache.shared.entry(t.path), !d.key.isEmpty { return false }
+        return FileManager.default.fileExists(atPath: t.path)
+    }
+
     /// Passe un morceau en tête de file (celui qu'on écoute).
     func prioritize(_ id: UUID) {
-        guard let t = track(id), t.needsAnalysis else { return }
+        guard let t = track(id), needsWork(t) else { return }
         queue.removeAll { $0 == id }
         queue.insert(id, at: 0)
         urgentID = id
@@ -351,7 +366,9 @@ final class Library: ObservableObject {
             if let a = peaks {
                 copy[i].peaks = a.peaks; copy[i].rgb = a.rgb
                 copy[i].grid = a.bpm > 0 ? [(a.first * 10000).rounded() / 10000, (a.bpm * 10000).rounded() / 10000] : [0, 0]
+                if a.analysedKey { copy[i].key = a.key }
             } else if copy[i].peaks == nil { copy[i].peaks = nil }
+            if copy[i].key == nil, peaks?.analysedKey != true { copy[i].key = "" }   // illisible : pas réessayé à chaque lancement
             copy[i].analyzed = true
             Player.shared.refreshPeaks(for: copy[i])
         }

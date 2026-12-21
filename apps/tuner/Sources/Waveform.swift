@@ -6,7 +6,7 @@ import SwiftUI
 enum Waveform {
     static let bars = 600
 
-    struct Analysis { var peaks: [Float]; var rgb: [UInt8]; var bpm = 0.0; var first = 0.0 }
+    struct Analysis { var peaks: [Float]; var rgb: [UInt8]; var bpm = 0.0; var first = 0.0; var key = ""; var analysedKey = false }
 
     /// Analyse complète façon Rekordbox : crête par barre + énergie des graves, médiums et aigus (couleur RGB).
     static func analyze(_ url: URL, count: Int) -> Analysis? {
@@ -69,6 +69,7 @@ enum Waveform {
         if wantGrid {
             let r = DeckAnalysis.analyse(decimated: x, sr: fmt.sampleRate / Double(dec))
             out.bpm = r.bpm; out.first = r.firstBeat
+            out.key = r.key; out.analysedKey = true
         }
         return out
     }

@@ -3,7 +3,8 @@ import AppKit
 import AVFoundation
 
 // Listes de morceaux façon collection Rekordbox (Mika, 21 déc.) :
-// Aperçu (mini waveform) | Pochette | Titre | Artiste | Album | Genre | BPM | Note | Durée | Clé.
+// Aperçu (mini waveform) | Pochette | Titre | Genre | BPM | Note | Durée | Clé (Camelot : 8A, 11B...).
+// Mika (21 déc.) : pas d'Artiste ni d'Album, note en simple texte (les 5 étoiles cliquables ramaient).
 // L'aperçu reste dans les tons de la couleur d'interface et de sa couleur d'accompagnement (AccentTone.partner).
 
 /// Une ligne de liste, quelle que soit la source (bibliothèque de Tuner, playlist Rekordbox, dossier).
@@ -41,8 +42,10 @@ struct TrackLine: Identifiable, Hashable {
         rgb = t.rgb
         trackID = t.id
         if let g = t.grid, g.count > 1 { bpm = g[1] }
+        key = t.key ?? ""
         if let rb = RekordboxStore.shared.info(forPath: t.path) {
-            album = rb.album; genre = rb.genre; key = rb.key; rating = rb.rating
+            album = rb.album; genre = rb.genre; rating = rb.rating
+            if !rb.key.isEmpty { key = rb.key }
             if rb.bpm > 0 { bpm = rb.bpm }
             cues = rb.cues ?? []
             if artist.isEmpty { artist = rb.artist }
@@ -63,8 +66,16 @@ struct TrackLine: Identifiable, Hashable {
             peaks = t.peaks; rgb = t.rgb; trackID = t.id
             if duration == 0 { duration = t.duration }
             if bpm == 0, let g = t.grid, g.count > 1 { bpm = g[1] }
+            if key.isEmpty, let k = t.key { key = k }
         }
     }
+
+    /// Tri des clés dans l'ordre de la roue Camelot : 1A, 1B, 2A... 12B (sans clé à la fin).
+    var keyOrder: Int {
+        guard let n = Int(key.dropLast()) else { return 99 }
+        return n * 2 + (key.hasSuffix("B") ? 1 : 0)
+    }
+    var stars: String { rating > 0 ? String(repeating: "★", count: min(5, rating)) : "" }
 
     var bpmText: String {
         guard bpm > 0 else { return "" }
@@ -112,11 +123,7 @@ struct TrackTable<MenuContent: View>: View {
                     .onAppear { if let p = l.path { meta.request(p) } }
                     .draggable(l.trackID?.uuidString ?? (l.path ?? ""))
             }
-            .width(min: 140, ideal: 280)
-            TableColumn("Artiste", value: \.artist) { l in cell(l.artist, l, playing) }
-                .width(min: 70, ideal: 150)
-            TableColumn("Album", value: \.album) { l in cell(l.album, l, playing) }
-                .width(min: 60, ideal: 130)
+            .width(min: 160, ideal: 420)
             TableColumn("Genre", value: \.genre) { l in cell(l.genre, l, playing) }
                 .width(min: 60, ideal: 110)
             TableColumn("BPM", value: \.bpm) { l in
@@ -124,19 +131,15 @@ struct TrackTable<MenuContent: View>: View {
             }
             .width(60)
             TableColumn("Note", value: \.rating) { l in
-                Stars(rating: l.rating) { n in
-                    guard let p = l.path else { return }
-                    let v = n == l.rating ? 0 : n
-                    meta.setRating(p, v)
-                    RekordboxStore.shared.setRating(forPath: p, v)
-                }
+                Text(l.stars).font(.system(size: 10)).lineLimit(1)
+                    .foregroundStyle(Theme.label.opacity(0.85))
             }
-            .width(78)
+            .width(62)
             TableColumn("Durée", value: \.duration) { l in
                 cell(l.duration > 0 ? formatTime(l.duration) : "", l, playing).frame(maxWidth: .infinity, alignment: .trailing)
             }
             .width(54)
-            TableColumn("Clé", value: \.key) { l in cell(l.key, l, playing) }
+            TableColumn("Clé", value: \.keyOrder) { l in cell(l.key, l, playing) }
                 .width(44)
         }
         .tableStyle(.bordered(alternatesRowBackgrounds: true))
@@ -151,32 +154,30 @@ struct TrackTable<MenuContent: View>: View {
         .onChange(of: player.shuffle) { on in if on { sorted = false } }   // l'aléatoire reprend l'ordre de lecture
         .contextMenu(forSelectionType: String.self) { ids in
             menu(ids)
+            Divider()
+            Menu("Note") {
+                ForEach((0...5).reversed(), id: \.self) { n in
+                    Button(n == 0 ? "Aucune" : String(repeating: "★", count: n)) { rate(ids, n, rows) }
+                }
+            }
         } primaryAction: { ids in
             guard let id = ids.first, let l = rows.first(where: { $0.id == id }) else { return }
             onOpen(l, sorted ? rows : nil)
         }
     }
 
+    /// Note de Mika (clic droit > Note), gardée dans Tuner et reprise dans Rekordbox.
+    private func rate(_ ids: Set<String>, _ n: Int, _ rows: [TrackLine]) {
+        for l in rows where ids.contains(l.id) {
+            guard let p = l.path else { continue }
+            meta.setRating(p, n)
+            RekordboxStore.shared.setRating(forPath: p, n)
+        }
+    }
+
     private func cell(_ s: String, _ l: TrackLine, _ playing: String?) -> some View {
         Text(s).lineLimit(1).monospacedDigit()
             .foregroundStyle(l.path == nil ? Theme.muted.opacity(0.5) : (l.path == playing ? Theme.yellow : Theme.label.opacity(0.92)))
-    }
-}
-
-/// Cinq étoiles cliquables (re-cliquer la note en cours l'enlève).
-struct Stars: View {
-    let rating: Int
-    let set: (Int) -> Void
-    var body: some View {
-        HStack(spacing: 1) {
-            ForEach(1...5, id: \.self) { i in
-                Image(systemName: i <= rating ? "star.fill" : "star")
-                    .font(.system(size: 10))
-                    .foregroundStyle(i <= rating ? Theme.label : Theme.muted.opacity(0.55))
-                    .contentShape(Rectangle())
-                    .onTapGesture { set(i) }
-            }
-        }
     }
 }
 
@@ -327,15 +328,16 @@ final class TrackMetaStore: ObservableObject {
 
     /// Complète les cases vides d'une ligne (tags du fichier, tonalité de MM-DECKS) et applique la note de Mika.
     func fill(_ l: TrackLine) -> TrackLine {
-        guard let p = l.path else { return l }
         var o = l
+        guard let p = l.path else { o.key = Camelot.of(o.key); return o }
         if let e = map[p] {
             if o.album.isEmpty { o.album = e.album }
             if o.genre.isEmpty { o.genre = e.genre }
-            if o.key.isEmpty { o.key = e.key }
             if let r = e.rating { o.rating = r }
         }
         if o.key.isEmpty, let d = DeckAnalysisCache.shared.entry(p), !d.key.isEmpty { o.key = d.key }
+        if o.key.isEmpty, let e = map[p] { o.key = e.key }    // tags du fichier en dernier recours
+        o.key = Camelot.of(o.key)
         return o
     }
 
@@ -421,5 +423,47 @@ final class TrackMetaStore: ObservableObject {
             let m = self.map, u = self.url
             DispatchQueue.global(qos: .utility).async { if let d = try? JSONEncoder().encode(m) { try? d.write(to: u, options: .atomic) } }
         }
+    }
+}
+
+// MARK: - Clés en notation Camelot
+
+/// Toutes les clés en Camelot (8A, 11B...), comme Mika les lit : "Am", "F#m", "Bbmaj", "A minor",
+/// Open Key ("1m", "6d") ou déjà Camelot. Inconnu = vide.
+enum Camelot {
+    private static var cache: [String: String] = [:]
+    private static let lock = NSLock()
+
+    static func of(_ raw: String) -> String {
+        let s = raw.trimmingCharacters(in: .whitespaces)
+        if s.isEmpty { return "" }
+        lock.lock(); defer { lock.unlock() }
+        if let c = cache[s] { return c }
+        let c = convert(s)
+        cache[s] = c
+        return c
+    }
+
+    private static func convert(_ s: String) -> String {
+        let u = s.uppercased().replacingOccurrences(of: " ", with: "")
+        // déjà Camelot (8A) ou Open Key (1M / 6D)
+        if let last = u.last, let n = Int(u.dropLast()), (1...12).contains(n) {
+            if last == "A" || last == "B" { return "\(n)\(last)" }
+            if last == "M" || last == "D" { return "\(((n - 1 + 7) % 12) + 1)\(last == "M" ? "A" : "B")" }
+        }
+        // notation musicale : note, altération, mode
+        let notes: [Character: Int] = ["C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11]
+        var chars = Array(s.replacingOccurrences(of: " ", with: ""))
+        guard let first = chars.first, let base = notes[Character(first.uppercased())] else { return "" }
+        chars.removeFirst()
+        var pc = base
+        if let a = chars.first {
+            if a == "#" || a == "♯" { pc += 1; chars.removeFirst() }
+            else if a == "b" || a == "♭" { pc -= 1; chars.removeFirst() }
+        }
+        pc = (pc + 12) % 12
+        let rest = String(chars).lowercased()
+        let minor = rest.hasPrefix("m") && !rest.hasPrefix("maj")
+        return minor ? "\(DeckAnalysis.minorCamelot[pc])A" : "\(DeckAnalysis.majorCamelot[pc])B"
     }
 }
