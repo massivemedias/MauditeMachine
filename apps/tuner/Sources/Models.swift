@@ -351,9 +351,13 @@ final class Library: ObservableObject {
             let id = queue.removeFirst()
             guard let t = track(id), needsWork(t) else { continue }
             running += 1
-            let url = t.url, kind = t.kind
+            let url = t.url, kind = t.kind, keyOnly = !t.needsAnalysis
             let urgent = id == urgentID || Player.shared.now?.trackID == id
             Task.detached(priority: urgent ? .userInitiated : .background) {
+                if keyOnly, !FileManager.default.fileExists(atPath: url.path) {
+                    await MainActor.run { self.running -= 1; self.pump() }   // fichier absent : réessayé au prochain lancement
+                    return
+                }
                 let meta = await MediaInfo.read(url)
                 let peaks = kind == .audio ? Waveform.analyze(url, count: Waveform.bars) : nil
                 await MainActor.run {
@@ -372,7 +376,7 @@ final class Library: ObservableObject {
         guard t.needsKey else { return false }
         if let rb = RekordboxStore.shared.info(forPath: t.path), !rb.key.isEmpty { return false }
         if let d = DeckAnalysisCache.shared.entry(t.path), !d.key.isEmpty { return false }
-        return FileManager.default.fileExists(atPath: t.path)
+        return true   // l'existence du fichier est vérifiée dans pump(), hors du fil principal (Google Drive est lent)
     }
 
     /// Passe un morceau en tête de file (celui qu'on écoute).

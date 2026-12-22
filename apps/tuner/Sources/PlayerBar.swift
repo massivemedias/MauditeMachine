@@ -26,19 +26,19 @@ struct PlayerBar: View {
 
             HStack(alignment: .center, spacing: 12) {
                 // écran : titre, artistes cliquables, temps. Plus de boîte noire (Mika, 21 déc.) :
-                // le texte est posé sur la plaque, en Plus Jakarta Sans
+                // le texte est posé sur la plaque, en Barlow Semi Condensed (22 déc.)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(heading.title).font(.jak(14, .heavy)).foregroundStyle(Color.white.opacity(0.95)).lineLimit(1)
+                    Text(heading.title).font(.barlow(16)).foregroundStyle(Color.white.opacity(0.95)).lineLimit(1)
                         .help(heading.title)
                     HStack(spacing: 0) {
                         if !heading.artist.isEmpty {
-                            ArtistLinks(artists: heading.artist, font: .jak(12, .semibold), color: appearance.accent)
+                            ArtistLinks(artists: heading.artist, font: .barlow(13.5), color: appearance.accent)
                                 .layoutPriority(1)
                             if !subtitle.isEmpty {
-                                Text("  ·  ").font(.jak(11)).foregroundStyle(Theme.muted.opacity(0.6))
+                                Text("  ·  ").font(.barlow(12.5, bold: false)).foregroundStyle(Theme.muted.opacity(0.6))
                             }
                         }
-                        Text(subtitle).font(.jak(11)).foregroundStyle(Theme.muted).lineLimit(1)
+                        Text(subtitle).font(.barlow(12.5, bold: false)).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                     BarTime()
                 }
@@ -152,14 +152,14 @@ private struct BarTimeText: View, Equatable {
                     Text(formatTime(Double(duration))).monospacedDigit().foregroundStyle(Theme.muted)
                 }
             } else if live {
-                Text("EN DIRECT").font(.jak(11, .heavy)).tracking(Jakarta.spacing).foregroundStyle(accent)
+                Text("EN DIRECT").font(.barlow(12.5)).tracking(1).foregroundStyle(accent)
             } else {
                 Text(formatTime(Double(time))).monospacedDigit()
                 Text("/").foregroundStyle(Theme.muted.opacity(0.6))
                 Text(formatTime(Double(duration))).monospacedDigit().foregroundStyle(Theme.muted)
             }
         }
-        .font(.jak(12, .bold))
+        .font(.barlow(13.5))
         .padding(.top, 2)
     }
 }

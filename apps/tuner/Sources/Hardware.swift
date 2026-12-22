@@ -34,7 +34,7 @@ struct PageTitle: View {
     var size: CGFloat = 24
     init(_ text: String, size: CGFloat = 24) { self.text = text; self.size = size }
     var body: some View {
-        Text(text.uppercased()).font(.custom("PlusJakartaSans-ExtraBold", size: size)).tracking(Jakarta.spacing).lineLimit(1)
+        Text(text.uppercased()).font(.custom("PlusJakartaSans-ExtraBold", size: size)).tracking(0.5).lineLimit(1)
     }
 }
 
@@ -90,7 +90,7 @@ struct HardwareKeyStyle: ButtonStyle {
             }
             configuration.label
                 .font(.jak(10, .bold))
-                .tracking(Jakarta.spacing)
+                .tracking(1.2)
                 .foregroundStyle(lit ? Color(red: 0.1, green: 0.06, blue: 0.03) : Color(red: 0.85, green: 0.82, blue: 0.78))
         }
         .frame(width: width, height: height)
@@ -290,8 +290,6 @@ struct ColorSettings: View {
 
 /// Police Plus Jakarta Sans (Medium, SemiBold, Bold, ExtraBold embarquées).
 enum Jakarta {
-    /// Espacement des lettres, partout dans Tuner (Mika, 22 déc.) : -0,5.
-    static let spacing: CGFloat = -0.5
     static func medium(_ s: CGFloat) -> Font { .custom("PlusJakartaSans-Medium", size: s) }
     static func semibold(_ s: CGFloat) -> Font { .custom("PlusJakartaSans-SemiBold", size: s) }
     static func bold(_ s: CGFloat) -> Font { .custom("PlusJakartaSans-Bold", size: s) }
@@ -315,6 +313,8 @@ enum Jakarta {
 extension Font {
     /// Plus Jakarta Sans partout dans Tuner (Mika, 21 déc.).
     static func jak(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font { .custom(Jakarta.name(weight), size: size) }
+    /// Barlow Semi Condensed : seulement le bloc titre / artiste / temps de la barre du lecteur (Mika, 22 déc.).
+    static func barlow(_ size: CGFloat, bold: Bool = true) -> Font { .custom(bold ? "BarlowSemiCondensed-SemiBold" : "BarlowSemiCondensed-Medium", size: size) }
 }
 
 /// Menu hamburger : fond encre, tout en Plus Jakarta Sans, lignes numérotées sobres,
@@ -392,7 +392,7 @@ struct SettingsMenu: View {
     }
 
     private func label(_ t: String) -> some View {
-        Text(t.uppercased()).font(Jakarta.bold(10)).tracking(Jakarta.spacing).foregroundStyle(Self.mute)
+        Text(t.uppercased()).font(Jakarta.bold(10)).tracking(1.6).foregroundStyle(Self.mute)
             .padding(.horizontal, 20)
     }
 }
@@ -411,7 +411,7 @@ private struct MenuRow: View {
                 Text(String(format: "%02d", num)).font(Jakarta.semibold(11)).monospacedDigit()
                     .foregroundStyle(hover && enabled ? Theme.red.opacity(0.8) : SettingsMenu.mute)
                     .frame(width: 18, alignment: .leading)
-                Text(title).font(Jakarta.bold(16)).tracking(Jakarta.spacing)
+                Text(title).font(Jakarta.bold(16)).tracking(-0.2)
                     .foregroundStyle(!enabled ? SettingsMenu.mute.opacity(0.55) : (hover ? Theme.red : SettingsMenu.bone))
                 Spacer(minLength: 0)
                 if let shortcut {

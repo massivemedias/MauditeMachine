@@ -8,7 +8,8 @@ enum FA {
     static let brands = "FontAwesome7Brands-Regular"
 
     static func register() {
-        for name in ["fa-solid-900", "fa-brands-400", "RobotRadicals", "PlusJakartaSans-ExtraBold", "PlusJakartaSans-Bold", "PlusJakartaSans-SemiBold", "PlusJakartaSans-Medium"] {
+        for name in ["fa-solid-900", "fa-brands-400", "RobotRadicals", "PlusJakartaSans-ExtraBold", "PlusJakartaSans-Bold", "PlusJakartaSans-SemiBold", "PlusJakartaSans-Medium",
+                     "BarlowSemiCondensed-SemiBold", "BarlowSemiCondensed-Medium"] {
             if let u = Bundle.main.url(forResource: name, withExtension: "ttf") {
                 CTFontManagerRegisterFontsForURL(u as CFURL, .process, nil)
             }
@@ -117,7 +118,7 @@ struct RepeatGlyph: View {
         case .one:
             FAGlyph(code: FAI.repeatIcon, size: 13)
                 .overlay(alignment: .topTrailing) {
-                    Text("1").font(.jak(8, .heavy)).tracking(Jakarta.spacing)
+                    Text("1").font(.jak(8, .heavy)).tracking(0)
                         .padding(.horizontal, 2.5).padding(.vertical, 0.5)
                         .background(Capsule().fill(Color.black.opacity(0.85)))
                         .foregroundStyle(Color.white)

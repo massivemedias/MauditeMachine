@@ -66,6 +66,7 @@ final class Covers: ObservableObject {
                 items.append((t.path, t.artist, t.title))
             }
             let rb = RekordboxStore.shared
+            while !rb.ready { try? await Task.sleep(nanoseconds: 500_000_000) }   // fichiers cherchés en fond
             for p in rb.data.playlists {
                 for r in rb.rows(p) {
                     if let f = r.file, !done.contains(f), seen.insert(f).inserted { items.append((f, r.info.artist, r.info.title)) }

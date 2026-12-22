@@ -65,6 +65,42 @@ struct RBRow: Identifiable, Hashable {
     let file: String?
 }
 
+// MARK: - Retrouver un fichier
+
+/// Cherche le fichier d'un morceau Rekordbox ; sans état partagé, donc utilisable hors du fil principal.
+struct RBLocator {
+    let root: String?
+    let byName: [String: [String]]
+    let byStem: [String: [String]]
+    let libStems: [String: String]
+
+    /// Le fichier sur ce Mac : chemin relatif, ancien chemin, puis même nom de fichier (dossier Rekordbox, puis bibliothèque de Tuner).
+    func resolve(_ t: RBTrack) -> String? {
+        let fm = FileManager.default
+        if let r = root, let rel = t.path {
+            let p = (r as NSString).appendingPathComponent(rel)
+            if fm.fileExists(atPath: p) { return p }
+        }
+        if fm.fileExists(atPath: t.orig) { return t.orig }
+        // même chemin sous le dossier personnel de ce Mac (/Users/mauditemachine -> /Users/mika)
+        let parts = t.orig.split(separator: "/", omittingEmptySubsequences: true)
+        if parts.count > 2, parts[0] == "Users" {
+            let p = (NSHomeDirectory() as NSString).appendingPathComponent(parts.dropFirst(2).joined(separator: "/"))
+            if fm.fileExists(atPath: p) { return p }
+        }
+        let genre = RekordboxStore.norm(((t.orig as NSString).deletingLastPathComponent as NSString).lastPathComponent)
+        func pick(_ c: [String]) -> String? {
+            c.first { RekordboxStore.norm(($0 as NSString).deletingLastPathComponent).hasSuffix("/" + genre) } ?? c.first
+        }
+        if let c = byName[RekordboxStore.norm(t.fileName)], let p = pick(c) { return p }
+        if let c = byStem[RekordboxStore.stem(t.fileName)], let p = pick(c) { return p }
+        // nom refait à partir de "Artiste - Titre" de Rekordbox
+        if !t.artist.isEmpty, let c = byStem[RekordboxStore.stem(t.artist + " - " + t.title + ".x")], let p = pick(c) { return p }
+        let st = RekordboxStore.stem(t.fileName)
+        return libStems[st]
+    }
+}
+
 // MARK: - Magasin
 
 @MainActor
@@ -93,39 +129,59 @@ final class RekordboxStore: ObservableObject {
 
     init() {
         expanded = UserDefaults.standard.object(forKey: "rbExpanded") as? Bool ?? true
-        root = UserDefaults.standard.string(forKey: "rbRoot") ?? Self.findRoot()
+        // dossier choisi, sinon celui trouvé la dernière fois ; vérifié ensuite en tâche de fond
+        root = UserDefaults.standard.string(forKey: "rbRoot") ?? UserDefaults.standard.string(forKey: "rbRootFound")
         if let d = try? Data(contentsOf: fileURL), let rb = try? JSONDecoder().decode(RBData.self, from: d) {
             data = rb
         }
-        if let r = root {
-            let seed = URL(fileURLWithPath: r).appendingPathComponent("Tuner-Rekordbox.json")
-            if let d = try? Data(contentsOf: seed), let rb = try? JSONDecoder().decode(RBData.self, from: d) {
-                if data.playlists.isEmpty {
-                    // première fois : les playlists reconstruites depuis la sauvegarde Rekordbox
-                    data = rb; save()
-                } else {
-                    // morceaux retrouvés depuis : on reprend leur chemin, sans toucher aux playlists
-                    var changed = false
+        loadSeed()
+    }
+
+    /// Tuner-Rekordbox.json (Google Drive), lu et comparé hors du fil principal : Drive peut mettre des secondes
+    /// à répondre, et l'app restait figée au lancement. Ensuite, inventaire du dossier (rescan).
+    private func loadSeed() {
+        let local = data
+        Task.detached(priority: .userInitiated) {
+            let root = UserDefaults.standard.string(forKey: "rbRoot") ?? RekordboxStore.findRoot()
+            var seed: RBData?
+            var grids: [String: [Double]] = [:]
+            var moved: [String: (orig: String, path: String?)] = [:]
+            if let r = root, let d = try? Data(contentsOf: URL(fileURLWithPath: r).appendingPathComponent("Tuner-Rekordbox.json")) {
+                seed = try? JSONDecoder().decode(RBData.self, from: d)
+            }
+            if let rb = seed, !local.playlists.isEmpty {
+                let fm = FileManager.default
+                for (k, t) in rb.tracks {
+                    guard let cur = local.tracks[k] else { continue }
                     // grilles de Rekordbox ajoutées depuis : on les reprend
-                    for (k, t) in rb.tracks where t.grid != nil && data.tracks[k] != nil && data.tracks[k]!.grid == nil {
-                        data.tracks[k]!.grid = t.grid; changed = true
+                    if cur.grid == nil, let g = t.grid { grids[k] = g }
+                    // morceaux retrouvés depuis : on reprend leur chemin, sans toucher aux playlists
+                    if cur.orig != t.orig || cur.path != t.path, t.path != nil || fm.fileExists(atPath: t.orig),
+                       cur.path == nil || !fm.fileExists(atPath: cur.orig) {
+                        moved[k] = (t.orig, t.path)
                     }
-                    for (k, t) in rb.tracks {
-                        guard var cur = data.tracks[k], cur.orig != t.orig || cur.path != t.path,
-                              FileManager.default.fileExists(atPath: t.orig) || t.path != nil else { continue }
-                        if !FileManager.default.fileExists(atPath: cur.orig) || cur.path == nil {
-                            cur.orig = t.orig; cur.path = t.path; data.tracks[k] = cur; changed = true
-                        }
-                    }
-                    if changed { save() }
                 }
             }
+            let rb = seed, g = grids, m = moved
+            await MainActor.run {
+                if self.root != root { self.root = root }
+                if let root { UserDefaults.standard.set(root, forKey: "rbRootFound") }
+                if let rb, self.data.playlists.isEmpty {
+                    // première fois : les playlists reconstruites depuis la sauvegarde Rekordbox
+                    self.data = rb; self.save()
+                } else if !g.isEmpty || !m.isEmpty {
+                    var d = self.data
+                    for (k, x) in g { d.tracks[k]?.grid = x }
+                    for (k, x) in m { d.tracks[k]?.orig = x.orig; d.tracks[k]?.path = x.path; self.cache[k] = nil }
+                    self.data = d; self.save()
+                }
+                self.rescan()
+            }
         }
-        rescan()
     }
 
     /// Le dossier "Maudite Machine/Rekordbox" dans Google Drive, quel que soit le compte du Mac.
-    static func findRoot() -> String? {
+    nonisolated static func findRoot() -> String? {
         let fm = FileManager.default
         let cloud = (NSHomeDirectory() as NSString).appendingPathComponent("Library/CloudStorage")
         let drives = ((try? fm.contentsOfDirectory(atPath: cloud)) ?? []).filter { $0.hasPrefix("GoogleDrive") }
@@ -177,16 +233,40 @@ final class RekordboxStore: ObservableObject {
         return String(folded.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) && $0.isASCII })
     }
 
-    /// Liste les fichiers audio du dossier Rekordbox (sans les lire : rien n'est téléchargé de Drive).
+    /// Vrai quand chaque morceau Rekordbox a été cherché sur le Mac (fait en tâche de fond).
+    private(set) var ready = false
+    private var libStems: [String: String] = [:]   // nom normalisé -> fichier de la bibliothèque de Tuner
+    private var libCount = -1
+
+    /// Liste les fichiers audio du dossier Rekordbox (sans les lire : rien n'est téléchargé de Drive),
+    /// puis retrouve d'avance chaque morceau : avant, cette recherche figeait l'app quelques secondes après le lancement.
     func rescan() {
-        guard let r = root else { byName = [:]; byStem = [:]; indexed = 0; cache = [:]; return }
+        let r = root
+        ready = false
         Task.detached(priority: .utility) {
-            let (n, s, count) = RekordboxStore.scan(r)
+            let (n, s, count) = r.map { RekordboxStore.scan($0) } ?? ([:], [:], 0)
+            let (tracks, paths) = await MainActor.run { (self.data.tracks, Library.shared.tracks.map(\.path)) }
+            let stems = RekordboxStore.stems(paths)
+            let finder = RBLocator(root: r, byName: n, byStem: s, libStems: stems)
+            var c: [String: String] = [:]
+            for (k, t) in tracks { c[k] = finder.resolve(t) ?? "" }
+            let found = c
             await MainActor.run {
-                self.byName = n; self.byStem = s; self.indexed = count; self.cache = [:]
+                guard self.root == r else { return }      // dossier changé entre-temps : l'autre passage prend le relais
+                self.byName = n; self.byStem = s; self.indexed = count
+                self.libStems = stems; self.libCount = paths.count
+                // un fichier retrouvé entre-temps (Spotlight) est gardé
+                self.cache = found.merging(self.cache) { new, old in new.isEmpty ? old : new }
+                self.ready = true
                 self.objectWillChange.send()
             }
         }
+    }
+
+    nonisolated static func stems(_ paths: [String]) -> [String: String] {
+        var m: [String: String] = [:]
+        for p in paths { let k = stem(p); if m[k] == nil { m[k] = p } }
+        return m
     }
 
     nonisolated static func scan(_ r: String) -> ([String: [String]], [String: [String]], Int) {
@@ -202,31 +282,10 @@ final class RekordboxStore: ObservableObject {
         return (n, s, count)
     }
 
-    /// Le fichier sur ce Mac : chemin relatif, ancien chemin, puis même nom de fichier (dossier Rekordbox, puis bibliothèque de Tuner).
-    func resolve(_ t: RBTrack) -> String? {
-        let fm = FileManager.default
-        if let r = root, let rel = t.path {
-            let p = (r as NSString).appendingPathComponent(rel)
-            if fm.fileExists(atPath: p) { return p }
-        }
-        if fm.fileExists(atPath: t.orig) { return t.orig }
-        // même chemin sous le dossier personnel de ce Mac (/Users/mauditemachine -> /Users/mika)
-        let parts = t.orig.split(separator: "/", omittingEmptySubsequences: true)
-        if parts.count > 2, parts[0] == "Users" {
-            let p = (NSHomeDirectory() as NSString).appendingPathComponent(parts.dropFirst(2).joined(separator: "/"))
-            if fm.fileExists(atPath: p) { return p }
-        }
-        let genre = Self.norm(((t.orig as NSString).deletingLastPathComponent as NSString).lastPathComponent)
-        func pick(_ c: [String]) -> String? {
-            c.first { Self.norm(($0 as NSString).deletingLastPathComponent).hasSuffix("/" + genre) } ?? c.first
-        }
-        if let c = byName[Self.norm(t.fileName)], let p = pick(c) { return p }
-        if let c = byStem[Self.stem(t.fileName)], let p = pick(c) { return p }
-        // nom refait à partir de "Artiste - Titre" de Rekordbox
-        if !t.artist.isEmpty, let c = byStem[Self.stem(t.artist + " - " + t.title + ".x")], let p = pick(c) { return p }
-        let st = Self.stem(t.fileName)
-        if let lt = Library.shared.tracks.first(where: { Self.stem($0.path) == st }) { return lt.path }
-        return nil
+    private func resolve(_ t: RBTrack) -> String? {
+        let lib = Library.shared.tracks
+        if libCount != lib.count { libStems = Self.stems(lib.map(\.path)); libCount = lib.count }
+        return RBLocator(root: root, byName: byName, byStem: byStem, libStems: libStems).resolve(t)
     }
 
     func rows(_ p: RBPlaylist) -> [RBRow] {

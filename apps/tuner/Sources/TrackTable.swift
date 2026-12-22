@@ -549,7 +549,7 @@ struct StarCell: View {
         (Text(String(repeating: "★", count: r)).foregroundColor(Theme.label)
          + Text(String(repeating: "★", count: 5 - r)).foregroundColor(Theme.muted.opacity(0.28)))
             .font(.system(size: Self.size))
-            .tracking(Self.step - Self.size)   // tracking, pas kerning : l'espacement général (-0,5) l'emporterait
+            .kerning(Self.step - Self.size)
             .lineLimit(1)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .contentShape(Rectangle())

@@ -141,23 +141,23 @@ private struct Pen {
         fonts[key] = f
         return f
     }
-    static func line(_ s: String, _ size: CGFloat, _ weight: Int, _ col: CGColor, _ mono: Bool) -> CTLine {
+    static func line(_ s: String, _ size: CGFloat, _ weight: Int, _ col: CGColor, _ tracking: CGFloat, _ mono: Bool) -> CTLine {
         let a = NSAttributedString(string: s, attributes: [
             .font: font(size, weight, mono: mono),
-            .kern: Jakarta.spacing,
+            .kern: tracking * size,
             NSAttributedString.Key(kCTForegroundColorAttributeName as String): col
         ])
         return CTLineCreateWithAttributedString(a)
     }
-    static func width(_ s: String, _ size: CGFloat, _ weight: Int = 700, mono: Bool = false) -> CGFloat {
-        CGFloat(CTLineGetTypographicBounds(line(s, size, weight, Col.black, mono), nil, nil, nil)) - (s.isEmpty ? 0 : Jakarta.spacing)
+    static func width(_ s: String, _ size: CGFloat, _ weight: Int = 700, _ tracking: CGFloat = 0, mono: Bool = false) -> CGFloat {
+        CGFloat(CTLineGetTypographicBounds(line(s, size, weight, Col.black, tracking, mono), nil, nil, nil)) - (s.isEmpty ? 0 : tracking * size)
     }
     @discardableResult
     func text(_ s: String, _ x: CGFloat, _ cy: CGFloat, _ size: CGFloat, _ weight: Int, _ col: CGColor, _ al: Align = .left,
-              mono: Bool = false) -> CGFloat {
+              _ tracking: CGFloat = 0, mono: Bool = false) -> CGFloat {
         guard !s.isEmpty else { return 0 }
-        let l = Pen.line(s, size, weight, col, mono)
-        let w = CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil)) - Jakarta.spacing
+        let l = Pen.line(s, size, weight, col, tracking, mono)
+        let w = CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil)) - tracking * size
         let x0 = al == .left ? x : al == .center ? x - w / 2 : x - w
         c.saveGState()
         c.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
@@ -180,7 +180,7 @@ private struct Pen {
     }
     @discardableResult
     func tab(_ s: String, _ x: CGFloat, _ cy: CGFloat, _ size: CGFloat, _ weight: Int, _ col: CGColor, _ al: Align = .left) -> CGFloat {
-        text(s, x, cy, size, weight, col, al, mono: true)
+        text(s, x, cy, size, weight, col, al, 0, mono: true)
     }
     // Plus Jakarta Sans (onglet REKORDBOX)
     static var jfonts: [String: NSFont] = [:]
@@ -194,7 +194,7 @@ private struct Pen {
     }
     static func jline(_ s: String, _ size: CGFloat, _ weight: Int, _ col: CGColor) -> CTLine {
         CTLineCreateWithAttributedString(NSAttributedString(string: s, attributes: [
-            .font: jfont(size, weight), .kern: Jakarta.spacing, NSAttributedString.Key(kCTForegroundColorAttributeName as String): col]))
+            .font: jfont(size, weight), NSAttributedString.Key(kCTForegroundColorAttributeName as String): col]))
     }
     static func fitJ(_ s: String, _ maxW: CGFloat, _ size: CGFloat, _ weight: Int) -> String {
         func w(_ t: String) -> CGFloat { CGFloat(CTLineGetTypographicBounds(jline(t, size, weight, Col.black), nil, nil, nil)) }
@@ -207,7 +207,7 @@ private struct Pen {
     func jtext(_ s: String, _ x: CGFloat, _ cy: CGFloat, _ size: CGFloat, _ weight: Int, _ col: CGColor, _ al: Align = .left) -> CGFloat {
         guard !s.isEmpty else { return 0 }
         let l = Pen.jline(s, size, weight, col)
-        let w = CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil)) - Jakarta.spacing
+        let w = CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil))
         let x0 = al == .left ? x : al == .center ? x - w / 2 : x - w
         c.saveGState()
         c.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
@@ -237,13 +237,13 @@ private struct Pen {
     }
 
     func bracket(_ x0: CGFloat, _ x1: CGFloat, _ y: CGFloat, _ label: String, _ size: CGFloat = 11) {
-        let w = Pen.width(label, size, 700) + 22, mid = (x0 + x1) / 2
+        let w = Pen.width(label, size, 700, 0.22) + 22, mid = (x0 + x1) / 2
         let col = argb(0xff6f6a62)
         fill(CGRect(x: x0, y: y, width: mid - w / 2 - x0, height: 1.2), col)
         fill(CGRect(x: mid + w / 2, y: y, width: x1 - mid - w / 2, height: 1.2), col)
         fill(CGRect(x: x0, y: y - 6, width: 1.2, height: 7.2), col)
         fill(CGRect(x: x1 - 1.2, y: y - 6, width: 1.2, height: 7.2), col)
-        text(label, mid, y + 0.5, size, 700, Col.label, .center)
+        text(label, mid, y + 0.5, size, 700, Col.label, .center, 0.22)
     }
 
     func pad(_ r: CGRect, _ lit0: CGFloat, red: Bool = false, _ label: String = "", _ size: CGFloat = 13, off: CGColor = Col.label) {
@@ -255,7 +255,7 @@ private struct Pen {
         image(kind + "-off.png", box)
         let lit = max(0, min(1, lit0))
         if lit > 0.01 { image(kind + (red ? "-red.png" : "-on.png"), box, alpha: lit) }
-        if !label.isEmpty { text(label, r.midX, r.midY - 0.5, size, 700, off.mix(argb(0xff1a0f08), lit), .center) }
+        if !label.isEmpty { text(label, r.midX, r.midY - 0.5, size, 700, off.mix(argb(0xff1a0f08), lit), .center, 0.12) }
     }
 
     func knobShadow(_ cx: CGFloat, _ cy: CGFloat, _ r: CGFloat) {
@@ -331,7 +331,7 @@ private struct Pen {
         let isBone = accent == Col.bone
         if on { fillRound(r, r.height / 2, accent.a(0.12)) }
         strokeRound(r.insetBy(dx: 0.6, dy: 0.6), r.height / 2, on ? accent : (isBone ? Col.faint : accent.a(0.8)), on ? 1.6 : 1.2)
-        text(s, r.midX, r.midY, size, 700, isBone ? Col.bone : accent, .center)
+        text(s, r.midX, r.midY, size, 700, isBone ? Col.bone : accent, .center, 0.12)
     }
 
     // la forme d'onde (les couleurs WARM du site)
@@ -539,7 +539,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             let h = ceil(font.ascender - font.descender + 4)
             search[d].font = font
             search[d].placeholderAttributedString = NSAttributedString(string: "Search", attributes: [
-                .font: font, .kern: Jakarta.spacing, .foregroundColor: NSColor(cgColor: argb(0xff77736c)) ?? .gray])
+                .font: font, .foregroundColor: NSColor(cgColor: argb(0xff77736c)) ?? .gray])
             search[d].frame = CGRect(x: origin.x + (b.minX + 10) * scale, y: origin.y + (b.midY + band) * scale - h / 2,
                                      width: (b.width - 14) * scale, height: h)
         }
@@ -674,7 +674,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             let r = dropHighlight == 2 ? R(kMixX, kPanelTop, kMixW, kPanelBottom - kPanelTop) : R(kDeckX[dropHighlight], kPanelTop, kDeckW, kPanelBottom - kPanelTop)
             p.fillRound(r, 8, Col.orange.a(0.10))
             p.strokeRound(r.insetBy(dx: 2, dy: 2), 8, Col.orange, 3)
-            p.text(dropHighlight == 2 ? "LOAD A FREE DECK" : (dropHighlight == 0 ? "LOAD DECK A" : "LOAD DECK B"), r.midX, r.midY, 30, 700, Col.orange, .center)
+            p.text(dropHighlight == 2 ? "LOAD A FREE DECK" : (dropHighlight == 0 ? "LOAD DECK A" : "LOAD DECK B"), r.midX, r.midY, 30, 700, Col.orange, .center, 0.2)
         }
         c.restoreGState()
     }
@@ -731,7 +731,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             panel(R(kDeckX[d], kPanelTop, kDeckW, kPanelBottom - kPanelTop), "panel-deck.jpg")
             g.screw(X(d, 14), 105 - OY); g.screw(X(d, kDeckW - 14), 105 - OY)
             g.screw(X(d, 14), 1008 - OY); g.screw(X(d, kDeckW - 14), 1008 - OY)
-            g.text(d == 0 ? "DECK A" : "DECK B", X(d, 46), 112 - OY, 26, 700, Col.title, .left)
+            g.text(d == 0 ? "DECK A" : "DECK B", X(d, 46), 112 - OY, 26, 700, Col.title, .left, 0.26)
             g.logo(X(d, 520), 99 - OY, 26, argb(0xffd6d0c4))
             let sb = G.screenBox(d)
             g.recess(sb.insetBy(dx: -7, dy: -7), 7)
@@ -741,8 +741,8 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             g.bracket(X(d, 37), X(d, 285), 608 - OY, "LOOP")
             g.bracket(X(d, 305), X(d, 453), 608 - OY, "SAMPLER")
             g.bracket(X(d, 473), X(d, 543), 608 - OY, "DECK")
-            g.text("BEND", X(d, 93), 686 - OY, 11, 700, labelC, .center)
-            g.text("PITCH", X(d, 484), 922 - OY, 13, 700, Col.orange, .center)
+            g.text("BEND", X(d, 93), 686 - OY, 11, 700, labelC, .center, 0.22)
+            g.text("PITCH", X(d, 484), 922 - OY, 13, 700, Col.orange, .center, 0.2)
             let px = G.pitchX(d)
             g.slot(px, G.pitchTop - 12, G.pitchBot + 12)
             for i in 0...16 {
@@ -752,7 +752,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             let cu = G.cueC(d), pl = G.playC(d)
             g.roundButton(cu.x, cu.y, G.cueR)
             g.roundButton(pl.x, pl.y, G.cueR)
-            g.text("CUE", cu.x, cu.y, 17, 700, Col.orange, .center)
+            g.text("CUE", cu.x, cu.y, 17, 700, Col.orange, .center, 0.12)
             let tri = CGMutablePath()
             tri.move(to: CGPoint(x: pl.x - 13, y: pl.y - 10)); tri.addLine(to: CGPoint(x: pl.x - 13, y: pl.y + 10)); tri.addLine(to: CGPoint(x: pl.x + 1, y: pl.y))
             tri.closeSubpath()
@@ -766,33 +766,33 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         panel(R(kMixX, kPanelTop, kMixW, kPanelBottom - kPanelTop), "panel-mixer.jpg")
         g.screw(kMixX + 14, 105 - OY); g.screw(kMixX + kMixW - 14, 105 - OY)
         g.screw(kMixX + 14, 1008 - OY); g.screw(kMixX + kMixW - 14, 1008 - OY)
-        g.text("MIXER", MX(40), 112 - OY, 26, 700, Col.title, .left)
-        g.text("2 CHANNEL DJ MIXER", MX(172), 114 - OY, 10, 600, Col.grey, .left)
+        g.text("MIXER", MX(40), 112 - OY, 26, 700, Col.title, .left, 0.26)
+        g.text("2 CHANNEL DJ MIXER", MX(172), 114 - OY, 10, 600, Col.grey, .left, 0.22)
         g.logo(MX(556), 98 - OY, 28, argb(0xffd6d0c4))
         g.recess(G.fxScreen.insetBy(dx: -2, dy: -2), 6)
         g.fillRound(G.fxScreen.insetBy(dx: 6, dy: 6), 2, Col.screen)
-        g.text("TIME", MX(474), 148 - OY, 11, 700, labelC, .center)
-        for i in 0..<6 { g.text(DecksEngine.fxTimeNames[i], G.timeBtn(i).midX, 204 - OY, 10.5, 700, labelC, .center) }
+        g.text("TIME", MX(474), 148 - OY, 11, 700, labelC, .center, 0.22)
+        for i in 0..<6 { g.text(DecksEngine.fxTimeNames[i], G.timeBtn(i).midX, 204 - OY, 10.5, 700, labelC, .center, 0.1) }
         let fxn = ["OVERDRIVE", "CRUSH", "CHORUS", "FLANGER", "TRANS", "DUB ECHO", "REVERB"]
         for i in 0..<7 {
             let k = G.fxKnobC(i)
-            g.text(fxn[i], k.x, 231 - OY, 9.5, 700, labelC, .center)
+            g.text(fxn[i], k.x, 231 - OY, 9.5, 700, labelC, .center, 0.12)
             g.knobScale(k.x, k.y, G.fxR)
         }
         g.bracket(MX(20), MX(484), 318 - OY, "EFFECTS")
         let ft = G.fxToC
         for (i, (name, deg)) in [("A", -45.0), ("ALL", 0.0), ("B", 45.0)].enumerated() {
             let a = CGFloat(deg) * .pi / 180
-            g.text(name, ft.x + 45 * sin(a), ft.y - 45 * cos(a), 12, 700, i == 1 ? Col.orange : labelC, .center)
+            g.text(name, ft.x + 45 * sin(a), ft.y - 45 * cos(a), 12, 700, i == 1 ? Col.orange : labelC, .center, 0.1)
         }
-        g.text("FX TO", ft.x, 318 - OY, 11, 700, labelC, .center)
+        g.text("FX TO", ft.x, 318 - OY, 11, 700, labelC, .center, 0.2)
         let rowNames = ["GAIN", "HI", "MID", "LOW", "FILTER"]
         for ch in 0..<2 {
             let cx = kChX[ch]
             g.text(ch == 0 ? "A" : "B", cx - 14, 336 - OY, 26, 700, Col.title, .center)
-            g.text("DECK", cx + 4, 338 - OY, 12, 700, Col.orange, .left)
+            g.text("DECK", cx + 4, 338 - OY, 12, 700, Col.orange, .left, 0.2)
             for r in 0..<5 {
-                g.text(rowNames[r], cx, kRowLabelY[r] - OY, 10, 700, labelC, .center)
+                g.text(rowNames[r], cx, kRowLabelY[r] - OY, 10, 700, labelC, .center, 0.18)
                 g.knobScale(cx, G.knobY(r), G.knobR(r), centre: r >= 1)
             }
             let fx = G.faderX(ch)
@@ -803,35 +803,35 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             }
             g.recess(CGRect(x: cx + 62 - 9, y: (728 - OY) - 16 * 20.5 + 3, width: 18, height: 16 * 20.5 + 3), 3)
         }
-        g.text("MASTER", G.masterC.x, 354 - OY, 11, 700, labelC, .center)
+        g.text("MASTER", G.masterC.x, 354 - OY, 11, 700, labelC, .center, 0.2)
         g.knobScale(G.masterC.x, G.masterC.y, 28)
         g.recess(CGRect(x: MX(511), y: 362 - OY, width: 46, height: 10 * 20 + 2), 3)
         g.text("L", MX(521), 576 - OY, 10, 700, Col.grey, .center)
         g.text("R", MX(547), 576 - OY, 10, 700, Col.grey, .center)
-        g.text("LOOPER", MX(380), 580 - OY, 16, 700, Col.orange, .left)
+        g.text("LOOPER", MX(380), 580 - OY, 16, 700, Col.orange, .left, 0.24)
         g.recess(G.looperScreen.insetBy(dx: -2, dy: -2), 5)
         g.fillRound(G.looperScreen.insetBy(dx: 4, dy: 4), 2, Col.screen)
         g.knobScale(G.looperLevelC.x, G.looperLevelC.y, 22)
-        g.text("LEVEL", G.looperLevelC.x, 664 - OY, 10, 700, labelC, .center)
+        g.text("LEVEL", G.looperLevelC.x, 664 - OY, 10, 700, labelC, .center, 0.18)
         g.bracket(MX(380), MX(596), 722 - OY, "BARS")
         g.roundButton(G.machinesC.x, G.machinesC.y, 36)
         g.roundButton(G.syncC.x, G.syncC.y, 32)
-        g.text("BOTH DECKS", G.machinesC.x, 878 - OY, 11, 700, Col.orange, .center)
-        g.text("SYNC", G.syncC.x, 878 - OY, 11, 700, Col.orange, .center)
-        g.text("BOTH DECKS", G.syncC.x, 892 - OY, 8.5, 700, Col.grey, .center)
+        g.text("BOTH DECKS", G.machinesC.x, 878 - OY, 11, 700, Col.orange, .center, 0.2)
+        g.text("SYNC", G.syncC.x, 878 - OY, 11, 700, Col.orange, .center, 0.2)
+        g.text("BOTH DECKS", G.syncC.x, 892 - OY, 8.5, 700, Col.grey, .center, 0.2)
         return c.makeImage()
     }
 
     private func paintHeader(_ g: Pen, _ d: Int) {
         let s = snaps[d]
-        let x = X(d, 46) + Pen.width(d == 0 ? "DECK A" : "DECK B", 26, 700) + 34
+        let x = X(d, 46) + Pen.width(d == 0 ? "DECK A" : "DECK B", 26, 700, 0.26) + 34
         var txt = "DIGITAL DECK", col = Col.grey
         if s.rec { txt = "REC  " + clock(s.recSec); col = Col.red }
         else if s.loading { txt = "LOADING..."; col = Col.orange }
         else if !s.error.isEmpty { txt = s.error; col = Col.orange }
         else if s.track != nil { txt = "MAUDITE MACHINE DECK" }
         else if showList(d) && !items(d).isEmpty { txt = "CLICK A TRACK TO LOAD IT"; col = Col.orange }
-        g.text(txt, x, 115 - OY, 10, 600, col, .left)
+        g.text(txt, x, 115 - OY, 10, 600, col, .left, 0.22)
     }
 
     private func paintScreen(_ g: Pen, _ d: Int) {
@@ -867,11 +867,11 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         g.c.setStrokeColor(Col.orange); g.c.setLineWidth(3.2); g.c.setLineCap(.round); g.c.setLineJoin(.round)
         g.c.move(to: CGPoint(x: cx + k * 0.6, y: cy - k)); g.c.addLine(to: CGPoint(x: cx - k * 0.6, y: cy)); g.c.addLine(to: CGPoint(x: cx + k * 0.6, y: cy + k))
         g.c.strokePath()
-        g.text("TRACKS", cx, b.minY + b.height * 0.78, 11, 700, Col.bone, .center)
+        g.text("TRACKS", cx, b.minY + b.height * 0.78, 11, 700, Col.bone, .center, 0.08)
         let tx = X(d, 122), x1 = X(d, 546), l1 = 158 - OY, l2 = 184 - OY
         guard let t = s.track else {
             g.text(s.loading ? "LOADING..." : "NO TRACK", tx, l1, 26, 700, Col.bone)
-            g.text("CLICK < TRACKS TO BROWSE", tx, l2, 13, 600, Col.orange, .left)
+            g.text("CLICK < TRACKS TO BROWSE", tx, l2, 13, 600, Col.orange, .left, 0.1)
             return
         }
         let pf = s.pf, pos = s.pos
@@ -957,7 +957,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         let cy = l.midY, x0 = l.minX + 16, big = l.height >= 46
         g.text(d == 0 ? "A" : "B", x0, big ? cy - 9 : cy, 21, 800, Col.orange)
         guard let t = s.track else {
-            g.text(s.loading ? "LOADING..." : "NO TRACK", wb.minX + 10, cy, 12, 700, argb(0xff6d6963), .left)
+            g.text(s.loading ? "LOADING..." : "NO TRACK", wb.minX + 10, cy, 12, 700, argb(0xff6d6963), .left, 0.16)
             return
         }
         let bpm = t.bpm > 0 ? String(format: "%.1f", t.bpm * s.pf) : "--.-"
@@ -965,7 +965,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         if big {
             g.tab("-" + clock(t.lengthSec - s.pos), x0, cy + 13, 12, 600, s.playing ? Col.yellow : Col.dim)
             if !t.key.isEmpty { g.tab(DecksEngine.shiftedKey(t.key, s.keySemis), x0 + 92, cy + 13, 12, 500, s.keySync ? Col.orange : Col.dim) }
-            if s.master { g.text("MASTER", x0 + 124, cy + 13, 10, 800, Col.orange, .left) }
+            if s.master { g.text("MASTER", x0 + 124, cy + 13, 10, 800, Col.orange, .left, 0.12) }
         }
         g.c.saveGState(); g.c.clip(to: wb)
         paintWave(g, s, t, wb, laneZoom * s.pf, max(60, Int(wb.width / 5)))
@@ -994,7 +994,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         g.c.saveGState(); g.c.clip(to: lb)
         if list.isEmpty {
             let msg = !search[d].stringValue.isEmpty || keysOn[d] ? "NOTHING MATCHES" : "CLICK HERE OR DROP FILES TO ADD TRACKS OR FOLDERS"
-            g.text(msg, lb.midX, lb.midY, 12, 700, argb(0xff6d6963), .center)
+            g.text(msg, lb.midX, lb.midY, 12, 700, argb(0xff6d6963), .center, 0.16)
         }
         let now = Date().timeIntervalSince1970
         for i in 0..<visible {
@@ -1009,7 +1009,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             g.fill(CGRect(x: row.minX, y: row.minY, width: row.width, height: 1), Col.faint)
             g.text(Pen.fit(it.title, 330, 17, 700), row.minX + 14, y + 16, 17, 700, Col.bone)
             if sure[d] == it.path && now - sureAt[d] < 2.5 {
-                g.text("DECK \(d == 0 ? "A" : "B") IS PLAYING: CLICK AGAIN TO LOAD", row.minX + 14, y + 33, 11, 700, Col.orange, .left)
+                g.text("DECK \(d == 0 ? "A" : "B") IS PLAYING: CLICK AGAIN TO LOAD", row.minX + 14, y + 33, 11, 700, Col.orange, .left, 0.1)
             } else {
                 g.text(Pen.fit(it.sub, 330, 13, 500), row.minX + 14, y + 33, 13, 500, Col.dim)
             }
@@ -1038,7 +1038,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             g.pad(r, h >= 0 ? (hotHeld == d * 4 + i ? 1 : 0.82) : 0)
             let col = h >= 0 ? argb(0xff1a0f08) : Col.label
             g.text("\(i + 1)", r.minX + 16, r.minY + 17, 20, 700, col, .center)
-            g.text(h >= 0 ? clock(h, tenths: true) : "SET", r.midX + 8, r.maxY - 17, 13, 700, h >= 0 ? col : Col.grey, .center)
+            g.text(h >= 0 ? clock(h, tenths: true) : "SET", r.midX + 8, r.maxY - 17, 13, 700, h >= 0 ? col : Col.grey, .center, 0.1)
         }
         let loops = [1, 2, 4, 8]
         for i in 0..<4 { g.pad(G.loopPad(d, i), s.loopBeats == loops[i] ? 1 : 0, "\(loops[i])", 17) }
@@ -1078,7 +1078,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         }
         g.image("jog-center.png", CGRect(x: j.x - 31, y: j.y - 31, width: 62, height: 62))
         if s.sync { g.radial(j.x, j.y, 22, [Col.orange.a(0.35), Col.orange.a(0)], [0, 1]) }
-        g.text("SYNC", j.x, j.y - 4, 10, 700, s.sync ? Col.orange : argb(0xff8c8882), .center)
+        g.text("SYNC", j.x, j.y - 4, 10, 700, s.sync ? Col.orange : argb(0xff8c8882), .center, 0.06)
         if let t = s.track, t.bpm > 0 { g.tab(String(format: "%.1f", t.bpm * s.pf), j.x, j.y + 8, 7.5, 700, Col.grey, .center) }
         // le pitch
         let pitch = CGFloat(s.pitch)
@@ -1096,12 +1096,12 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         let eb = G.fxScreen
         g.text("EFFECTS", eb.minX + 18, eb.midY, 19, 700, Col.bone)
         let bx = eb.maxX - 16
-        let wb = Pen.width("BPM", 10, 700)
-        g.text("BPM", bx, eb.midY + 1, 10, 700, Col.dim, .right)
+        let wb = Pen.width("BPM", 10, 700, 0.05)
+        g.text("BPM", bx, eb.midY + 1, 10, 700, Col.dim, .right, 0.05)
         let wv = g.tab(String(format: "%.1f", shownBpm), bx - wb - 6, eb.midY, 19, 700, Col.bone, .right)
         let xt = bx - wb - 6 - wv - 16
         let wt = g.text(DecksEngine.fxTimeNames[ti], xt, eb.midY, 19, 700, Col.orange, .right)
-        g.text("TIME", xt - wt - 6, eb.midY + 1, 10, 700, Col.dim, .right)
+        g.text("TIME", xt - wt - 6, eb.midY + 1, 10, 700, Col.dim, .right, 0.05)
         for i in 0..<6 { g.pad(G.timeBtn(i), i == ti ? 1 : 0) }
         for i in 0..<7 { let k = G.fxKnobC(i); g.knobSmall(k.x, k.y, G.fxR, CGFloat(mix.fx[i])) }
         g.selector(G.fxToC.x, G.fxToC.y, 30, G.fxToAngle(mix.fxTo))
@@ -1127,7 +1127,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         }
         g.pad(G.recMixPad, recMixOn ? blink : 0, red: true, "REC MIX", 13, off: argb(0xffff6a50))
         let rs = recMixOn ? clock(recMixSec) : (hasRecording ? "SAVED ON DESKTOP" : "DESKTOP · WAV 32-BIT")
-        g.text(rs, G.recMixPad.midX, G.recMixPad.maxY + 14, recMixOn ? 15 : 9, 700, recMixOn ? Col.red : Col.grey, .center)
+        g.text(rs, G.recMixPad.midX, G.recMixPad.maxY + 14, recMixOn ? 15 : 9, 700, recMixOn ? Col.red : Col.grey, .center, 0.12)
         paintLooper(g)
         let m = G.machinesC
         g.ledRing(m.x, m.y, 36, argb(0xffd9bd34), snaps[0].playing || snaps[1].playing ? 1 : 0)
@@ -1139,7 +1139,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         g.fill(CGRect(x: m.x + 8, y: m.y - 7.5, width: 2.6, height: 15), Col.cream)
         let sc = G.syncC, both = snaps[0].sync && snaps[1].sync
         g.ledRing(sc.x, sc.y, 32, Col.orange, both ? 1 : 0)
-        g.text("SYNC", sc.x, sc.y, 10, 700, both ? Col.orange : Col.cream, .center)
+        g.text("SYNC", sc.x, sc.y, 10, 700, both ? Col.orange : Col.cream, .center, 0.12)
     }
 
     private func paintLooper(_ g: Pen) {
@@ -1148,7 +1148,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         let sc = G.looperScreen.insetBy(dx: 10, dy: 8)
         let names = ["EMPTY", "WAITING BEAT", "RECORDING", "PLAYING", "STOPPED", "OVERDUB"]
         let cs = [Col.dim, Col.yellow, Col.red, Col.orange, Col.bone, Col.red]
-        g.text(names[st.rawValue], sc.minX, sc.minY + 8, 13, 700, cs[st.rawValue], .left)
+        g.text(names[st.rawValue], sc.minX, sc.minY + 8, 13, 700, cs[st.rawValue], .left, 0.12)
         let barsN = DecksEngine.looperBarsValues[barsIdx]
         let len = looperLength > 0 && st != .armed && st != .recording ? String(format: "%.1fs", looperLength) : "\(barsN)" + (barsIdx == 0 ? " BAR" : " BARS")
         g.tab(len, sc.maxX, sc.minY + 8, 12, 600, Col.dim, .right)
@@ -1477,7 +1477,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         }
         guard rbSel[d] < pls.count else { return [] }
         let p = pls[rbSel[d]], q = search[d].stringValue.trimmingCharacters(in: .whitespaces)
-        let id = p.id + ":\(p.tracks.count):" + q
+        let id = p.id + ":\(p.tracks.count):\(RekordboxStore.shared.ready):" + q
         if id != rbCacheID[d] {
             rbCacheID[d] = id
             let w = G.listBox(d).width - RBG.leftW - 112
