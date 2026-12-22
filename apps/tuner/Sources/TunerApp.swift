@@ -15,7 +15,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DeckAnalysisCache.shared.flush()
         Disk.queue.sync {}      // les sauvegardes en cours se terminent
         Task { @MainActor in await WebStore.shared.saveCookies(); self.finishQuit() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.finishQuit() }
+        // un minuteur de la boucle d'événements : il passe même si la file principale est occupée à quitter
+        let t = Timer(timeInterval: 2, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.finishQuit() } }
+        RunLoop.main.add(t, forMode: .common)
         return .terminateLater
     }
     private func finishQuit() {
