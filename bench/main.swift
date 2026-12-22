@@ -86,6 +86,13 @@ func track(_ title: String, bpm: Double, first: Double, key: String, minutes: Do
     let dt = CACurrentMediaTime() - t0, wait = lag.stop(), c1 = cpu(), w1 = server()
     print(String(format: "%@ | %@ : app %.1f %% d'un coeur, WindowServer %.1f %% | %@", tag, name, (c1 - c0) / dt * 100, (w1 - w0) / dt * 100, wait))
 }
+/// CPU sans la sonde du fil principal (elle coute 2 a 3 % a elle seule).
+@MainActor func still(_ name: String, _ sec: Double) async {
+    let w0 = server(), c0 = cpu(), t0 = CACurrentMediaTime()
+    await wait(sec)
+    let dt = CACurrentMediaTime() - t0, c1 = cpu(), w1 = server()
+    print(String(format: "%@ | %@ : app %.1f %% d'un coeur, WindowServer %.1f %%", tag, name, (c1 - c0) / dt * 100, (w1 - w0) / dt * 100))
+}
 let W = 1600.0, H = 1000.0
 @MainActor func pt(_ x: Double, _ y: Double) -> NSPoint {
     let b = face.bounds, sc = min(b.width / 1828, b.height / 945), extra = b.height / b.width > 945.0 / 1828 ? b.height / sc - 945 : 0
@@ -264,9 +271,26 @@ func write(_ path: String, bpm: Double, seconds: Double) {
     pl.setVolume(0); eng.locked { eng.params.master = 0 }
     let dir = "/tmp/Musique/Été"
     if second {
+        let fr = win.firstResponder
+        print("premier repondeur", fr.map { String(describing: type(of: $0)) } ?? "aucun", "cle", win.isKeyWindow, "active", NSApp.isActive)
+        check(!(fr is NSTextView), "le champ Rechercher ne prend pas le curseur au lancement")
         check(lib.tracks.count == 24 && lib.roots.count == 1, "relance : \(lib.tracks.count) morceaux, \(lib.roots.count) dossier retrouves")
         check(lib.tracks.allSatisfy { $0.duration > 10 }, "relance : durees gardees")
-        check(DeckAnalysisCache.shared.entry(dir + "/Maudite Machine - Voodoo.aiff") != nil, "relance : tempo et cle gardes")
+        let vp = lib.tracks.first { $0.path.contains("Voodoo") }?.path ?? "-"
+        check(DeckAnalysisCache.shared.entry(vp) != nil, "relance : tempo et cle gardes")
+        for k in 0..<3 { await still("repos vrai \(k)", 6) }
+        func space() async {
+            for t in [NSEvent.EventType.keyDown, .keyUp] {
+                if let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber,
+                                            context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49) { NSApp.postEvent(e, atStart: false) }
+            }
+            await wait(2)
+        }
+        await space(); check(pl.isPlaying && pl.time > 0.5, String(format: "barre d'espace au lancement : lecture, %.1f s", pl.time))
+        await still("un morceau joue", 6)
+        await space(); check(!pl.isPlaying, "barre d'espace : pause")
+        await still("pause", 6)
+        print("fin", CACurrentMediaTime())
         NSApp.terminate(nil); return
     }
     lib.importURLs([URL(fileURLWithPath: dir)], playFirst: false)

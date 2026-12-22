@@ -49,31 +49,9 @@ jobs:
               for i in $(seq $LIM); do pgrep -f "/tmp/b/$N/Tuner.app" >/dev/null || break; sleep 1; done
               P=$(pgrep -f "/tmp/b/$N/Tuner.app" | head -1); [ -n "$P" ] && { echo BLOQUE; sample $P 2 -file /tmp/out/$N-sample.txt; head -120 /tmp/out/$N-sample.txt; kill -9 $P; }
               echo "sortie app"; cat $LOG; }
-            launch 170 /tmp/out/idle.txt idle
-            cat ~/Library/Application\ Support/Tuner/decks.json 2>/dev/null
-            for f in vide liste joue pause decks-vide retour reduite; do
-              echo "=== $f"; python3 - /tmp/out/s-$f.txt <<'PY'
-          import sys,re
-          try: L=open(sys.argv[1],errors="replace").read().split("\n")
-          except Exception as e: print(e); sys.exit()
-          # fil principal : branches qui ne sont pas de l'attente
-          st=[i for i,l in enumerate(L) if re.match(r"\s+\d+ Thread_",l)]
-          for a,b in zip(st,st[1:]+[len(L)]):
-              T=L[a:b]; tot=int(T[0].split()[0]); n=0
-              top=T[0].strip()[:90]
-              rows=[]
-              for l in T[1:]:
-                  m=re.match(r"([ +!:|]*)(\d+) (.*)",l)
-                  if not m: break
-                  c=int(m[2]); d=len(m[1])
-                  if c>=8 and c<tot*0.97 and not re.search("mach_msg|semaphore|psynch|kevent|workq",m[3]): rows.append((d,c,m[3][:110]))
-              if rows:
-                  print("##",top)
-                  for d,c,t in rows[:45 if "main-thread" in top else 6]: print(" "*(min(d,60)//2),c,t)
-          k=next((i for i,l in enumerate(L) if l.startswith("Sort by top of stack")),None)
-          if k: print("\n".join(L[k:k+22]))
-          PY
-            done
+            launch 280 /tmp/out/app.txt app
+            python3 -c "import json,os; d=json.load(open(os.path.expanduser('~/Library/Application Support/Tuner/decks.json'))); print('decks.json', len(d), [k for k in d if 'Voodoo' in k])"
+            launch 60 /tmp/out/app2.txt app2
             sleep 8
           fi
           for f in ~/Library/Logs/DiagnosticReports/Tuner*; do [ -f "$f" ] && { echo "RAPPORT $f"; python3 - "$f" <<'PY'

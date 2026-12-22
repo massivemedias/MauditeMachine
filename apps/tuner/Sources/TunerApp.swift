@@ -27,11 +27,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     /// Retour de la connexion Spotify faite dans Chrome (tuner-login://spotify?code=...).
     /// Capté ici avant SwiftUI, pour ne pas ouvrir une deuxième fenêtre.
-    func applicationWillFinishLaunching(_ notification: Notification) { installURLHandler() }
+    func applicationWillFinishLaunching(_ notification: Notification) { installURLHandler(); freeSearchField() }
     func applicationDidFinishLaunching(_ notification: Notification) {
         installURLHandler()   // reposé après SwiftUI, qui installe aussi le sien
         SpotifyApp.shared.start()
         WebStore.shared.prepareCookies()
+    }
+    /// À l'ouverture, macOS pose le curseur dans Rechercher : la barre d'espace y écrivait au lieu de lancer la lecture,
+    /// et ce curseur qui clignote faisait travailler l'affichage sans arrêt. Le champ attend maintenant un clic.
+    private var firstKey: NSObjectProtocol?
+    private func freeSearchField() {
+        firstKey = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let w = NSApp.keyWindow else { return }
+                if let o = self.firstKey { NotificationCenter.default.removeObserver(o); self.firstKey = nil }
+                for s in [0.0, 0.3] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + s) {
+                        guard let t = w.firstResponder as? NSTextView, t.isFieldEditor, t.string.isEmpty else { return }
+                        w.makeFirstResponder(nil)
+                    }
+                }
+            }
+        }
     }
     private func installURLHandler() {
         NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleURL(_:reply:)),
