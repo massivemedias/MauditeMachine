@@ -412,26 +412,28 @@ func write(_ path: String, bpm: Double, seconds: Double) {
     for _ in 0..<60 where lib.tracks.count < 24 || lib.importing > 0 { await wait(0.5) }
     let all: [Track] = lib.sortedAudioTracks
     pl.play(tracks: all, start: all[0]); await wait(1.5)
+    func line(_ what: String) { print(what, "titre", pl.now?.title ?? "-", "joue", pl.isPlaying, "etat VLC", pl.vlc.state.rawValue, "vlc joue", pl.vlc.isPlaying, "temps", pl.time) }
     var good = 0
-    for k in 0..<36 {
+    for k in 0..<12 {
+        pl.play(tracks: all, start: all[k]); await wait(1)
+        pl.togglePlay(); await wait(k % 3 == 0 ? 3 : 0.6); pl.togglePlay(); await wait(0.5)
         let id = pl.now?.trackID
-        pl.seek(to: 0.96)
-        let t0 = CACurrentMediaTime()
-        var moved = false
-        while CACurrentMediaTime() - t0 < 6 {
-            if pl.now?.trackID != id { moved = true; break }
-            if k % 2 == 1 { usleep(45000) }
-            await wait(0.03)
-        }
-        await wait(0.8)
-        let playing: Bool = pl.isPlaying
-        if moved && playing { good += 1 } else {
-            print("fin ratee", k, "passe", moved, "joue", playing, "etat VLC", pl.vlc.state.rawValue, "vlc joue", pl.vlc.isPlaying, "temps", pl.time, "sur", pl.duration)
-            pl.play(tracks: all, start: all[k % all.count]); await wait(1)
-        }
+        pl.seek(to: 0.95); await wait(4.5)
+        if pl.now?.trackID != id, pl.isPlaying { good += 1 } else { line("fin apres pause ratee \(k) :") }
     }
-    print("fins naturelles :", good, "sur 36")
-    check(good == 36, "fins naturelles")
+    print("fins naturelles apres une pause :", good, "sur 12")
+    check(good == 12, "fins naturelles apres une pause")
+    good = 0
+    for k in 0..<8 {
+        pl.play(tracks: all, start: all[k]); await wait(1)
+        let id = pl.now?.trackID
+        let back: Double = 0.4 + 0.3 * Double(k)
+        pl.seek(to: 1 - back / max(1, pl.duration)); await wait(0.3)
+        pl.togglePlay(); await wait(1.5); line("pause \(k) a \(back) s de la fin :"); pl.togglePlay()
+        for _ in 0..<6 { await wait(0.7); if k < 3 { line("   suite") } }
+        if pl.now?.trackID != id, pl.isPlaying { good += 1 } else { line("reprise ratee \(k) :") }
+    }
+    print("reprises pres de la fin :", good, "sur 8")
     let q = Timer(timeInterval: 0.1, repeats: false) { _ in MainActor.assumeIsolated { NSApp.terminate(nil) } }
     RunLoop.main.add(q, forMode: .common)
 }

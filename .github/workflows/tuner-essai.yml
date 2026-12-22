@@ -52,7 +52,7 @@ jobs:
               echo "sortie app"; cat $LOG; }
             strings -a /tmp/b/$N/Tuner.app/Contents/Frameworks/VLCKit.framework/Versions/A/VLCKit | grep -e "^--" | head -20
             launch 260 /tmp/out/fins.txt fins
-            if [ $N = new ]; then
+            if [ $N = tout ]; then
             launch 280 /tmp/out/app.txt app
             python3 -c "import json,os; d=json.load(open(os.path.expanduser('~/Library/Application Support/Tuner/decks.json'))); print('decks.json', len(d), [k for k in d if 'Voodoo' in k])"
             launch 110 /tmp/out/app2.txt app2
