@@ -534,8 +534,10 @@ final class Player: ObservableObject {
         let quiet = !playing && !held && (state == .paused || state == .stopped || state == .ended)
         quietTicks = quiet ? quietTicks + 1 : 0
         let nearEnd = duration > 0 && time >= duration - 2
+        // Reprise après une pause dans la dernière seconde : VLC a déjà tout lu, il se remet en pause aussitôt
+        // sans jamais « jouer ». Là, un court délai après l'ordre suffit.
         let reachedEnd = quiet && (playedAt > orderedAt ? nearEnd || state == .ended || quietTicks >= 3
-                                                        : state == .ended && at - orderedAt > 2)
+                                                        : (nearEnd && at - orderedAt > 0.6) || (state == .ended && at - orderedAt > 2))
         if reachedEnd && !endedHandled {
             endedHandled = true
             if now?.isLive == true { isPlaying = false }

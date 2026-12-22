@@ -418,7 +418,7 @@ func write(_ path: String, bpm: Double, seconds: Double) {
         pl.play(tracks: all, start: all[k]); await wait(1)
         pl.togglePlay(); await wait(k % 3 == 0 ? 3 : 0.6); pl.togglePlay(); await wait(0.5)
         let id = pl.now?.trackID
-        pl.seek(to: 0.95); await wait(4.5)
+        pl.seek(to: 1 - 1.8 / max(1, pl.duration)); await wait(4)
         if pl.now?.trackID != id, pl.isPlaying { good += 1 } else { line("fin apres pause ratee \(k) :") }
     }
     print("fins naturelles apres une pause :", good, "sur 12")
@@ -434,6 +434,7 @@ func write(_ path: String, bpm: Double, seconds: Double) {
         if pl.now?.trackID != id, pl.isPlaying { good += 1 } else { line("reprise ratee \(k) :") }
     }
     print("reprises pres de la fin :", good, "sur 8")
+    check(good == 8, "reprises pres de la fin")
     let q = Timer(timeInterval: 0.1, repeats: false) { _ in MainActor.assumeIsolated { NSApp.terminate(nil) } }
     RunLoop.main.add(q, forMode: .common)
 }
