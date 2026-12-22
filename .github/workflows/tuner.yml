@@ -8,7 +8,8 @@ permissions:
   contents: write
 jobs:
   build:
-    runs-on: macos-latest
+    # Mac Intel : les Mac arm64 de GitHub manquent parfois 20 min et plus ; le build est universel de toute façon
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - name: Cache VLCKit
