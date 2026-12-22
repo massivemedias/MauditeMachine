@@ -1,0 +1,63 @@
+name: tuner-essai
+on:
+  push:
+    branches: [claude/tuner-essai]
+permissions:
+  contents: read
+jobs:
+  essai:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Cache VLCKit
+        uses: actions/cache@v4
+        with:
+          path: apps/tuner/vendor
+          key: vlckit-3-v1
+      - name: VLCKit
+        run: '[ -d apps/tuner/vendor/VLCKit.framework ] || apps/tuner/fetch_vlckit.sh'
+      - name: Compiler l'ancienne et la nouvelle
+        run: |
+          set -x
+          ROOT=$PWD; mkdir -p /tmp/b
+          git worktree add /tmp/old b8c1d9b
+          make() {  # nom, racine, options
+            local N=$1 S=$2/apps/tuner; shift 2
+            mkdir -p /tmp/b/$N/src && cp $S/Sources/* /tmp/b/$N/src/ && cp $ROOT/bench/main.swift /tmp/b/$N/src/
+            sed -i '' 's/^@main$//' /tmp/b/$N/src/TunerApp.swift
+            local A=/tmp/b/$N/Tuner.app; mkdir -p $A/Contents/MacOS $A/Contents/Frameworks $A/Contents/Resources
+            ditto $ROOT/apps/tuner/vendor/VLCKit.framework $A/Contents/Frameworks/VLCKit.framework
+            cp -R $S/Resources/* $A/Contents/Resources/
+            sed "s/BUILD_NUMBER/1/;s/com.mauditemachine.tuner</com.mauditemachine.tuner.$N</" $S/Resources/Info.plist > $A/Contents/Info.plist
+            swiftc -O "$@" -target x86_64-apple-macos13.0 -import-objc-header $S/Sources/Bridging.h -F $ROOT/apps/tuner/vendor -framework VLCKit \
+              -Xlinker -rpath -Xlinker @executable_path/../Frameworks /tmp/b/$N/src/*.swift -o $A/Contents/MacOS/Tuner 2>/tmp/b/$N.log
+            local R=$?; grep -E "error|warning: (var|unre|will never)" /tmp/b/$N.log | sort -u | head -60; [ $R = 0 ] && codesign --force --deep --sign - $A; return $R
+          }
+          make old /tmp/old & P=$!
+          make new $ROOT -D NEWFACE; R2=$?
+          wait $P; R1=$?
+          echo "ancienne $R1, nouvelle $R2"; [ $R2 = 0 ] && [ $R1 = 0 ]
+      - name: Bancs du moteur
+        if: always()
+        run: |
+          cd apps/tuner
+          swiftc -O -parse-as-library Sources/DecksAudio.swift Sources/DecksFX.swift Sources/BeatAnalysis.swift tests/synctest.swift -o /tmp/synctest && /tmp/synctest
+      - name: Captures et mesures
+        if: always()
+        run: |
+          mkdir -p /tmp/out
+          for N in old new; do
+            [ -x /tmp/b/$N/Tuner.app/Contents/MacOS/Tuner ] || continue
+            /tmp/b/$N/Tuner.app/Contents/MacOS/Tuner $N /tmp/out > /tmp/out/$N.txt 2>&1 & P=$!
+            for i in $(seq 150); do kill -0 $P 2>/dev/null || break; sleep 1; done
+            kill -0 $P 2>/dev/null && { sample $P 2 -file /tmp/out/$N-sample.txt; kill -9 $P; }
+            cat /tmp/out/$N.txt
+          done
+          /tmp/b/new/Tuner.app/Contents/MacOS/Tuner new /tmp/out audio > /tmp/out/audio.txt 2>&1 & P=$!
+          for i in $(seq 60); do kill -0 $P 2>/dev/null || break; sleep 1; done; kill -9 $P 2>/dev/null
+          cat /tmp/out/audio.txt; ls -la /tmp/out ~/Library/Logs/DiagnosticReports 2>/dev/null; cp ~/Library/Logs/DiagnosticReports/Tuner* /tmp/out/ 2>/dev/null; true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: essai, path: /tmp/out, if-no-files-found: ignore }
