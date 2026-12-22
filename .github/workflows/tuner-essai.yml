@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      matrix: { n: [new, old] }
+      matrix: { n: [new] }
     env: { N: "${{ matrix.n }}" }
     steps:
       - uses: actions/checkout@v4
@@ -50,6 +50,7 @@ jobs:
               for i in $(seq $LIM); do pgrep -f "/tmp/b/$N/Tuner.app" >/dev/null || break; sleep 1; done
               P=$(pgrep -f "/tmp/b/$N/Tuner.app" | head -1); [ -n "$P" ] && { echo BLOQUE; sample $P 2 -file /tmp/out/$N-sample.txt; head -120 /tmp/out/$N-sample.txt; kill -9 $P; }
               echo "sortie app"; cat $LOG; }
+            strings -a /tmp/b/$N/Tuner.app/Contents/Frameworks/VLCKit.framework/Versions/A/VLCKit | grep -e "^--" | head -20
             launch 260 /tmp/out/fins.txt fins
             if [ $N = new ]; then
             launch 280 /tmp/out/app.txt app
