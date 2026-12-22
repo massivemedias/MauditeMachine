@@ -475,6 +475,8 @@ private enum G {
     static let looperLevelC = CGPoint(x: MX(578), y: 622 - OY)
     static func barsPad(_ i: Int) -> CGRect { R(MX(380 + CGFloat(i) * 56), 676, 48, 34) }
     static func looperPad(_ i: Int) -> CGRect { R(MX(380 + CGFloat(i) * 74), 736, 66, 40) }
+    /// RESO : la résonance des deux FILTER (le bouton PARAMETER des DJM).
+    static let resoC = CGPoint(x: MX(488), y: 814 - OY)
     static let machinesC = CGPoint(x: MX(430), y: 931 - OY)
     static let syncC = CGPoint(x: MX(540), y: 931 - OY)
     static func knobY(_ row: Int) -> CGFloat { [389, 466, 554, 645, 732][row] - OY }
@@ -503,7 +505,7 @@ private struct DeckSnap {
 final class DecksFaceView: NSView, NSTextFieldDelegate {
     private enum Hit { case none, knob, fader, pitch, jog, jogCentre, cue, bend, pitchPad, list, tab, hotCue, loop, sampler, recDeck, recMix, time, fxTo,
                        machines, sync, deckSync, master, keySync, play, back, overview, wave, zoom, looperBars, looperPad, lane, gridToggle, gridKey, gridDrag }
-    private enum Param: Equatable { case gain(Int), hi(Int), mid(Int), low(Int), filter(Int), fader(Int), master, fx(Int), looperLevel, pitch(Int), fxTo }
+    private enum Param: Equatable { case gain(Int), hi(Int), mid(Int), low(Int), filter(Int), reso, fader(Int), master, fx(Int), looperLevel, pitch(Int), fxTo }
     private struct Target {
         var type = Hit.none, param: Param?, deck = -1, index = -1
         var startValue: CGFloat = 0, startY: CGFloat = 0, startAngle: CGFloat = 0, grab: CGFloat = 0, moved = false
@@ -826,7 +828,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         g.fillRound(G.fxScreen.insetBy(dx: 6, dy: 6), 2, Col.screen)
         g.text("TIME", MX(474), 148 - OY, 11, 700, labelC, .center, 0.22)
         for i in 0..<6 { g.text(DecksEngine.fxTimeNames[i], G.timeBtn(i).midX, 204 - OY, 10.5, 700, labelC, .center, 0.1) }
-        let fxn = ["OVERDRIVE", "CRUSH", "CHORUS", "FLANGER", "TRANS", "DUB ECHO", "REVERB"]
+        let fxn = FxRack.names
         for i in 0..<7 {
             let k = G.fxKnobC(i)
             g.text(fxn[i], k.x, 231 - OY, 9.5, 700, labelC, .center, 0.12)
@@ -867,6 +869,8 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         g.knobScale(G.looperLevelC.x, G.looperLevelC.y, 22)
         g.text("LEVEL", G.looperLevelC.x, 664 - OY, 10, 700, labelC, .center, 0.18)
         g.bracket(MX(380), MX(596), 722 - OY, "BARS")
+        g.knobScale(G.resoC.x, G.resoC.y, 22, centre: true)
+        g.text("FILTER RESO", G.resoC.x, 850 - OY, 10, 700, labelC, .center, 0.18)
         g.roundButton(G.machinesC.x, G.machinesC.y, 36)
         g.roundButton(G.syncC.x, G.syncC.y, 32)
         g.text("BOTH DECKS", G.machinesC.x, 878 - OY, 11, 700, Col.orange, .center, 0.2)
@@ -1210,6 +1214,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         let rs = recMixOn ? clock(recMixSec) : (hasRecording ? "SAVED ON DESKTOP" : "DESKTOP · WAV 32-BIT")
         g.text(rs, G.recMixPad.midX, G.recMixPad.maxY + 14, recMixOn ? 15 : 9, 700, recMixOn ? Col.red : Col.grey, .center, 0.12)
         paintLooper(g)
+        g.knobSmall(G.resoC.x, G.resoC.y, 22, CGFloat(mix.filterReso))
         let m = G.machinesC
         g.ledRing(m.x, m.y, 36, argb(0xffd9bd34), snaps[0].playing || snaps[1].playing ? 1 : 0)
         let tri = CGMutablePath()
@@ -1296,6 +1301,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         for i in 0..<7 where inCircle(p, G.fxKnobC(i), G.fxR + 4) { t.type = .knob; t.param = .fx(i); return t }
         if inCircle(p, G.fxToC, 36) { t.type = .fxTo; t.param = .fxTo; return t }
         if inCircle(p, G.masterC, 33) { t.type = .knob; t.param = .master; return t }
+        if inCircle(p, G.resoC, 27) { t.type = .knob; t.param = .reso; return t }
         if inCircle(p, G.looperLevelC, 27) { t.type = .knob; t.param = .looperLevel; return t }
         if G.recMixPad.insetBy(dx: -3, dy: -3).contains(p) { t.type = .recMix; return t }
         for i in 0..<4 where G.barsPad(i).insetBy(dx: -3, dy: -3).contains(p) { t.type = .looperBars; t.index = i; return t }
@@ -1322,6 +1328,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         case .low(let c): return CGFloat(m.low[c])
         case .filter(let c): return CGFloat(m.filter[c])
         case .fader(let c): return CGFloat(m.fader[c])
+        case .reso: return CGFloat(m.filterReso)
         case .master: return CGFloat(m.master)
         case .fx(let i): return CGFloat(m.fx[i])
         case .looperLevel: return CGFloat(m.looperLevel)
@@ -1339,6 +1346,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             case .low(let c): eng.params.low[c] = v
             case .filter(let c): eng.params.filter[c] = v
             case .fader(let c): eng.params.fader[c] = v
+            case .reso: eng.params.filterReso = v
             case .master: eng.params.master = v
             case .fx(let i): eng.params.fx[i] = v
             case .looperLevel: eng.params.looperLevel = v

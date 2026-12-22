@@ -230,223 +230,41 @@ struct Biquad {
     }
 }
 
-/// Une voie de la table : gain, EQ 3 bandes à coupure totale, filtre bipolaire, fader, crête.
+/// Une voie de la table : gain, EQ 3 bandes à coupure totale, filtre COLOR (DecksFX.swift), fader, crête.
 struct ChannelStrip {
     var sr = 44100.0
-    var low = Biquad(), mid = Biquad(), high = Biquad(), filt = Biquad()
-    var lastLow: Float = 99, lastMid: Float = 99, lastHigh: Float = 99, lastFilt: Float = 99
+    var low = Biquad(), mid = Biquad(), high = Biquad()
+    var color = DJFilter()
+    var lastLow: Float = 99, lastMid: Float = 99, lastHigh: Float = 99
     var gainSm: Float = 1, faderSm: Float = 1
     var peakL: Float = 0, peakR: Float = 0
 
     mutating func prepare(_ s: Double) {
         sr = s
-        low.reset(); mid.reset(); high.reset(); filt.reset()
-        lastLow = 99; lastMid = 99; lastHigh = 99; lastFilt = 99
+        low.reset(); mid.reset(); high.reset(); color.prepare(s)
+        lastLow = 99; lastMid = 99; lastHigh = 99
     }
 
     mutating func process(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int,
-                          gain: Float, hi: Float, mid midK: Float, low lowK: Float, filter: Float, fader: Float) {
+                          gain: Float, hi: Float, mid midK: Float, low lowK: Float, filter: Float, reso: Float, fader: Float) {
         if lowK != lastLow { low.setShelf(sr, 220, Double(eqKnobToDb(lowK)), low: true); lastLow = lowK }
         if midK != lastMid { mid.setPeak(sr, 1000, 0.7, Double(eqKnobToDb(midK))); lastMid = midK }
         if hi != lastHigh { high.setShelf(sr, 3200, Double(eqKnobToDb(hi)), low: false); lastHigh = hi }
-        let filterOn = abs(filter - 0.5) > 0.02
-        if filterOn && filter != lastFilt {
-            if filter < 0.5 { filt.setLowPass(sr, 80 * pow(250, Double(filter) / 0.48), 1.1) }
-            else { filt.setHighPass(sr, 20 * pow(400, (Double(filter) - 0.52) / 0.48), 1.1) }
-            lastFilt = filter
-        }
-        if !filterOn { lastFilt = 99; filt.reset() }
         let gT = dbToGain(gainKnobToDb(gain)), fT = faderToGain(fader)
         var pL: Float = 0, pR: Float = 0
         for i in 0..<n {
             gainSm += 0.002 * (gT - gainSm)
+            L[i] = high.process(mid.process(low.process(L[i] * gainSm, 0), 0), 0)
+            R[i] = high.process(mid.process(low.process(R[i] * gainSm, 1), 1), 1)
+        }
+        color.process(L, R, n, knob: filter, reso: reso)
+        for i in 0..<n {
             faderSm += 0.002 * (fT - faderSm)
-            var l = L[i] * gainSm, r = R[i] * gainSm
-            l = high.process(mid.process(low.process(l, 0), 0), 0)
-            r = high.process(mid.process(low.process(r, 1), 1), 1)
-            if filterOn { l = filt.process(l, 0); r = filt.process(r, 1) }
-            l *= faderSm; r *= faderSm
+            let l = L[i] * faderSm, r = R[i] * faderSm
             L[i] = l; R[i] = r
             pL = max(pL, abs(l)); pR = max(pR, abs(r))
         }
         peakL = pL; peakR = pR
-    }
-}
-
-/// La réverbe de la table : Freeverb (comme juce::Reverb), 8 filtres en peigne et 4 passe-tout par côté.
-struct Freeverb {
-    private var combL: [[Float]] = [], combR: [[Float]] = []
-    private var combPos = [Int](repeating: 0, count: 8), combLast = [Float](repeating: 0, count: 16)
-    private var apL: [[Float]] = [], apR: [[Float]] = []
-    private var apPos = [Int](repeating: 0, count: 4)
-    var feedback: Float = 0.86 * 0.28 + 0.7
-    var damp: Float = 0.45 * 0.4
-
-    mutating func prepare(_ sr: Double) {
-        let k = sr / 44100
-        let combs = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617], aps = [556, 441, 341, 225]
-        combL = combs.map { [Float](repeating: 0, count: max(1, Int(Double($0) * k))) }
-        combR = combs.map { [Float](repeating: 0, count: max(1, Int(Double($0 + 23) * k))) }
-        apL = aps.map { [Float](repeating: 0, count: max(1, Int(Double($0) * k))) }
-        apR = aps.map { [Float](repeating: 0, count: max(1, Int(Double($0 + 23) * k))) }
-        combPos = [Int](repeating: 0, count: 8); apPos = [Int](repeating: 0, count: 4)
-        combLast = [Float](repeating: 0, count: 16)
-    }
-
-    /// Mouillé seul, en place (largeur 1, wet 1, dry 0).
-    mutating func process(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int) {
-        guard !combL.isEmpty else { return }
-        let gain: Float = 0.015, wet: Float = 3   // wet1 = 0.5 * 3 * (1 + 1), wet2 = 0
-        for i in 0..<n {
-            let input = (L[i] + R[i]) * gain
-            var oL: Float = 0, oR: Float = 0
-            for j in 0..<8 {
-                let p = combPos[j]
-                // la même position pour L et R, chacun dans sa longueur
-                let pl = p % combL[j].count, pr = p % combR[j].count
-                let yl = combL[j][pl]
-                combLast[j] = yl * (1 - damp) + combLast[j] * damp
-                combL[j][pl] = input + combLast[j] * feedback
-                oL += yl
-                let yr = combR[j][pr]
-                combLast[8 + j] = yr * (1 - damp) + combLast[8 + j] * damp
-                combR[j][pr] = input + combLast[8 + j] * feedback
-                oR += yr
-                combPos[j] = p + 1 >= combL[j].count * combR[j].count ? 0 : p + 1
-            }
-            for j in 0..<4 {
-                let p = apPos[j]
-                let pl = p % apL[j].count, pr = p % apR[j].count
-                let bl = apL[j][pl]; apL[j][pl] = oL + bl * 0.5; oL = bl - oL
-                let br = apR[j][pr]; apR[j][pr] = oR + br * 0.5; oR = br - oR
-                apPos[j] = p + 1 >= apL[j].count * apR[j].count ? 0 : p + 1
-            }
-            L[i] = oL * wet
-            R[i] = oR * wet
-        }
-    }
-}
-
-/// Les 7 effets de la table : OVERDRIVE, CRUSH, CHORUS, FLANGER, TRANS, DUB ECHO, REVERB.
-struct FxRack {
-    static let count = 7
-    var sr = 44100.0
-    var echoL: [Float] = [], echoR: [Float] = [], modL: [Float] = [], modR: [Float] = []
-    var wetL = [Float](repeating: 0, count: 1024), wetR = [Float](repeating: 0, count: 1024)
-    var echoPos = 0, modPos = 0, echoTail = 0, reverbTail = 0, crushCount = 0
-    var crushHold: (Float, Float) = (0, 0), flFb: (Float, Float) = (0, 0), transGain: Float = 1
-    var chPh = 0.0, flPh = 0.0, phase = 0.0
-    var echoLp = Biquad(), echoHp = Biquad()
-    var reverb = Freeverb()
-
-    mutating func prepare(_ s: Double) {
-        sr = s
-        let maxDelay = Int(sr * 4.2) + 8
-        echoL = [Float](repeating: 0, count: maxDelay); echoR = echoL
-        let mod = Int(sr * 0.05) + 8
-        modL = [Float](repeating: 0, count: mod); modR = modL
-        echoPos = 0; modPos = 0
-        reverb.prepare(sr)
-        echoLp.setLowPass(sr, 2600, 0.6); echoHp.setHighPass(sr, 180, 0.6)
-        echoLp.reset(); echoHp.reset()
-        crushHold = (0, 0); crushCount = 0; phase = 0; transGain = 1
-    }
-
-    private func read(_ b: [Float], _ pos: Int, _ delay: Float) -> Float {
-        let size = b.count
-        var rp = Float(pos) - delay
-        while rp < 0 { rp += Float(size) }
-        let i0 = Int(rp), fr = rp - Float(i0)
-        return b[i0 % size] * (1 - fr) + b[(i0 + 1) % size] * fr
-    }
-
-    mutating func process(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int, _ amt: [Float], timeSec: Double) {
-        guard n <= wetL.count, !echoL.isEmpty else { return }
-        if amt[0] > 0.001 {
-            let a = amt[0], drive = 1 + a * 24, comp = 1 / tanh(drive * 0.5)
-            for i in 0..<n {
-                L[i] = L[i] * (1 - a) + a * tanh(L[i] * drive) * comp * 0.5
-                R[i] = R[i] * (1 - a) + a * tanh(R[i] * drive) * comp * 0.5
-            }
-        }
-        if amt[1] > 0.001 {
-            let a = amt[1], levels = pow(2, 16 - a * 12), hold = 1 + Int(a * a * 23)
-            for i in 0..<n {
-                crushCount += 1
-                if crushCount >= hold {
-                    crushCount = 0
-                    crushHold = ((L[i] * levels).rounded() / levels, (R[i] * levels).rounded() / levels)
-                }
-                L[i] = L[i] * (1 - a) + crushHold.0 * a
-                R[i] = R[i] * (1 - a) + crushHold.1 * a
-            }
-        }
-        if amt[2] > 0.001 || amt[3] > 0.001 {
-            let size = modL.count
-            let ac = amt[2], af = amt[3]
-            let flangeHz = max(0.05, 1 / max(0.05, timeSec * 8))
-            for i in 0..<n {
-                let inL = L[i] + flFb.0 * 0.65 * af, inR = R[i] + flFb.1 * 0.65 * af
-                modL[modPos] = inL; modR[modPos] = inR
-                chPh += 0.8 / sr; flPh += flangeHz / sr
-                if chPh >= 1 { chPh -= 1 }
-                if flPh >= 1 { flPh -= 1 }
-                let sL = Float(sin(2 * Double.pi * chPh)), sR = Float(sin(2 * Double.pi * (chPh + 0.25)))
-                let dcL = Float(sr) * (0.014 + 0.004 * sL), dcR = Float(sr) * (0.014 + 0.004 * sR)
-                let fl = Float(0.5 - 0.5 * cos(2 * Double.pi * flPh))
-                let df = Float(sr) * (0.0008 + 0.0045 * fl)
-                let cL = read(modL, modPos, dcL), cR = read(modR, modPos, dcR)
-                let fL = read(modL, modPos, df), fR = read(modR, modPos, df)
-                flFb = (fL, fR)
-                let norm = 1 / (1 + 0.35 * ac + 0.5 * af)
-                L[i] = (L[i] + 0.7 * ac * cL + af * fL) * norm
-                R[i] = (R[i] + 0.7 * ac * cR + af * fR) * norm
-                modPos = (modPos + 1) % size
-            }
-        }
-        if amt[4] > 0.001 {
-            let a = amt[4]
-            let inc = 1 / max(0.01, timeSec * sr * 0.5)
-            for i in 0..<n {
-                phase += inc
-                if phase >= 1 { phase -= 1 }
-                let target: Float = phase < 0.5 ? 1 : 1 - a
-                transGain += 0.01 * (target - transGain)
-                L[i] *= transGain; R[i] *= transGain
-            }
-        } else { transGain = 1 }
-        do {
-            let a = amt[5]
-            let size = echoL.count
-            let d = max(1, min(size - 1, Int(timeSec * sr)))
-            if a > 0.001 || echoTail > 0 {
-                let fb = 0.35 + 0.5 * a
-                for i in 0..<n {
-                    let rp = (echoPos - d + size) % size
-                    let eL = echoL[rp], eR = echoR[rp]
-                    let fL = echoHp.process(echoLp.process(eL, 0), 0), fR = echoHp.process(echoLp.process(eR, 1), 1)
-                    echoL[echoPos] = L[i] * a + fR * fb
-                    echoR[echoPos] = R[i] * a + fL * fb
-                    L[i] += eL * 0.8; R[i] += eR * 0.8
-                    echoPos = (echoPos + 1) % size
-                }
-                echoTail = a > 0.001 ? Int(sr * 8) : max(0, echoTail - n)
-            }
-        }
-        do {
-            let a = amt[6]
-            if a > 0.001 || reverbTail > 0 {
-                wetL.withUnsafeMutableBufferPointer { wl in
-                    wetR.withUnsafeMutableBufferPointer { wr in
-                        let pl = wl.baseAddress!, pr = wr.baseAddress!
-                        for i in 0..<n { pl[i] = L[i] * a; pr[i] = R[i] * a }
-                        reverb.process(pl, pr, n)
-                        for i in 0..<n { L[i] += pl[i] * 0.6; R[i] += pr[i] * 0.6 }
-                    }
-                }
-                reverbTail = a > 0.001 ? Int(sr * 6) : max(0, reverbTail - n)
-            }
-        }
     }
 }
 
@@ -885,6 +703,7 @@ struct MixerParams {
     static let gainStart: Float = 0.22, faderStart: Float = 1
     var gain: [Float] = [MixerParams.gainStart, MixerParams.gainStart], hi: [Float] = [0.5, 0.5], mid: [Float] = [0.5, 0.5], low: [Float] = [0.5, 0.5]
     var filter: [Float] = [0.5, 0.5], fader: [Float] = [MixerParams.faderStart, MixerParams.faderStart]
+    var filterReso: Float = 0.5   // résonance des deux FILTER (PARAMETER des DJM)
     var master: Float = 0.8
     var fx: [Float] = [0, 0, 0, 0, 0, 0, 0]
     var fxTime = 1          // 1/4, 1/2, 3/4, 1, 2, 4 temps
@@ -1130,13 +949,14 @@ final class DecksEngine: @unchecked Sendable {
         while offset < total {
             let n = min(DecksEngine.block, total - offset)
             // le tempo des effets et du LOOPER : la platine qui joue le plus fort
-            var bpm = shownBpm, toBeat = -1.0, best: Float = 0
+            var bpm = shownBpm, toBeat = -1.0, barPos = -1.0, best: Float = 0
             for d in 0..<2 where decks[d].playing {
                 let b = decks[d].effectiveBpm(pitchFactor(d))
                 let lvl = faderToGain(p.fader[d]) + 0.001
                 let ph = decks[d].beatPhase()
                 if b > 0 && lvl > best {
                     best = lvl; bpm = b
+                    barPos = decks[d].barPhase(at: decks[d].nextPos) * 4
                     toBeat = ph >= 0 ? (ph < 1e-6 ? 0 : (1 - ph)) * 60 / b * sr : -1
                 }
             }
@@ -1146,11 +966,12 @@ final class DecksEngine: @unchecked Sendable {
                 decks[d].render(L, R, n, pitch: pitchFactor(d) * (1 + decks[d].phaseTrim))
                 recDeck[d].write(L, R, n)
             }
-            let fxSec = DecksEngine.fxTimes[max(0, min(5, p.fxTime))] * 60 / max(40, bpm)
+            let ti = max(0, min(5, p.fxTime))
+            let clock = FxRack.Clock(beats: DecksEngine.fxTimes[ti], timeIndex: ti, beatSec: 60 / max(40, bpm), beat: barPos)
             for c in 0..<2 {
                 let L = buf[2 + c * 2], R = buf[3 + c * 2]
-                strips[c].process(L, R, n, gain: p.gain[c], hi: p.hi[c], mid: p.mid[c], low: p.low[c], filter: p.filter[c], fader: p.fader[c])
-                if p.fxTo == c + 2 { fx.process(L, R, n, p.fx, timeSec: fxSec) }
+                strips[c].process(L, R, n, gain: p.gain[c], hi: p.hi[c], mid: p.mid[c], low: p.low[c], filter: p.filter[c], reso: p.filterReso, fader: p.fader[c])
+                if p.fxTo == c + 2 { fx.process(L, R, n, p.fx, clock) }
                 meters[c * 2] = strips[c].peakL; meters[c * 2 + 1] = strips[c].peakR
             }
             let mL = buf[0], mR = buf[1], cL = buf[6], cR = buf[7]
@@ -1158,7 +979,7 @@ final class DecksEngine: @unchecked Sendable {
                 mL[i] = buf[2][i] + buf[4][i]
                 mR[i] = buf[3][i] + buf[5][i]
             }
-            if p.fxTo != 2 && p.fxTo != 3 { fx.process(mL, mR, n, p.fx, timeSec: fxSec) }
+            if p.fxTo != 2 && p.fxTo != 3 { fx.process(mL, mR, n, p.fx, clock) }
             cL.update(from: mL, count: n); cR.update(from: mR, count: n)
             looper.process(cL, cR, mL, mR, n, bars: DecksEngine.looperBarsValues[max(0, min(3, p.looperBars))], bpm: bpm, toBeat: toBeat,
                            level: masterKnobToGain(p.looperLevel))
