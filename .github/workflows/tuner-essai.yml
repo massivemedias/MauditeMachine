@@ -14,7 +14,7 @@ jobs:
     env: { N: "${{ matrix.n }}" }
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 1 }
+        with: { fetch-depth: 1, sparse-checkout: "apps/tuner\nbench" }
       - uses: actions/cache@v4
         with:
           path: apps/tuner/vendor
