@@ -323,13 +323,16 @@ final class Player: ObservableObject {
         load(queue[index])
     }
 
-    /// Fin de liste en lecture automatique : ajoute le reste de la bibliothèque (même type, mélangé).
+    /// Fin de liste en lecture automatique : ajoute le reste de la bibliothèque (même type, mélangé),
+    /// ou la bibliothèque entière une fois que tout est passé.
     private func extendQueue() -> Bool {
         guard let cur = queue.indices.contains(index) ? queue[index] : nil else { return false }
         let lib = Library.shared
         let pool = cur.kind == .video ? lib.videoTracks : lib.audioTracks
         let seen = Set(queue.map(\.id))
-        let more = pool.filter { !seen.contains($0.id) }.shuffled()
+        var more = pool.filter { !seen.contains($0.id) }.shuffled()
+        // toute la bibliothèque est déjà passée (ou la liste était la bibliothèque) : un nouveau tour, la musique ne s'arrête pas
+        if more.isEmpty { more = pool.filter { $0.id != cur.id }.shuffled() }
         guard !more.isEmpty else { return false }
         queue += more
         baseQueue += more
