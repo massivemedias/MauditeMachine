@@ -942,11 +942,11 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         let keyTxt = t.key.isEmpty ? "--" : (s.keySemis != 0 ? shown + " (" + (s.keySemis > 0 ? "+" : "") + "\(s.keySemis))" : shown)
         let kw = g.tab(keyTxt, x1, 191 - OY, 13, 500, s.keySync ? Col.orange : Col.dim, .right)
         g.tab(pitch + "   ", x1 - kw, 191 - OY, 13, 500, Col.dim, .right)
-        // à gauche, le titre puis l'artiste, en entier ; sans artiste : le dossier et le format
+        // à gauche, l'artiste en gros puis le titre (Mika, 22 déc.), en entier ; sans artiste : le nom, puis le dossier et le format
         var name = t.title, under = ""
         if let cut = t.title.range(of: " - ") {
-            under = String(t.title[..<cut.lowerBound])
-            name = String(t.title[cut.upperBound...])
+            name = String(t.title[..<cut.lowerBound])
+            under = String(t.title[cut.upperBound...])
         } else {
             under = ((t.path as NSString).deletingLastPathComponent as NSString).lastPathComponent + ", " + (t.path as NSString).pathExtension.uppercased()
         }
