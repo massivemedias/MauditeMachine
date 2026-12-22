@@ -1210,16 +1210,20 @@ final class DecksEngine: @unchecked Sendable {
         disk.sync { for (f, p, _) in jobs { DeckRecorder.flush(f, p) } }
     }
 
+    /// Tout se passe sur `disk` : un arrêt demandé pendant l'écriture passe toujours après ce qui a été pris avant lui.
     private func flushRecordings() {
-        let jobs = locked { ([recDeck[0], recDeck[1], recMix]).compactMap { $0.take() } }
-        guard !jobs.isEmpty else { return }
-        for r in [recDeck[0], recDeck[1], recMix] {
-            let room = locked { r.spareRoom }
-            guard room > 0 else { continue }
-            var b: [Float] = []; b.reserveCapacity(room)
-            locked { r.refill(b) }
+        guard recording else { return }
+        disk.async { [self] in
+            let all = [recDeck[0], recDeck[1], recMix]
+            let jobs = locked { all.compactMap { $0.take() } }
+            for r in all {
+                let room = locked { r.spareRoom }
+                guard room > 0 else { continue }
+                var b: [Float] = []; b.reserveCapacity(room)
+                locked { r.refill(b) }
+            }
+            for (f, p) in jobs { DeckRecorder.flush(f, p) }
         }
-        disk.async { for (f, p) in jobs { DeckRecorder.flush(f, p) } }
     }
 }
 

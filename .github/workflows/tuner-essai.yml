@@ -5,12 +5,21 @@ on:
 permissions:
   contents: read
 jobs:
+  moteur:
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bancs du moteur
+        run: |
+          cd apps/tuner
+          swiftc -O -parse-as-library Sources/DecksAudio.swift Sources/DecksFX.swift Sources/BeatAnalysis.swift tests/synctest.swift -o /tmp/synctest && /tmp/synctest
   essai:
     runs-on: macos-26-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with: { fetch-depth: 1 }
       - name: Cache VLCKit
         uses: actions/cache@v4
         with:
@@ -22,7 +31,7 @@ jobs:
         run: |
           set -x
           ROOT=$PWD; mkdir -p /tmp/b
-          git worktree add /tmp/old b8c1d9b
+          git fetch -q --depth 1 origin b8c1d9b3a02296d8a90fa94f64d728276af31785; git worktree add /tmp/old FETCH_HEAD
           make() {  # nom, racine, options
             local N=$1 S=$2/apps/tuner; shift 2
             mkdir -p /tmp/b/$N/src && cp $S/Sources/* /tmp/b/$N/src/ && cp $ROOT/bench/main.swift /tmp/b/$N/src/
@@ -39,11 +48,6 @@ jobs:
           make new $ROOT -D NEWFACE; R2=$?
           wait $P; R1=$?
           echo "ancienne $R1, nouvelle $R2"; [ $R2 = 0 ] && [ $R1 = 0 ]
-      - name: Bancs du moteur
-        if: always()
-        run: |
-          cd apps/tuner
-          swiftc -O -parse-as-library Sources/DecksAudio.swift Sources/DecksFX.swift Sources/BeatAnalysis.swift tests/synctest.swift -o /tmp/synctest && /tmp/synctest
       - name: Captures et mesures
         if: always()
         run: |
