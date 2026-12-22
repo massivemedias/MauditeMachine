@@ -230,7 +230,6 @@ struct PlayKey: View {
             ZStack {
                 Asset.deck("round").resizable().interpolation(.high).frame(width: 108 * r / 44, height: 108 * r / 44).allowsHitTesting(false)
                 if playing {
-                    Circle().stroke(Theme.red.opacity(0.25), lineWidth: 7).frame(width: 2 * ring, height: 2 * ring).blur(radius: 3)
                     Circle().stroke(Theme.red, lineWidth: 2.4).frame(width: 2 * ring, height: 2 * ring)
                     Circle().stroke(Color.white.opacity(0.35), lineWidth: 0.7).frame(width: 2 * ring, height: 2 * ring)
                 } else {
