@@ -288,6 +288,24 @@ func write(_ path: String, bpm: Double, seconds: Double) {
         }
         await space(); check(pl.isPlaying && pl.time > 0.5, String(format: "barre d'espace au lancement : lecture, %.1f s", pl.time))
         await still("un morceau joue", 6)
+        var okNext = 0, seen: [String] = [pl.now?.title ?? "-"]
+        for _ in 0..<14 {
+            pl.seek(to: 0.5); await wait(0.4)
+            let before = pl.now?.title ?? "-"; pl.next(); await wait(1.4)
+            let after = pl.now?.title ?? "-"
+            if after != before && pl.isPlaying && pl.time > 0.3 && pl.time < 5 { okNext += 1 } else { print("suivant rate :", before, "->", after, pl.isPlaying, pl.time) }
+            seen.append(after)
+        }
+        check(okNext == 14 && Set(seen).count == 15, "14 fois suivant : \(okNext) bons, \(Set(seen).count) morceaux differents")
+        for _ in 0..<6 { pl.next(); await wait(0.05) }
+        await wait(2); check(pl.isPlaying && pl.time > 0.3, String(format: "6 suivants tres vite : lecture, %.1f s", pl.time))
+        pl.shuffle = false
+        let all = lib.sortedAudioTracks
+        pl.play(tracks: all, start: all[all.count - 1]); await wait(1.5); let last = pl.now?.title ?? "-"
+        pl.next(); await wait(1.5)
+        check(pl.isPlaying && pl.now?.title != last && pl.time > 0.3, "dernier de la liste puis suivant : \(last) -> \(pl.now?.title ?? "-")")
+        pl.play(tracks: all, start: all[all.count - 1]); await wait(1.5); pl.seek(to: 0.97); await wait(6)
+        check(pl.isPlaying && pl.now?.title != last && pl.time > 0.3, "fin naturelle du dernier morceau : \(pl.now?.title ?? "-")")
         await space(); check(!pl.isPlaying, "barre d'espace : pause")
         await still("pause", 6)
         print("fin", CACurrentMediaTime())
@@ -304,7 +322,7 @@ func write(_ path: String, bpm: Double, seconds: Double) {
     check(pl.isPlaying && pl.time > t0 + 1, String(format: "lecture : %.1f s -> %.1f s", t0, pl.time))
     await measure("app, un morceau joue", 6)
     pl.seek(to: 0.5); await wait(1); pl.next(); await wait(1.5)
-    check(pl.isPlaying, "morceau suivant"); pl.togglePlay(); await wait(0.5)
+    check(pl.isPlaying, "morceau suivant : \(pl.now?.title ?? "-"), \(pl.time)"); pl.togglePlay(); await wait(0.5)
     check(!pl.isPlaying, "pause")
     await measure("app au repos", 6)
     // Decks

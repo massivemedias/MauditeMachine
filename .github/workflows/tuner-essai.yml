@@ -51,7 +51,7 @@ jobs:
               echo "sortie app"; cat $LOG; }
             launch 280 /tmp/out/app.txt app
             python3 -c "import json,os; d=json.load(open(os.path.expanduser('~/Library/Application Support/Tuner/decks.json'))); print('decks.json', len(d), [k for k in d if 'Voodoo' in k])"
-            launch 60 /tmp/out/app2.txt app2
+            launch 110 /tmp/out/app2.txt app2
             sleep 8
           fi
           for f in ~/Library/Logs/DiagnosticReports/Tuner*; do [ -f "$f" ] && { echo "RAPPORT $f"; python3 - "$f" <<'PY'
