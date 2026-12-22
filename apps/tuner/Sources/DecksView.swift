@@ -216,11 +216,56 @@ private struct Pen {
         c.restoreGState()
         return w
     }
-    static func fit(_ s: String, _ maxW: CGFloat, _ size: CGFloat, _ weight: Int) -> String {
-        if width(s, size, weight) <= maxW { return s }
-        var t = s
-        while t.count > 1 && width(t + "...", size, weight) > maxW { t.removeLast() }
-        return t.trimmingCharacters(in: .whitespaces) + "..."
+
+    // Noms de morceaux toujours en entier (Mika, 22 déc. : jamais de "...") : à la ligne d'abord, plus petit ensuite.
+    // Rien ne défile, et la mise en page n'est calculée qu'une fois par nom.
+    struct Block { let size: CGFloat, subSize: CGFloat, lines: [String], sub: [String], height: CGFloat }
+    typealias Steps = [(CGFloat, CGFloat)]      // tailles (nom, ligne du dessous), de la plus grande à la plus petite
+    static let deckSteps: Steps = [(24, 14), (21, 14), (19, 14), (17, 13), (15, 12.5), (13.5, 11.5), (12, 10.5), (10.5, 9.5), (9, 8.5)]
+    static let listSteps: Steps = [(17, 13), (15, 13), (13, 10.5), (11.5, 10), (10, 9), (8.5, 8), (7, 7)]
+    static let rbSteps: Steps = [(14, 0), (12, 0), (10.5, 0), (9, 0), (8, 0), (7, 0)]
+    private static let lineK: CGFloat = 1.08, subK: CGFloat = 1.15, subGap: CGFloat = 2
+    private static var blocks: [String: Block] = [:]
+
+    /// Coupe aux espaces ; un mot plus long que la ligne est coupé où il faut.
+    static func wrap(_ s: String, _ maxW: CGFloat, _ size: CGFloat, _ weight: Int) -> [String] {
+        if s.isEmpty { return [] }
+        if width(s, size, weight) <= maxW { return [s] }
+        var out: [String] = [], cur = ""
+        for word in s.split(separator: " ").map(String.init) {
+            let next = cur.isEmpty ? word : cur + " " + word
+            if width(next, size, weight) <= maxW { cur = next; continue }
+            if !cur.isEmpty { out.append(cur) }
+            cur = word
+            while cur.count > 1 && width(cur, size, weight) > maxW {
+                var n = cur.count - 1
+                while n > 1 && width(String(cur.prefix(n)), size, weight) > maxW { n -= 1 }
+                out.append(String(cur.prefix(n)))
+                cur = String(cur.dropFirst(n))
+            }
+        }
+        if !cur.isEmpty { out.append(cur) }
+        return out
+    }
+    static func block(_ name: String, _ sub: String, _ maxW: CGFloat, _ maxH: CGFloat, _ steps: Steps) -> Block {
+        let key = "\(maxW)|\(maxH)|\(name)\n\(sub)"
+        if let b = blocks[key] { return b }
+        var b = Block(size: 7, subSize: 7, lines: [name], sub: [], height: 0)
+        for (a, z) in steps {
+            let l = wrap(name, maxW, a, 700), u = wrap(sub, maxW, z, 500)
+            let h = CGFloat(l.count) * a * lineK + (u.isEmpty ? 0 : subGap + CGFloat(u.count) * z * subK)
+            b = Block(size: a, subSize: z, lines: l, sub: u, height: h)
+            if h <= maxH { break }
+        }
+        if blocks.count > 3000 { blocks.removeAll() }
+        blocks[key] = b
+        return b
+    }
+    func block(_ b: Block, _ x: CGFloat, _ cy: CGFloat, _ col: CGColor, _ subCol: CGColor) {
+        var y = cy - b.height / 2
+        for l in b.lines { text(l, x, y + b.size * Pen.lineK / 2, b.size, 700, col); y += b.size * Pen.lineK }
+        y += Pen.subGap
+        for l in b.sub { text(l, x, y + b.subSize * Pen.subK / 2, b.subSize, 500, subCol); y += b.subSize * Pen.subK }
     }
 
     // les pièces de la face
@@ -884,21 +929,24 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         }
         let pf = s.pf, pos = s.pos
         let bpm = t.bpm > 0 ? String(format: "%.2f", t.bpm * pf) : "--.--"
-        let wb = g.tab(bpm, x1, l1, 30, 600, Col.bone, .right)
+        // à droite, une colonne de largeur fixe : BPM, temps restant, pitch et clé (le nom ne bouge donc jamais)
+        g.tab(bpm, x1, 151 - OY, 28, 600, Col.bone, .right)
+        g.tab("-" + clock(t.lengthSec - pos), x1, 173 - OY, 18, 600, s.playing ? Col.yellow : Col.bone, .right)
         let pct = (pf - 1) * 100
         let pitch = abs(pct) < 0.005 ? "0.00%" : (pct > 0 ? "+" : "-") + String(format: "%.2f", abs(pct)) + "%"
         let shown = DecksEngine.shiftedKey(t.key, s.keySemis)
         let keyTxt = t.key.isEmpty ? "--" : (s.keySemis != 0 ? shown + " (" + (s.keySemis > 0 ? "+" : "") + "\(s.keySemis))" : shown)
-        let kw = g.tab(keyTxt, x1, l2, 14, 500, s.keySync ? Col.orange : Col.dim, .right)
-        g.tab(pitch + "   ", x1 - kw, l2, 14, 500, Col.dim, .right)
-        let tr = x1 - max(wb, 120) - 18
-        let wt = g.tab("-" + clock(t.lengthSec - pos), tr, l1 + 2, 21, 600, s.playing ? Col.yellow : Col.bone, .right)
-        let room = tr - wt - 16 - tx
-        var ts: CGFloat = 24
-        for sz: CGFloat in [24, 21, 18.5] { ts = sz; if Pen.width(t.title, sz, 700) <= room { break } }
-        g.text(Pen.fit(t.title, room, ts, 700), tx, l1, ts, 700, Col.bone)
-        let sub = ((t.path as NSString).deletingLastPathComponent as NSString).lastPathComponent + ", " + (t.path as NSString).pathExtension.uppercased()
-        g.text(Pen.fit(sub, x1 - 150 - tx, 14, 500), tx, l2, 14, 500, Col.dim)
+        let kw = g.tab(keyTxt, x1, 191 - OY, 13, 500, s.keySync ? Col.orange : Col.dim, .right)
+        g.tab(pitch + "   ", x1 - kw, 191 - OY, 13, 500, Col.dim, .right)
+        // à gauche, le titre puis l'artiste, en entier ; sans artiste : le dossier et le format
+        var name = t.title, under = ""
+        if let cut = t.title.range(of: " - ") {
+            under = String(t.title[..<cut.lowerBound])
+            name = String(t.title[cut.upperBound...])
+        } else {
+            under = ((t.path as NSString).deletingLastPathComponent as NSString).lastPathComponent + ", " + (t.path as NSString).pathExtension.uppercased()
+        }
+        g.block(Pen.block(name, under, x1 - 132 - tx, 62, Pen.deckSteps), tx, b.midY, Col.bone, Col.label)
 
         // la forme d'onde qui défile
         paintWave(g, s, t, G.waveBox(d), zoom[d], 110, grid: gridMode[d])
@@ -1043,12 +1091,9 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             if loaded { g.fill(row, Col.orange.a(0.16)) }   // fond teinté seul (jamais de barre sur le bord)
             else if selected[d] == it.path { g.fill(row, argb(0x10f6f1e7)) }
             g.fill(CGRect(x: row.minX, y: row.minY, width: row.width, height: 1), Col.faint)
-            g.text(Pen.fit(it.title, 330, 17, 700), row.minX + 14, y + 16, 17, 700, Col.bone)
-            if sure[d] == it.path && now - sureAt[d] < 2.5 {
-                g.text("DECK \(d == 0 ? "A" : "B") IS PLAYING: CLICK AGAIN TO LOAD", row.minX + 14, y + 33, 11, 700, Col.orange, .left, 0.1)
-            } else {
-                g.text(Pen.fit(it.sub, 330, 13, 500), row.minX + 14, y + 33, 13, 500, Col.dim)
-            }
+            let ask = sure[d] == it.path && now - sureAt[d] < 2.5
+            let under = ask ? "DECK \(d == 0 ? "A" : "B") IS PLAYING: CLICK AGAIN TO LOAD" : it.sub
+            g.block(Pen.block(it.title, under, 340, 43, Pen.listSteps), row.minX + 14, row.midY + 0.5, Col.bone, ask ? Col.orange : Col.dim)
             if it.bpm > 0 { g.tab("\(Int(it.bpm.rounded()))", row.minX + 412, y + 22, 17, 700, Col.bone, .right) }
             if !it.key.isEmpty { g.tab(it.key, row.minX + 422, y + 23, 13, 500, Col.dim) }
             let px = row.minX + 474, py = y + 22
@@ -1513,7 +1558,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
     private enum RBG {
         static let leftW: CGFloat = 170, pRowH: CGFloat = 24, tRowH: CGFloat = 29
     }
-    private struct RBLine { let name: String; let title: String; let bpm: String; let key: String; let path: String? }
+    private struct RBLine { let title: String; let bpm: String; let key: String; let path: String? }
     private var rbSel = [0, 0], rbScrollP = [0, 0], rbScrollT = [0, 0]
     private var rbCache: [[RBLine]] = [[], []], rbCacheID = ["", ""], rbNames: [String] = [], rbNamesN = -1
 
@@ -1531,7 +1576,6 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         let id = p.id + ":\(p.tracks.count):\(RekordboxStore.shared.ready):" + q
         if id != rbCacheID[d] {
             rbCacheID[d] = id
-            let w = G.listBox(d).width - RBG.leftW - 112
             let ql = q.lowercased()
             rbCache[d] = RekordboxStore.shared.rows(p).compactMap { r in
                 guard r.file != nil else { return nil }          // introuvable sur le Mac : pas dans la liste
@@ -1539,7 +1583,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
                 if !ql.isEmpty && !n.lowercased().contains(ql) { return nil }
                 let b = r.info.bpm
                 let bpm = b > 0 ? (abs(b - b.rounded()) < 0.05 ? String(Int(b.rounded())) : String(format: "%.1f", b)) : ""
-                return RBLine(name: Pen.fitJ(n, w, 14, 700), title: n, bpm: bpm, key: r.info.key, path: r.file)
+                return RBLine(title: n, bpm: bpm, key: r.info.key, path: r.file)
             }
         }
         return rbCache[d]
@@ -1584,7 +1628,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
                 continue
             }
             let dimmed = Col.grey.a(0.55)
-            g.jtext(l.name, x0, cy, 14, 700, l.path == nil ? dimmed : Col.bone)
+            g.block(Pen.block(l.title, "", lb.width - RBG.leftW - 112, RBG.tRowH + 0.2, Pen.rbSteps), x0, cy, l.path == nil ? dimmed : Col.bone, Col.dim)
             g.jtext(l.bpm, x1 - 46, cy, 14, 700, l.path == nil ? dimmed : two, .right)
             g.jtext(l.key, x1 - 40, cy, 12, 600, Col.dim)
         }
