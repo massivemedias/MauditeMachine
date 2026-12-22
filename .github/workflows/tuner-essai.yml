@@ -19,6 +19,7 @@ jobs:
         with:
           path: apps/tuner/vendor
           key: vlckit-3-v1
+      - run: '[ -d apps/tuner/vendor/VLCKit.framework ] || apps/tuner/fetch_vlckit.sh'
       - name: Compiler
         run: |
           ROOT=$PWD; mkdir -p /tmp/b/$N/src; S=$ROOT; F="-D NEWFACE"
