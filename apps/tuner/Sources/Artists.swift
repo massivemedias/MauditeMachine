@@ -10,6 +10,13 @@ import AppKit
 final class Nav: ObservableObject {
     static let shared = Nav()
     @Published var artist: String?
+    /// Change à chaque retour demandé à la page principale (Musique locale).
+    @Published var home = 0
+    func goHome() {
+        AppMode.shared.decks = false
+        AppMode.shared.editor = false
+        home += 1
+    }
     func openArtist(_ name: String) {
         let n = name.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty else { return }

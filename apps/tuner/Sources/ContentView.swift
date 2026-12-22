@@ -66,6 +66,8 @@ struct ContentView: View {
             section = .artist(a)
             nav.artist = nil
         }
+        // clic sur "Tuner" dans l'en-tête : la page principale
+        .onChange(of: nav.home) { _ in section = .music }
         // éditeur ouvert : aucune entrée sélectionnée à gauche, un clic sur n'importe laquelle ramène à Tuner
         .onChange(of: mode.editor) { on in if on { section = nil } else if section == nil { section = .music } }
         .sheet(isPresented: $usb.shown) { USBExportSheet().environmentObject(appearance) }

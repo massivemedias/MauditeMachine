@@ -9,6 +9,10 @@ import SwiftUI
 enum HeaderZoom {
     fileprivate static weak var bar: NSView?
     fileprivate static let controls = NSHashTable<NSView>.weakObjects()
+    /// Le nom "Tuner" : simple clic pris ici aussi, la barre de titre du système en garderait une partie.
+    fileprivate static weak var home: NSView?
+    fileprivate static var homeAction: (() -> Void)?
+    private static var homeArmed = false
     private static var monitor: Any?
     private static var armed = false
     private static let savedKey = "windowFrameBeforeZoom"
@@ -19,8 +23,15 @@ enum HeaderZoom {
             // les événements souris arrivent sur le fil principal
             return MainActor.assumeIsolated { () -> NSEvent? in
                 if e.type == .leftMouseDown {
+                    homeArmed = onHome(e)
+                    if homeArmed { armed = false; return nil }
                     armed = e.clickCount == 2 && onBar(e)
                     return armed ? nil : e
+                }
+                if homeArmed {
+                    homeArmed = false
+                    if onHome(e) { e.window?.makeKeyAndOrderFront(nil); homeAction?() }
+                    return nil
                 }
                 guard armed else { return e }
                 armed = false
@@ -28,6 +39,11 @@ enum HeaderZoom {
                 return nil
             }
         }
+    }
+
+    private static func onHome(_ e: NSEvent) -> Bool {
+        guard let home, let w = home.window, e.window === w, w.attachedSheet == nil else { return false }
+        return home.bounds.contains(home.convert(e.locationInWindow, from: nil))
     }
 
     /// Dans la barre, mais ni sur une touche, ni sur la recherche, ni sur les trois ronds de la fenêtre.
@@ -76,7 +92,19 @@ private struct HeaderZoomMarker: NSViewRepresentable {
     func updateNSView(_ v: NSView, context: Context) {}
 }
 
+/// Repère du nom "Tuner" (retour à la page principale).
+private struct HeaderHomeMarker: NSViewRepresentable {
+    let action: () -> Void
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView()
+        HeaderZoom.home = v; HeaderZoom.homeAction = action; HeaderZoom.setup()
+        return v
+    }
+    func updateNSView(_ v: NSView, context: Context) {}
+}
+
 extension View {
+    func headerHome(_ action: @escaping () -> Void) -> some View { background(HeaderHomeMarker(action: action)) }
     func headerZoomBar() -> some View { background(HeaderZoomMarker(isBar: true)) }
     func headerControl() -> some View { background(HeaderZoomMarker(isBar: false)) }
 }

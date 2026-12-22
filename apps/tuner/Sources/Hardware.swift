@@ -170,6 +170,25 @@ final class AppMode: ObservableObject {
     func openEditor() { decks = false; editor = true }
 }
 
+/// Le nom "Tuner" de l'en-tête : un clic ramène à la page principale, depuis Decks, l'Editor ou une liste (Mika, 22 déc.).
+private struct HomeTitle: View {
+    @EnvironmentObject var appearance: Appearance
+    @State private var hover = false
+    var body: some View {
+        Button { Nav.shared.goHome() } label: {
+            Text("Tuner").font(.jak(13, .bold)).foregroundStyle(appearance.accent)
+                .brightness(hover ? 0.15 : 0)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help("Page principale de Tuner")
+        .accessibilityLabel("Page principale de Tuner")
+        .headerHome { Nav.shared.goHome() }
+    }
+}
+
 struct TunerHeader: View {
     @Binding var search: String
     @ObservedObject private var mode = AppMode.shared
@@ -180,7 +199,7 @@ struct TunerHeader: View {
             Asset.image("mm-logo").resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                 .frame(height: 17)
                 .accessibilityLabel("Maudite Machine")
-            Text("Tuner").font(.jak(13, .bold)).foregroundStyle(appearance.accent)
+            HomeTitle()
             CPUBadge().headerControl()
             Spacer()
             if mode.decks {
@@ -337,7 +356,7 @@ struct SettingsMenu: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(spacing: 2) {
                     MenuRow(num: 1, title: AppMode.shared.editor ? "Retour à Tuner" : "Editor") { if AppMode.shared.editor { AppMode.shared.editor = false } else { AppMode.shared.openEditor() }; close() }
-                    MenuRow(num: 2, title: AppMode.shared.decks ? "Retour à Tuner" : "MM-DECKS") { AppMode.shared.editor = false; AppMode.shared.decks.toggle(); close() }
+                    MenuRow(num: 2, title: AppMode.shared.decks ? "Retour à Tuner" : "Decks") { AppMode.shared.editor = false; AppMode.shared.decks.toggle(); close() }
                 }
                 .padding(.horizontal, 8)
 
