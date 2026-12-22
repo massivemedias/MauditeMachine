@@ -174,9 +174,10 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
             cookiesReady = true
             for (v, u) in pendingLoads { v.load(URLRequest(url: u)) }
             pendingLoads = []
-            Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
+            let t = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
                 Task { @MainActor in await CookieVault.save() }
             }
+            t.tolerance = 15
         }
     }
 
@@ -189,6 +190,15 @@ final class WebStore: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDele
             if !Task.isCancelled { await saveCookies() }
         }
     }
+
+    /// Le processus du site a planté ou manqué de mémoire : la page revient toute seule (avant : page blanche).
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        let id = ObjectIdentifier(webView)
+        if let t = revived[id], Date().timeIntervalSince(t) < 20 { return }     // pas de boucle si elle replante aussitôt
+        revived[id] = Date()
+        webView.reload()
+    }
+    private var revived: [ObjectIdentifier: Date] = [:]
 
     /// Une connexion par Facebook / Google qui reste coincée chez eux : on revient au service.
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

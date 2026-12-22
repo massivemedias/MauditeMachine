@@ -194,6 +194,8 @@ struct TunerHeader: View {
     @ObservedObject private var mode = AppMode.shared
     @EnvironmentObject var appearance: Appearance
     @State private var showColors = false
+    /// Le texte tapé ; la liste suit 0,15 s après la dernière lettre (chaque lettre refaisait tout le tableau).
+    @State private var typed = ""
     var body: some View {
         HStack(spacing: 10) {
             Asset.image("mm-logo").resizable().interpolation(.high).aspectRatio(contentMode: .fit)
@@ -220,7 +222,15 @@ struct TunerHeader: View {
             if !mode.decks {
             HStack(spacing: 6) {
                 FAGlyph(code: 0xf002, size: 11).foregroundStyle(Theme.muted)
-                TextField("Rechercher", text: $search).textFieldStyle(.plain)
+                TextField("Rechercher", text: $typed).textFieldStyle(.plain)
+                    .onAppear { typed = search }
+                    .onChange(of: search) { s in if s != typed { typed = s } }
+                    .onSubmit { search = typed }
+                    .task(id: typed) {
+                        guard typed != search else { return }
+                        if !typed.isEmpty { try? await Task.sleep(nanoseconds: 150_000_000) }
+                        if !Task.isCancelled, typed != search { search = typed }
+                    }
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
             .background(RoundedRectangle(cornerRadius: 7).fill(Color(white: 0.05)))

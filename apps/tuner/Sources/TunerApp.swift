@@ -10,6 +10,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         quitting = false
         Library.shared.saveIfPending()
+        TrackMetaStore.shared.saveIfPending()
+        DecksEngine.shared.finishRecordings()
+        DeckAnalysisCache.shared.flush()
+        Disk.queue.sync {}      // les sauvegardes en cours se terminent
         Task { @MainActor in await WebStore.shared.saveCookies(); self.finishQuit() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.finishQuit() }
         return .terminateLater

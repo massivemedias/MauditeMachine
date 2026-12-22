@@ -115,7 +115,7 @@ final class Player: ObservableObject {
     private var baseQueue: [Track] = []
     private var index = 0
     private var timer: Timer?
-    private static let tickInterval = 0.1
+    private var tickEvery = 0.0, tickedAt = ProcessInfo.processInfo.systemUptime
     private var endedHandled = false
     private var seekTarget: Double = 0
     private var seekHoldUntil = Date.distantPast
@@ -133,11 +133,21 @@ final class Player: ObservableObject {
         let a: VLCAudio? = vlc.audio
         a?.volume = Int32((volume * 100).rounded())
         NowState.shared.shuffleSeed = shuffleSeed
-        // 10 fois par seconde suffit (temps à la seconde, tête de lecture) : avant 20, pour rien
-        timer = Timer.scheduledTimer(withTimeInterval: Self.tickInterval, repeats: true) { [weak self] _ in
+        pace(0.5)
+        Task { @MainActor in MediaKeys.setup(); SpaceKey.setup() }   // touches lecture / suivant / précédent du clavier
+    }
+
+    /// 10 fois par seconde pendant la lecture (temps à la seconde, tête de lecture), 2 fois en pause ou fenêtre cachée.
+    private func pace(_ every: TimeInterval) {
+        guard every != tickEvery else { return }
+        tickEvery = every
+        timer?.invalidate()
+        let t = Timer(timeInterval: every, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
-        Task { @MainActor in MediaKeys.setup(); SpaceKey.setup() }   // touches lecture / suivant / précédent du clavier
+        t.tolerance = every * 0.2
+        RunLoop.main.add(t, forMode: .default)
+        timer = t
     }
 
     // MARK: Lecture
@@ -463,8 +473,11 @@ final class Player: ObservableObject {
     // MARK: Boucle
 
     private func tick() {
+        let at = ProcessInfo.processInfo.systemUptime, dt = min(1, max(0, at - tickedAt))
+        tickedAt = at
+        defer { pace(playingNow && NSApp?.occlusionState.contains(.visible) != false ? 0.1 : 0.5) }
         if let w = web {
-            if w.playing, duration > 0, clock.time < duration { clock.time = min(duration, clock.time + Self.tickInterval) }
+            if w.playing, duration > 0, clock.time < duration { clock.time = min(duration, clock.time + dt) }
             return
         }
         guard now != nil else { return }
@@ -476,12 +489,12 @@ final class Player: ObservableObject {
                 // VLC n'a pas encore rejoint la position demandée : on garde l'affichage là où on a cliqué.
             } else {
                 seekHoldUntil = .distantPast
-                time = t
+                if time != t { time = t }       // en pause, rien à redessiner
             }
         }
         let cur: VLCMedia? = vlc.media
         let len: VLCTime? = cur?.length
-        if let l = len, l.intValue > 0 { duration = Double(l.intValue) / 1000 }
+        if let l = len, l.intValue > 0, duration != Double(l.intValue) / 1000 { duration = Double(l.intValue) / 1000 }
         let hv = vlc.hasVideoOut
         if hv != hasVideo { hasVideo = hv }
         let wasPlaying = isPlaying

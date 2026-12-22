@@ -36,6 +36,7 @@ final class CPUMeter: ObservableObject {
     func start() {
         guard timer == nil else { return }
         let t = Timer(timeInterval: 2, repeats: true) { _ in Task { @MainActor in CPUMeter.shared.sample() } }
+        t.tolerance = 0.5
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }

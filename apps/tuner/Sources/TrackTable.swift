@@ -363,6 +363,8 @@ struct CoverThumb: View {
     let path: String?
     @State private var image: NSImage?
     private static let memory: NSCache<NSString, NSImage> = { let c = NSCache<NSString, NSImage>(); c.countLimit = 600; return c }()
+    /// Morceaux sans pochette : le fichier n'est pas relu à chaque fois que la ligne repasse à l'écran (5 minutes).
+    private static var missing: [String: Date] = [:]
 
     var body: some View {
         ZStack {
@@ -375,20 +377,17 @@ struct CoverThumb: View {
             guard let path else { image = nil; return }
             if let im = Self.memory.object(forKey: path as NSString) { image = im; return }
             image = nil
-            let im: NSImage? = await Task.detached(priority: .utility) {
-                let cache = Covers.cacheURL(path)
-                var data = try? Data(contentsOf: cache)
-                if data == nil, FileManager.default.fileExists(atPath: path) {
-                    data = await Covers.find(path: path, artist: "", title: "", online: false)
-                }
-                guard let data, let full = NSImage(data: data) else { return nil }
-                let small = NSImage(size: NSSize(width: 40, height: 40))
-                small.lockFocus()
-                full.draw(in: NSRect(x: 0, y: 0, width: 40, height: 40))
-                small.unlockFocus()
-                return small
+            let tags = Self.missing[path].map { Date().timeIntervalSince($0) > 300 } ?? true
+            let small: CGImage? = await Task.detached(priority: .utility) {
+                var data = try? Data(contentsOf: Covers.cacheURL(path))
+                if data == nil, tags { data = await Covers.find(path: path, artist: "", title: "", online: false) }
+                guard let data, let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+                return CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 80] as CFDictionary)
             }.value
-            if let im { Self.memory.setObject(im, forKey: path as NSString) }
+            let im = small.map { NSImage(cgImage: $0, size: NSSize(width: 40, height: 40)) }
+            if let im { Self.memory.setObject(im, forKey: path as NSString); Self.missing[path] = nil } else if tags { Self.missing[path] = Date() }
             if !Task.isCancelled { image = im }
         }
     }
@@ -406,7 +405,7 @@ final class TrackMetaStore: ObservableObject {
     private var queue: [String] = []
     private var queued = Set<String>()
     private var running = false
-    private var saveGen = 0
+    private var saveGen = 0, dirty = false
     private var publishPending = false
 
     private let url: URL = {
@@ -509,13 +508,22 @@ final class TrackMetaStore: ObservableObject {
 
     private func scheduleSave() {
         saveGen += 1
+        dirty = true
         let gen = saveGen
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             guard gen == self.saveGen else { return }
             let m = self.map, u = self.url
-            DispatchQueue.global(qos: .utility).async { if let d = try? JSONEncoder().encode(m) { try? d.write(to: u, options: .atomic) } }
+            self.dirty = false
+            Disk.queue.async { Disk.save(m, to: u) }
         }
+    }
+    /// En quittant : une note mise à l'instant n'est pas perdue.
+    func saveIfPending() {
+        guard dirty else { return }
+        dirty = false; saveGen += 1
+        let m = map, u = url
+        Disk.queue.async { Disk.save(m, to: u) }
     }
 }
 

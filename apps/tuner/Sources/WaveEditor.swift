@@ -64,6 +64,9 @@ final class EditorModel: ObservableObject {
     private var sepRunning = false
     private lazy var engine = AVAudioEngine()
     private lazy var node = AVAudioPlayerNode()
+    /// Sortie coupée quelques secondes après l'arrêt (avant, elle tournait jusqu'à la fermeture de Tuner).
+    private var rest: DispatchWorkItem?
+    private var watching: NSObjectProtocol?
     private var connectedRate = 0.0
     private var timer: Timer?
     // lecture en cours : premier segment [playFrom, playEnd) puis boucle [loopA, loopB) répétée
@@ -474,6 +477,16 @@ final class EditorModel: ObservableObject {
         Player.shared.pauseForEditor()
         DecksEngine.shared.stopAll()
         guard let fmt = AVAudioFormat(standardFormatWithSampleRate: c.sampleRate, channels: 2) else { return }
+        rest?.cancel(); rest = nil
+        if watching == nil {
+            // casque branché, carte son changée : macOS arrête la sortie, la lecture reprend au même endroit
+            watching = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { _ in
+                Task { @MainActor in
+                    let m = EditorModel.shared
+                    if m.playing, !m.engine.isRunning { m.restart(from: m.playhead) }
+                }
+            }
+        }
         if connectedRate != c.sampleRate {
             engine.stop()
             if connectedRate == 0 { engine.attach(node) } else { engine.disconnectNodeOutput(node) }
@@ -556,6 +569,12 @@ final class EditorModel: ObservableObject {
         node.stop()
         playing = false
         timer?.invalidate(); timer = nil
+        let w = DispatchWorkItem { Task { @MainActor in
+            let m = EditorModel.shared
+            if !m.playing { m.engine.stop() }
+        } }
+        rest?.cancel(); rest = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: w)
     }
 
     // MARK: Export

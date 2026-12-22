@@ -244,8 +244,9 @@ final class SpotifyApp {
 
     init() {
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            Task { @MainActor in SpotifyApp.shared.poll() }
+            Task { @MainActor in SpotifyApp.shared.pollIfDue() }
         }
+        timer?.tolerance = 0.3
     }
 
     func start() { _ = timer }
@@ -254,7 +255,8 @@ final class SpotifyApp {
     private func run(_ script: String) -> String? {
         guard isRunning else { return nil }
         // scripts compilés une seule fois (le sondage de chaque seconde recompilait tout à chaque fois)
-        let source = "tell application \"Spotify\"\n\(script)\nend tell"
+        // si Spotify ne répond plus, on n'attend pas (par défaut macOS attend 2 minutes, Tuner figé pendant ce temps)
+        let source = "with timeout of 2 seconds\ntell application \"Spotify\"\n\(script)\nend tell\nend timeout"
         let s: NSAppleScript
         if let c = compiled[source] { s = c } else {
             guard let n = NSAppleScript(source: source) else { return nil }
@@ -266,7 +268,16 @@ final class SpotifyApp {
         }
         var err: NSDictionary?
         let out: NSAppleEventDescriptor? = s.executeAndReturnError(&err)
+        if err != nil { quietUntil = Date().addingTimeInterval(15) }      // pas de réponse : on le laisse tranquille
         return err == nil ? out?.stringValue : nil
+    }
+    private var quietUntil = Date.distantPast, polls = 0
+
+    /// Chaque seconde quand Spotify joue, toutes les 3 secondes sinon.
+    private func pollIfDue() {
+        polls += 1
+        guard Date() > quietUntil, lastPlaying || polls % 3 == 0 else { return }
+        poll()
     }
     private var compiled: [String: NSAppleScript] = [:]
 
@@ -307,11 +318,11 @@ final class SpotifyApp {
         poll()
     }
 
-    /// Coup d'oeil léger toutes les 5 s : l'app Spotify s'est-elle mise à jouer ?
+    /// Coup d'oeil léger toutes les 6 s : l'app Spotify s'est-elle mise à jouer ?
     private var probeTick = 0
     private func probe() -> Bool {
         probeTick += 1
-        guard probeTick % 5 == 0 else { return false }
+        guard probeTick % 2 == 0 else { return false }
         return run("return player state as string") == "playing"
     }
 

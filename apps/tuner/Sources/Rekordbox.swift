@@ -213,9 +213,7 @@ final class RekordboxStore: ObservableObject {
 
     func save() {
         let d = data, url = fileURL
-        DispatchQueue.global(qos: .utility).async {
-            if let j = try? JSONEncoder().encode(d) { try? j.write(to: url, options: .atomic) }
-        }
+        Disk.queue.async { Disk.save(d, to: url) }
     }
 
     // MARK: Retrouver les fichiers

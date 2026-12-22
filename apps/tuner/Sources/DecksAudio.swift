@@ -38,7 +38,7 @@ final class DeckTrack: @unchecked Sendable {
 
     /// Pose un grid réglé à la main ; `first` est ramené dans la première mesure (toujours un temps 1).
     func setGrid(bpm b: Double, first f: Double) {
-        guard b >= 40, b <= 250, f.isFinite else { return }
+        guard b >= 40, b <= 250, f.isFinite else { return }   // NaN compris
         let bar = 240 / b, m = fmod(f, bar)
         bpm = b; firstBeat = m < 0 ? m + bar : m; manualGrid = true
     }
@@ -411,7 +411,7 @@ final class DeckCore {
         loopStart = -1; loopEnd = -1; loopBeatsActive = 0
         track = t
         hot = [-1, -1, -1, -1]
-        cuePos = 0; pendingSeek = 0
+        cuePos = 0; pendingSeek = 0; pos = 0
         startIn = -1; alignRequest = false; launched = false
         syncOffset = 0; nudging = false          // le calage à l'oreille valait pour le morceau d'avant
         loading = false
@@ -649,20 +649,26 @@ final class DeckCore {
 final class DeckRecorder {
     private(set) var url: URL?
     private var pending: [Float] = []   // entrelacé, rempli par le fil audio
+    private var spare: [Float] = []     // le tampon suivant, déjà réservé : le fil audio n'alloue jamais
     private var file: AVAudioFile?
     private var started = Date()
+    private var room = 0
     var active: Bool { url != nil }
     var elapsed: Double { active ? Date().timeIntervalSince(started) : 0 }
 
-    func start(_ u: URL, sampleRate: Double) -> Bool {
+    static func open(_ u: URL, sampleRate: Double) -> AVAudioFile? {
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
             AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false
         ]
-        guard let f = try? AVAudioFile(forWriting: u, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false) else { return false }
-        file = f; url = u; started = Date(); pending = []
-        pending.reserveCapacity(Int(sampleRate) * 4)
-        return true
+        return try? AVAudioFile(forWriting: u, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+    }
+
+    func start(_ f: AVAudioFile, _ u: URL, sampleRate: Double) {
+        file = f; url = u; started = Date()
+        room = Int(sampleRate) * 8          // 4 secondes stéréo, vidé toutes les 0,5 s
+        pending = []; pending.reserveCapacity(room)
+        spare = []; spare.reserveCapacity(room)
     }
 
     /// Fil audio (sous le verrou du moteur).
@@ -675,14 +681,17 @@ final class DeckRecorder {
     func take() -> (AVAudioFile, [Float])? {
         guard let f = file, !pending.isEmpty else { return nil }
         let p = pending
-        pending.removeAll(keepingCapacity: true)
+        pending = spare; spare = []
         return (f, p)
     }
+    /// Un tampon neuf, réservé hors du verrou, pour le prochain échange.
+    var spareRoom: Int { active && spare.capacity < room ? room : 0 }
+    func refill(_ b: [Float]) { if active, spare.capacity < room { spare = b } }
 
     func stop() -> (AVAudioFile, [Float], URL)? {
         guard let f = file, let u = url else { return nil }
         let p = pending
-        pending = []; file = nil; url = nil
+        pending = []; spare = []; file = nil; url = nil
         return (f, p, u)
     }
 
@@ -752,24 +761,79 @@ final class DecksEngine: @unchecked Sendable {
         let p = UnsafeMutablePointer<Float>.allocate(capacity: DecksEngine.block); p.initialize(repeating: 0, count: DecksEngine.block); return p
     }
     private var engine: AVAudioEngine?
-    private var source: AVAudioSourceNode?
-    private var writer: Timer?
+    private var observer: NSObjectProtocol?
+    private var chores: DispatchSourceTimer?
+    /// Tout ce qui touche à la sortie audio passe par cette file : l'app n'attend jamais la carte son.
+    private let ctl = DispatchQueue(label: "tuner.decks.engine", qos: .userInitiated)
+    /// Les enregistrements sont écrits dans l'ordre, un par un.
+    private let disk = DispatchQueue(label: "tuner.decks.disk", qos: .utility)
+    /// La sortie doit tourner (Decks ouvert ou son en cours), et l'essai suivant si elle refuse de partir.
+    private var wanted = false, retryAt = 0.0, retries = 0
+    /// Secondes de silence rendues d'affilée, platines arrêtées (écrit par le fil audio, sous le verrou).
+    private var idleSec = 0.0
+    /// Decks est à l'écran : la sortie reste prête plus longtemps, PLAY part sans attendre.
+    private var shown = false
 
-    var isRunning: Bool { engine?.isRunning ?? false }
+    // MARK: Sortie audio
+    // Elle s'arrête quand rien ne joue (avant, elle tournait jusqu'à la fermeture de Tuner, processeur et veille du Mac
+    // compris) et repart au premier geste. Elle suit les changements de carte son, de casque et le réveil du Mac.
 
-    /// Démarre la sortie audio (à l'ouverture de la fenêtre MM-DECKS).
-    func start() {
-        guard engine == nil else { if engine?.isRunning == false { try? engine?.start() }; return }
+    /// À l'ouverture de Decks.
+    func start() { locked { shown = true }; wake() }
+    /// À la fermeture de Decks.
+    func leave() {
+        stopAll()
+        // les platines s'arrêtent : un enregistrement oublié se termine ici, au lieu d'écrire du silence sans fin
+        let jobs = locked { () -> [(AVAudioFile, [Float], URL)] in shown = false; return [recDeck[0], recDeck[1], recMix].compactMap { $0.stop() } }
+        if let u = jobs.last?.2 { lastRecording = u }
+        if !jobs.isEmpty { disk.async { for (f, p, _) in jobs { DeckRecorder.flush(f, p) } } }
+    }
+
+    /// Remet la sortie en route si elle dort (un geste dans Decks, la barre d'espace, une touche du clavier).
+    func wake() {
+        if offline { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        // appelé à chaque geste : au plus deux fois par seconde (la sortie ne s'arrête jamais avant 3 s de silence)
+        let recent = locked { () -> Bool in idleSec = 0; if now - lastWake < 0.5 { return true }; lastWake = now; return false }
+        if recent { return }
+        ctl.async { [self] in
+            wanted = true
+            if engine?.isRunning != true { retries = 0; run() }
+        }
+    }
+    private var lastWake = 0.0
+
+    /// Sur `ctl` : (re)lance la sortie. Un refus (carte son absente, réveil du Mac) est réessayé tout seul.
+    private func run() {
+        startChores()
+        for _ in 0..<2 {
+            if engine == nil { build() }
+            guard let e = engine else { break }
+            if !e.isRunning { do { try e.start() } catch { drop(); continue } }
+            retries = 0
+            return
+        }
+        later()
+    }
+    private func later() {
+        retries += 1
+        retryAt = ProcessInfo.processInfo.systemUptime + min(5, 0.3 * Double(retries))
+    }
+    private func drop() {
+        if let o = observer { NotificationCenter.default.removeObserver(o); observer = nil }
+        engine?.stop()
+        engine = nil
+    }
+
+    private func build() {
         let e = AVAudioEngine()
         let out = e.outputNode.outputFormat(forBus: 0)
-        sr = out.sampleRate > 0 ? out.sampleRate : 44100
-        guard let fmt = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 2) else { return }
-        locked {
-            for d in decks { d.prepare(sr) }
-            for i in 0..<2 { strips[i].prepare(sr) }
-            fx.prepare(sr)
-            looper.prepare(sr)
-        }
+        guard out.sampleRate > 0, out.channelCount > 0 else { return }      // aucune sortie pour l'instant
+        // un enregistrement ou une boucle en cours gardent leur fréquence : la carte son convertit
+        let keep = locked { recMix.active || recDeck[0].active || recDeck[1].active || looper.len > 0 }
+        let rate = keep ? sr : out.sampleRate
+        guard let fmt = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else { return }
+        if rate != sr || !prepared { prepareAll(rate) }
         let src = AVAudioSourceNode(format: fmt) { [unowned self] _, _, frameCount, abl -> OSStatus in
             let list = UnsafeMutableAudioBufferListPointer(abl)
             let n = Int(frameCount)
@@ -780,21 +844,63 @@ final class DecksEngine: @unchecked Sendable {
         }
         e.attach(src)
         e.connect(src, to: e.mainMixerNode, format: fmt)
-        do { try e.start() } catch { return }
-        engine = e; source = src
-        writer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.flushRecordings() }
+        engine = e
+        // casque branché, carte son changée ou débranchée : macOS arrête le moteur, on repart sur la nouvelle sortie
+        observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: e, queue: nil) { [weak self] _ in
+            guard let self else { return }
+            self.ctl.async {
+                guard self.engine === e else { return }
+                self.drop()
+                if self.wanted { self.retries = 0; self.run() }
+            }
+        }
     }
 
-    /// Banc (tests/synctest.swift) : prépare et rend sans carte son.
-    func prepareOffline(_ rate: Double) {
-        sr = rate
+    private var prepared = false
+    private func prepareAll(_ rate: Double) {
         locked {
+            sr = rate
             for d in decks { d.prepare(rate) }
             for i in 0..<2 { strips[i].prepare(rate) }
             fx.prepare(rate)
             looper.prepare(rate)
         }
+        prepared = true
     }
+
+    /// Deux fois par seconde, seulement quand la sortie doit tourner : écrit les enregistrements, relance une sortie
+    /// tombée (réveil du Mac) et l'arrête après un silence.
+    private func startChores() {
+        guard chores == nil else { return }
+        let t = DispatchSource.makeTimerSource(queue: ctl)
+        t.schedule(deadline: .now() + 0.5, repeating: 0.5, leeway: .milliseconds(100))
+        t.setEventHandler { [weak self] in self?.chore() }
+        t.resume()
+        chores = t
+    }
+    private func chore() {
+        flushRecordings()
+        let (quiet, open) = locked { (idleSec, shown) }
+        if engine?.isRunning == true {
+            if quiet > (open ? 60 : 3) { sleep() }
+        } else if wanted, ProcessInfo.processInfo.systemUptime >= retryAt {
+            // sortie tombée toute seule : on repart de zéro, sauf si Decks est fermé et que rien ne joue
+            if !open && !anyPlaying && !recording { return sleep() }
+            drop(); run()
+        }
+    }
+    /// Plus rien à jouer : la carte son est rendue au Mac.
+    private func sleep() {
+        wanted = false
+        drop()
+        chores?.cancel(); chores = nil
+        locked { for i in 0..<4 { meters[i] = 0 }; masterMeters[0] = 0; masterMeters[1] = 0 }
+    }
+    private var recording: Bool { locked { recMix.active || recDeck[0].active || recDeck[1].active } }
+
+    /// Bancs (tests/) : prépare et rend sans carte son.
+    private var offline = false
+    func prepareOffline(_ rate: Double) { offline = true; prepareAll(rate) }
     func renderOffline(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int) { render(l, r, n) }
 
     /// Arrête les platines (une autre source de Tuner démarre).
@@ -803,6 +909,10 @@ final class DecksEngine: @unchecked Sendable {
     }
 
     var anyPlaying: Bool { locked { decks.contains { $0.playing } } }
+    /// Le morceau de la platine qui joue (le MASTER d'abord), pour le centre de contrôle du Mac.
+    var playingTitle: String? {
+        locked { (master >= 0 && decks[master].playing ? decks[master] : decks.first { $0.playing })?.track?.title }
+    }
 
     func pitchFactor(_ d: Int) -> Double {
         isFollower(d) ? 1 + syncPitch[d] * DecksEngine.pitchRange : 1 + Double(params.pitch[d]) * DecksEngine.pitchRange
@@ -824,18 +934,17 @@ final class DecksEngine: @unchecked Sendable {
     /// Règles des CDJ : le MASTER reste tant qu'il joue ; s'il s'arrête (ou se vide) pendant que l'autre joue,
     /// l'autre devient MASTER ; sans MASTER, la première platine qui joue le devient.
     private func updateMaster() {
-        let ok = decks.map { ($0.track?.bpm ?? 0) > 0 }
-        if master >= 0 && !ok[master] { master = -1 }
+        func ok(_ d: Int) -> Bool { (decks[d].track?.bpm ?? 0) > 0 }
+        if master >= 0 && !ok(master) { master = -1 }
         if master >= 0 {
             let o = 1 - master
-            if !decks[master].playing && decks[o].playing && ok[o] { setMaster(o) }
+            if !decks[master].playing && decks[o].playing && ok(o) { setMaster(o) }
             return
         }
-        let order = [0, 1]
-        if let d = order.first(where: { ok[$0] && decks[$0].playing && !decks[$0].syncOn })
-            ?? order.first(where: { ok[$0] && decks[$0].playing })
-            ?? order.first(where: { ok[$0] && !decks[$0].syncOn })
-            ?? order.first(where: { ok[$0] }) { master = d }
+        // dans l'ordre : celle qui joue sans SYNC, celle qui joue, celle sans SYNC, n'importe laquelle avec un tempo
+        for pass in 0..<4 {
+            for d in 0..<2 where ok(d) && (pass > 1 || decks[d].playing) && (pass % 2 == 1 || !decks[d].syncOn) { master = d; return }
+        }
     }
 
     /// Numéro Camelot (1-12) d'une clé "8A" / "11B".
@@ -946,6 +1055,7 @@ final class DecksEngine: @unchecked Sendable {
         runSync()
         let p = params
         var offset = 0
+        var peak: Float = 0
         while offset < total {
             let n = min(DecksEngine.block, total - offset)
             // le tempo des effets et du LOOPER : la platine qui joue le plus fort
@@ -993,10 +1103,19 @@ final class DecksEngine: @unchecked Sendable {
                 oL[i] = l; oR[i] = r
                 pkL = max(pkL, abs(l)); pkR = max(pkR, abs(r))
             }
-            masterMeters = [pkL, pkR]
+            masterMeters[0] = pkL; masterMeters[1] = pkR
+            if !(oL[n - 1] + oR[n - 1]).isFinite {      // un calcul parti en vrille ne rend jamais la table muette
+                for k in 0..<2 { strips[k].prepare(sr) }
+                fx.prepare(sr)
+                oL.update(repeating: 0, count: n); oR.update(repeating: 0, count: n)
+            }
             recMix.write(oL, oR, n)
             offset += n
+            peak = max(peak, pkL, pkR)
         }
+        let live = decks[0].playing || decks[1].playing || decks[0].samplePos >= 0 || decks[1].samplePos >= 0
+            || recMix.active || recDeck[0].active || recDeck[1].active || (looper.state != .empty && looper.state != .stopped)
+        idleSec = live || peak > 1e-5 ? 0 : idleSec + Double(total) / sr
     }
 
     // MARK: Chargement
@@ -1013,13 +1132,18 @@ final class DecksEngine: @unchecked Sendable {
                 else { cues = saved.map { t.movedCue($0) } }
                 DeckAnalysisCache.shared.store(path: path, bpm: t.bpm, key: t.key)
                 if cues != saved { DeckAnalysisCache.shared.storeCues(path: path, cues: cues) }
+                // l'ancien morceau (jusqu'à 100 Mo) est libéré après le verrou : l'autre platine ne saute pas
+                var old: DeckTrack?
                 DecksEngine.shared.locked {
                     let deck = DecksEngine.shared.decks[d]
+                    old = deck.track
                     deck.setTrack(t)
                     for k in DecksEngine.shared.decks { k.syncOffset = 0; k.nudging = false }
                     if t.bpm > 0 { deck.pendingSeek = 0 }
-                    for i in 0..<4 where cues[i] >= 0 { deck.hot[i] = min(Double(t.count - 1), cues[i] * t.sampleRate) }
+                    for i in 0..<min(4, cues.count) where cues[i] >= 0 { deck.hot[i] = min(Double(t.count - 1), cues[i] * t.sampleRate) }
                 }
+                withExtendedLifetime(old) {}
+                old = nil
             } catch {
                 DecksEngine.shared.locked {
                     DecksEngine.shared.decks[d].loading = false
@@ -1068,20 +1192,34 @@ final class DecksEngine: @unchecked Sendable {
     func toggleRec(_ r: DeckRecorder, name: String) {
         if locked({ r.active }) {
             if let (f, p, u) = locked({ r.stop() }) {
-                DispatchQueue.global(qos: .utility).async { DeckRecorder.flush(f, p) }
+                disk.async { DeckRecorder.flush(f, p) }
                 lastRecording = u
             }
         } else {
+            wake()
             let u = newRecordingURL(name)
-            let s = sr
-            locked { _ = r.start(u, sampleRate: s) }
+            let s = locked { sr }
+            // le fichier est créé hors du verrou audio
+            if let rec = DeckRecorder.open(u, sampleRate: s) { locked { r.start(rec, u, sampleRate: s) } }
         }
+    }
+
+    /// En quittant Tuner : les enregistrements en cours sont écrits et fermés, jamais perdus.
+    func finishRecordings() {
+        let jobs = locked { [recDeck[0], recDeck[1], recMix].compactMap { $0.stop() } }
+        disk.sync { for (f, p, _) in jobs { DeckRecorder.flush(f, p) } }
     }
 
     private func flushRecordings() {
         let jobs = locked { ([recDeck[0], recDeck[1], recMix]).compactMap { $0.take() } }
         guard !jobs.isEmpty else { return }
-        DispatchQueue.global(qos: .utility).async { for (f, p) in jobs { DeckRecorder.flush(f, p) } }
+        for r in [recDeck[0], recDeck[1], recMix] {
+            let room = locked { r.spareRoom }
+            guard room > 0 else { continue }
+            var b: [Float] = []; b.reserveCapacity(room)
+            locked { r.refill(b) }
+        }
+        disk.async { for (f, p) in jobs { DeckRecorder.flush(f, p) } }
     }
 }
 
@@ -1090,6 +1228,8 @@ final class DeckAnalysisCache: @unchecked Sendable {
     static let shared = DeckAnalysisCache()
     struct Entry: Codable { var bpm: Double; var key: String; var cues: [Double]?; var grid: [Double]? }
     private var map: [String: Entry] = [:]
+    /// Change à chaque tempo ou tonalité enregistrés (les listes de Decks se remettent à jour).
+    private(set) var version = 0
     private let lock = NSLock()
     private let url: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Tuner", isDirectory: true)
@@ -1102,21 +1242,31 @@ final class DeckAnalysisCache: @unchecked Sendable {
     }
     func entry(_ path: String) -> Entry? { lock.lock(); defer { lock.unlock() }; return map[path] }
     func store(path: String, bpm: Double, key: String) {
-        lock.lock(); var e = map[path] ?? Entry(bpm: 0, key: "", cues: nil); e.bpm = bpm; e.key = key; map[path] = e; lock.unlock()
+        lock.lock(); var e = map[path] ?? Entry(bpm: 0, key: "", cues: nil); e.bpm = bpm.isFinite ? bpm : 0; e.key = key; map[path] = e; version &+= 1; lock.unlock()
         save()
     }
     func cues(for path: String) -> [Double] { entry(path)?.cues ?? [-1, -1, -1, -1] }
     func storeGrid(path: String, grid: [Double]?, bpm: Double) {
-        lock.lock(); var e = map[path] ?? Entry(bpm: 0, key: "", cues: nil); e.grid = grid; e.bpm = bpm; map[path] = e; lock.unlock()
+        lock.lock(); var e = map[path] ?? Entry(bpm: 0, key: "", cues: nil); e.grid = grid; e.bpm = bpm.isFinite ? bpm : 0; map[path] = e; version &+= 1; lock.unlock()
         save()
     }
     func storeCues(path: String, cues: [Double]) {
         lock.lock(); var e = map[path] ?? Entry(bpm: 0, key: "", cues: nil); e.cues = cues; map[path] = e; lock.unlock()
         save()
     }
+    /// Une seule file, écriture en une fois : jamais un ancien état par-dessus un nouveau, jamais un fichier à moitié écrit.
+    private let disk = DispatchQueue(label: "tuner.decks.json", qos: .utility)
+    private var pending = false
     private func save() {
-        lock.lock(); let m = map; lock.unlock()
-        let u = url
-        DispatchQueue.global(qos: .utility).async { if let d = try? JSONEncoder().encode(m) { try? d.write(to: u) } }
+        lock.lock(); let busy = pending; pending = true; lock.unlock()
+        guard !busy else { return }
+        disk.asyncAfter(deadline: .now() + 0.4) { [self] in write() }
     }
+    private func write() {
+        lock.lock(); let m = map, dirty = pending; pending = false; lock.unlock()
+        guard dirty, let d = try? JSONEncoder().encode(m) else { return }
+        try? d.write(to: url, options: .atomic)
+    }
+    /// En quittant : ce qui attend est écrit tout de suite.
+    func flush() { disk.sync { write() } }
 }
