@@ -56,10 +56,10 @@ struct DJFilter {
             pos = 0; res = reso
             return
         }
-        let slew = 1 - exp(-16 / (0.006 * sr))
+        let slew = 1 - exp(-4 / (0.006 * sr))
         var i = 0
         while i < n {
-            let end = min(n, i + 16)
+            let end = min(n, i + 4)
             let before = pos
             pos += slew * (target - pos); res += slew * (reso - res)
             if (before < 0) != (pos < 0) { s1 = Stage(); s2 = Stage() }   // passage par le centre : le filtre y est transparent
@@ -235,7 +235,7 @@ struct FxRack {
 
     // CRUSH : saturation, réduction de la fréquence d'échantillonnage et des bits, sans son direct mélangé
     private mutating func crush(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int, _ t: Float, _ sm: Float) {
-        let a0 = amt[0], drive = 1 + 5 * a0, comp = 1 / pow(drive, 0.6)
+        let a0 = amt[0], drive = 1 + 5 * a0, comp = 1 / pow(drive, 0.8)
         let levels = pow(2, 15 - 10.5 * a0), step = 44100 * pow(2600 / 44100, a0) / f
         for i in 0..<n {
             amt[0] += sm * (t - amt[0])
@@ -385,7 +385,7 @@ struct FxRack {
                     L[i] *= dry; R[i] *= dry
                 }
                 rev.process(wl, wr, n, seconds: rt)
-                for i in 0..<n { L[i] += wl[i]; R[i] += wr[i] }
+                for i in 0..<n { L[i] += wl[i] * 1.5; R[i] += wr[i] * 1.5 }
             }
         }
         rvTail = t > 0.001 ? Int(sr * Double(rt) * 1.5) : rvTail - n

@@ -75,12 +75,12 @@ struct FxTest {
             }
         }
         // 3. ECHO : répétitions à la bonne place, et qui continuent quand on coupe
-        var click = [Float](repeating: 0, count: Int(4 * sr)); for k in 0..<30 { click[k + 100] = 0.8 }
+        var click = [Float](repeating: 0, count: Int(4 * sr)); for k in 0..<30 { click[k + 3000] = 0.8 }
         let d = Int((0.5 * clock.beatSec * sr).rounded())
         let e = fx(click) { $0 < 0.1 ? one(4, 0.8) : one(4, 0) }.0
-        let first = (d - 200..<d + 1000).max { abs(e[$0]) < abs(e[$1]) }!
-        check(abs(first - 100 - d) <= 40, String(format: "ECHO 1/2 : 1re répétition à %.1f ms (attendu %.1f)", Double(first - 100) / sr * 1000, Double(d) / sr * 1000))
-        let r2 = peak(e[(2 * d)..<(2 * d + 1000)]), r3 = peak(e[(3 * d)..<(3 * d + 1000)])
+        let first = (d + 2000..<d + 4000).max { abs(e[$0]) < abs(e[$1]) }!
+        check(abs(first - 3000 - d) <= 40, String(format: "ECHO 1/2 : 1re répétition à %.1f ms (attendu %.1f)", Double(first - 3000) / sr * 1000, Double(d) / sr * 1000))
+        let r2 = peak(e[(2 * d + 2500)..<(2 * d + 4000)]), r3 = peak(e[(3 * d + 2500)..<(3 * d + 4000)])
         check(r2 > 0.1 && r3 > 0.05 && r3 < r2, String(format: "ECHO coupé : les répétitions continuent (%.2f, %.2f)", r2, r3))
         // 4. SPIRAL à fond longtemps : borné, puis s'éteint
         let long = noise + noise + noise + [Float](repeating: 0, count: Int(20 * sr))
