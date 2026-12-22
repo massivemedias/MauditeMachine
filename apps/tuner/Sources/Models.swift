@@ -13,8 +13,10 @@ struct BeatGrid: Hashable, Sendable {
     static let maxDuration = 1200.0          // au-delà (mixtapes), pas d'analyse de grille
     var beat: Double { 60 / bpm }
 
-    /// La grille d'un fichier : celle de Rekordbox d'abord (exacte), sinon celle de l'analyse de Tuner.
-    @MainActor static func forPath(_ path: String) -> BeatGrid? {
+    /// La grille d'un fichier : celle réglée à la main dans Decks, puis celle de Rekordbox (exacte), sinon l'analyse de Tuner.
+    /// Decks demande `manual: false` : il garde la grille d'origine pour RESET et pose lui-même le réglage à la main.
+    @MainActor static func forPath(_ path: String, manual: Bool = true) -> BeatGrid? {
+        if manual, let g = DeckAnalysisCache.shared.entry(path)?.grid, g.count == 2, g[1] > 0 { return BeatGrid(bpm: g[1], first: g[0]) }
         if let g = RekordboxStore.shared.grid(forPath: path) { return g }
         if let a = Library.shared.track(atPath: path)?.grid, a.count >= 2, a[1] > 0 { return BeatGrid(bpm: a[1], first: a[0]) }
         return nil

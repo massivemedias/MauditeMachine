@@ -401,6 +401,8 @@ private enum G {
     static func waveBox(_ d: Int) -> CGRect { R(X(d, 26), 206, 528, 150) }
     static func overBox(_ d: Int) -> CGRect { R(X(d, 26), 366, 528, 54) }
     static func zoomBtn(_ d: Int, _ i: Int) -> CGRect { R(X(d, i == 0 ? 444 : 522), 426, 30, 20) }
+    static func gridBtn(_ d: Int) -> CGRect { R(X(d, 244), 425, 92, 22) }
+    static func gridKey(_ d: Int, _ i: Int) -> CGRect { R(X(d, 26 + CGFloat(i) * 66.6), 384, 61.8, 36) }
     static func hotPad(_ d: Int, _ i: Int) -> CGRect { R(X(d, 37 + CGFloat(i) * 130), 466, 116, 58) }
     static func loopPad(_ d: Int, _ i: Int) -> CGRect { R(X(d, 37 + CGFloat(i) * 64), 554, 56, 40) }
     static func smplPad(_ d: Int, _ i: Int) -> CGRect { R(X(d, 305 + CGFloat(i) * 78), 554, 70, 40) }
@@ -455,7 +457,7 @@ private struct DeckSnap {
 
 final class DecksFaceView: NSView, NSTextFieldDelegate {
     private enum Hit { case none, knob, fader, pitch, jog, jogCentre, cue, bend, pitchPad, list, tab, hotCue, loop, sampler, recDeck, recMix, time, fxTo,
-                       machines, sync, deckSync, master, keySync, play, back, overview, wave, zoom, looperBars, looperPad, lane }
+                       machines, sync, deckSync, master, keySync, play, back, overview, wave, zoom, looperBars, looperPad, lane, gridToggle, gridKey, gridDrag }
     private enum Param: Equatable { case gain(Int), hi(Int), mid(Int), low(Int), filter(Int), fader(Int), master, fx(Int), looperLevel, pitch(Int), fxTo }
     private struct Target {
         var type = Hit.none, param: Param?, deck = -1, index = -1
@@ -477,6 +479,11 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
     private var faceH: CGFloat { kFaceH + band }
     private var search: [NSTextField] = []
     private var tabs = (0..<2).map { UserDefaults.standard.integer(forKey: "decksTab\($0)") }, scroll = [0, 0], keysOn = [false, false], browsing = [false, false], zoom = [8.0, 8.0]
+    /// GRID : l'écran passe en réglage du grid à la main (glisser l'onde, touches à la place de la vue d'ensemble).
+    private var gridMode = [false, false]
+    private static let gridKeys: [(String, DecksEngine.GridEdit)] = [
+        ("- 10", .shift(-0.010)), ("- 1", .shift(-0.001)), ("+ 1", .shift(0.001)), ("+ 10", .shift(0.010)),
+        ("1 HERE", .oneHere), ("BPM -", .bpm(-0.01)), ("BPM +", .bpm(0.01)), ("RESET", .reset)]
     private var lastTrack: [ObjectIdentifier?] = [nil, nil]
     private var selected = ["", ""], sure = ["", ""], sureAt = [0.0, 0.0], wheelAcc: [CGFloat] = [0, 0]
     private var meterLevel: [Float] = [0, 0], masterLevel: [Float] = [0, 0]
@@ -605,6 +612,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             let id = s[d].track.map { ObjectIdentifier($0) }
             if id != lastTrack[d] {
                 lastTrack[d] = id
+                gridMode[d] = false
                 if id != nil { browsing[d] = false }
             }
             let on = showList(d)
@@ -893,9 +901,12 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         g.text(Pen.fit(sub, x1 - 150 - tx, 14, 500), tx, l2, 14, 500, Col.dim)
 
         // la forme d'onde qui défile
-        paintWave(g, s, t, G.waveBox(d), zoom[d], 110)
+        paintWave(g, s, t, G.waveBox(d), zoom[d], 110, grid: gridMode[d])
 
         // la piste entière
+        if t.bpm > 0 { g.pill(G.gridBtn(d), gridMode[d] ? "GRID : DONE" : (t.manualGrid ? "GRID *" : "GRID"), gridMode[d], Col.orange, 11) }
+        paintTime(g, d, s, t)
+        if gridMode[d] { paintGridKeys(g, d, t); return }
         let ob = G.overBox(d)
         let len = max(1, t.lengthSec)
         g.bars(ob, t, 0, len, 220, played: -1)
@@ -910,7 +921,23 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         for i in 0..<4 where s.hot[i] >= 0 { g.fill(CGRect(x: oX(s.hot[i]) - 1, y: ob.minY, width: 2, height: ob.height), Col.orange) }
         g.fill(CGRect(x: px - 1, y: ob.minY, width: 2, height: ob.height), Col.white)
         g.c.setStrokeColor(Col.faint); g.c.setLineWidth(1); g.c.stroke(ob.insetBy(dx: 0.5, dy: 0.5))
-        let el = clock(pos, tenths: true)
+    }
+
+    /// Les touches du réglage du grid : décaler (ms), poser le temps 1 sous la tête de lecture, tempo, retour à l'origine.
+    private func paintGridKeys(_ g: Pen, _ d: Int, _ t: DeckTrack) {
+        let y = G.overBox(d).minY + 7
+        g.text("DRAG THE WAVE TO MOVE THE GRID (MS)", X(d, 28), y, 10, 700, Col.dim, .left, 0.1)
+        g.tab(String(format: "%.2f BPM", t.bpm), X(d, 552), y, 11, 700, Col.bone, .right)
+        for (i, k) in DecksFaceView.gridKeys.enumerated() {
+            let r = G.gridKey(d, i)
+            g.fillRound(r, 7, argb(0x16f6f1e7))
+            g.strokeRound(r.insetBy(dx: 0.6, dy: 0.6), 7, argb(0x4df6f1e7), 1.2)
+            g.text(k.0, r.midX, r.midY, 13, 700, i == 7 && !t.manualGrid ? Col.dim : Col.bone, .center, 0.04)
+        }
+    }
+
+    private func paintTime(_ g: Pen, _ d: Int, _ s: DeckSnap, _ t: DeckTrack) {
+        let el = clock(s.pos, tenths: true)
         let we = g.tab(el, X(d, 30), 437 - OY, 12, 600, Col.dim)
         g.tab("/ " + clock(t.lengthSec), X(d, 30) + we + 6, 437 - OY, 12, 600, Col.dim)
         for i in 0..<2 {
@@ -924,7 +951,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
 
     /// L'onde qui défile, la tête de lecture au centre : grille des temps, boucle, CUE et hot cues.
     /// `win` = secondes du morceau montrées dans `wbx`.
-    private func paintWave(_ g: Pen, _ s: DeckSnap, _ t: DeckTrack, _ wbx: CGRect, _ win: Double, _ count: Int) {
+    private func paintWave(_ g: Pen, _ s: DeckSnap, _ t: DeckTrack, _ wbx: CGRect, _ win: Double, _ count: Int, grid: Bool = false) {
         let pos = s.pos, t0 = pos - win / 2, t1 = pos + win / 2, pxs = Double(wbx.width) / win
         func xAt(_ sec: Double) -> CGFloat { wbx.minX + CGFloat((sec - t0) * pxs) }
         if s.loopS >= 0 && s.loopE > s.loopS {
@@ -944,6 +971,15 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             }
         }
         g.bars(wbx, t, t0, t1, count, played: pos)
+        if grid && t.bpm > 0 {      // réglage du grid : les temps passent par-dessus l'onde
+            let beat = 60 / t.bpm
+            var k = Int(ceil((t0 - t.firstBeat) / beat))
+            while t.firstBeat + Double(k) * beat <= t1 {
+                let sec = t.firstBeat + Double(k) * beat, one = ((k % 4) + 4) % 4 == 0
+                if sec >= 0 { g.fill(CGRect(x: xAt(sec) - 0.8, y: wbx.minY, width: 1.6, height: wbx.height), one ? Col.orange : Col.white.a(0.8)) }
+                k += 1
+            }
+        }
         marker(g, wbx, xAt(s.cue), Col.yellow, "")
         for i in 0..<4 where s.hot[i] >= 0 { marker(g, wbx, xAt(s.hot[i]), Col.orange, "\(i + 1)") }
         g.fill(CGRect(x: wbx.midX - 2.5, y: wbx.minY, width: 5, height: wbx.height), Col.black.a(0.85))
@@ -1183,7 +1219,11 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
                     if G.listBox(d).contains(p) { t.type = .list; return t }
                 } else {
                     if G.backBtn(d).contains(p) { t.type = .back; return t }
-                    if G.overBox(d).contains(p) { t.type = .overview; return t }
+                    if (snaps[d].track?.bpm ?? 0) > 0 && G.gridBtn(d).insetBy(dx: -4, dy: -3).contains(p) { t.type = .gridToggle; return t }
+                    if gridMode[d] {
+                        for i in 0..<8 where G.gridKey(d, i).insetBy(dx: -2, dy: -2).contains(p) { t.type = .gridKey; t.index = i; return t }
+                        if G.waveBox(d).contains(p) { t.type = .gridDrag; return t }
+                    } else if G.overBox(d).contains(p) { t.type = .overview; return t }
                     for i in 0..<2 where G.zoomBtn(d, i).insetBy(dx: -4, dy: -4).contains(p) { t.type = .zoom; t.index = i; return t }
                     if G.waveBox(d).contains(p) { t.type = .wave; return t }
                 }
@@ -1371,8 +1411,12 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         case .list: clickList(d, p, e.clickCount)
         case .back: browsing[d] = true; scroll[d] = 0
         case .overview: seekOverview(d, p)
-        case .zoom: zoom[d] = max(2, min(32, zoom[d] * (t.index == 0 ? 2 : 0.5)))
-        case .wave, .lane: drag.startValue = p.x
+        case .gridToggle:
+            gridMode[d].toggle()
+            zoom[d] = gridMode[d] ? 2 : 8
+        case .gridKey: eng.locked { eng.editGrid(d, DecksFaceView.gridKeys[t.index].1) }; eng.rememberGrid(d)
+        case .zoom: zoom[d] = max(gridMode[d] ? 1 : 2, min(32, zoom[d] * (t.index == 0 ? 2 : 0.5)))
+        case .wave, .lane, .gridDrag: drag.startValue = p.x
         default: break
         }
         tick()
@@ -1401,6 +1445,10 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             drag.startAngle = a
             eng.locked { eng.decks[t.deck].jogPending += Double(da / (2 * .pi)) }
         case .overview: seekOverview(t.deck, p)
+        case .gridDrag:
+            let dt = Double(p.x - t.startValue) * zoom[t.deck] / Double(G.waveBox(t.deck).width) * (fine ? 0.2 : 1)
+            drag.startValue = p.x
+            eng.locked { eng.editGrid(t.deck, .shift(dt)) }
         case .wave:
             let secPerPx = zoom[t.deck] / Double(G.waveBox(t.deck).width)
             let dt = -Double(p.x - t.startValue) * secPerPx
@@ -1428,6 +1476,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
                 if t.type == .jogCentre && !t.moved { deck.syncOn.toggle(); if deck.syncOn { deck.alignRequest = true } }
             }
         }
+        if t.type == .gridDrag && t.moved { eng.rememberGrid(t.deck) }
         pitchHeld = -1; hotHeld = -1
         drag = Target()
         tick()
@@ -1448,8 +1497,8 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
             } else { scroll[t.deck] += steps }
         } else if t.type == .lane {
             if abs(dy) > 0.3 { laneZoom = max(4, min(32, laneZoom * (dy > 0 ? 0.9 : 1.1))) }
-        } else if t.type == .wave || t.type == .overview {
-            if abs(dy) > 0.3 { zoom[t.deck] = max(2, min(32, zoom[t.deck] * (dy > 0 ? 0.9 : 1.1))) }
+        } else if t.type == .wave || t.type == .overview || t.type == .gridDrag {
+            if abs(dy) > 0.3 { zoom[t.deck] = max(gridMode[t.deck] ? 1 : 2, min(32, zoom[t.deck] * (dy > 0 ? 0.9 : 1.1))) }
         } else if let prm = t.param, t.type != .fxTo {
             let step = dy * (e.modifierFlags.contains(.shift) ? 0.002 : 0.012) * (t.type == .pitch ? -0.2 : 1)
             set(prm, value(prm) + step)
@@ -1620,7 +1669,7 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
 
     private func load(_ d: Int, path: String) {
         let title = Library.shared.track(atPath: path)?.name ?? (path as NSString).lastPathComponent.replacingOccurrences(of: "." + (path as NSString).pathExtension, with: "")
-        eng.load(d, path: path, title: title, grid: BeatGrid.forPath(path))
+        eng.load(d, path: path, title: title, grid: BeatGrid.forPath(path, manual: false))
         browsing[d] = false
         snaps[d].loading = true
     }

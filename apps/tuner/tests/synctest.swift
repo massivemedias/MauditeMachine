@@ -201,6 +201,80 @@ struct SyncTest {
             check(m.movedCue(m.movedCue(0.5229)) == m.movedCue(0.5229) && m.movedCue(0.7) == 0.7 && m.movedCue(-1) == -1, "recalé une seule fois, les autres intacts")
         }
 
+        // 6. SYNC allumé sur B seulement (elle suit A, puis devient MASTER quand A s'arrête) : A relancée entre en SYNC
+        do {
+            var worst = 0.0
+            for k in 0..<8 {
+                let e = DecksEngine()
+                e.prepareOffline(sr)
+                e.locked {
+                    e.decks[0].setTrack(track(bpm: 122, first: 0.004, key: "9A"))
+                    e.decks[1].setTrack(track(bpm: 127, first: 0.12, key: "4A"))
+                    e.decks[1].syncOn = true
+                    e.decks[0].setPlaying(true)
+                }
+                run(e, 1)
+                e.locked { e.decks[1].setPlaying(true) }
+                run(e, 2)
+                e.locked { e.decks[0].setPlaying(false); e.decks[0].pendingSeek = (0.004 + 8 * 60 / 122.0) * sr }
+                run(e, 1 + Double(k) * 0.13)
+                e.locked { e.decks[0].setPlaying(true) }
+                run(e, 1)
+                run(e, 3) { worst = max(worst, abs(errMs(e, 1))) }
+                if k == 0 {
+                    check(e.master == 1 && e.decks[0].syncOn, "A relancée entre en SYNC sur B")
+                    check(abs(e.pitchFactor(1) * 127 - 122) < 0.01, "B garde 122 BPM")
+                }
+            }
+            check(worst < 1.0, String(format: "A relancée : pire écart %.3f ms", worst))
+        }
+
+        // 7. Un calage à l'oreille ne passe pas au morceau suivant
+        do {
+            let e = DecksEngine()
+            e.prepareOffline(sr)
+            e.locked {
+                e.decks[0].setTrack(track(bpm: 126, first: 0.37, key: "7B"))
+                e.decks[1].setTrack(track(bpm: 124, first: 0.12, key: "6A"))
+                e.decks[1].syncOn = true
+                e.decks[0].setPlaying(true); e.decks[1].setPlaying(true)
+            }
+            run(e, 2)
+            e.locked { e.decks[1].bend = 1 }
+            run(e, 0.3)
+            e.locked { e.decks[1].bend = 0 }
+            run(e, 1)
+            check(abs(e.decks[1].syncOffset) > 0.003, "calage à l'oreille retenu")
+            e.locked { e.decks[1].setTrack(track(bpm: 125, first: 0.2, key: "6A")); e.decks[1].setPlaying(true) }
+            run(e, 2)
+            check(abs(errMs(e, 0)) < 1.0, String(format: "morceau suivant sans l'ancien calage : %.3f ms", errMs(e, 0)))
+        }
+
+        // 8. Grid réglé à la main : décalage, temps 1, tempo, RESET, et la platine en SYNC suit
+        do {
+            let e = DecksEngine()
+            e.prepareOffline(sr)
+            e.locked {
+                e.decks[0].setTrack(track(bpm: 126, first: 0.37, key: "7B"))
+                e.decks[1].setTrack(track(bpm: 124, first: 0.12, key: "6A"))
+                e.decks[1].syncOn = true
+                e.decks[0].setPlaying(true); e.decks[1].setPlaying(true)
+            }
+            run(e, 2)
+            let t = e.decks[1].track!
+            e.locked { e.editGrid(1, .shift(0.02)) }
+            check(abs(t.firstBeat - 0.14) < 1e-6 && t.manualGrid, "grid décalé de 20 ms")
+            run(e, 6)
+            check(abs(errMs(e, 0)) < 1.0, String(format: "SYNC sur le grid décalé : %.3f ms", errMs(e, 0)))
+            e.locked { e.editGrid(1, .oneHere) }
+            let ph = e.decks[1].barPhase()
+            check(min(ph, 1 - ph) < 1e-6, "1 HERE : temps 1 sous la tête de lecture")
+            e.locked { e.editGrid(1, .bpm(0.01)) }
+            check(abs(t.bpm - 124.01) < 1e-6, "BPM + 0,01")
+            e.locked { e.editGrid(1, .reset) }
+            check(t.bpm == 124 && t.firstBeat == 0.12 && !t.manualGrid, "RESET : grid d'origine")
+        }
+
         if failed { print("ÉCHEC"); exit(1) }
         print("Tout est bon")
     }

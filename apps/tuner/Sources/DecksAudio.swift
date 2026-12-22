@@ -16,8 +16,12 @@ final class DeckTrack: @unchecked Sendable {
     let sampleRate: Double
     let path: String
     let title: String
-    let bpm: Double
-    let firstBeat: Double
+    /// Le grid : modifiable à la main (touche GRID de l'écran), sous le verrou du moteur.
+    private(set) var bpm: Double
+    private(set) var firstBeat: Double
+    /// Le grid d'origine (Rekordbox ou analyse), pour RESET.
+    let autoBpm: Double, autoFirst: Double
+    private(set) var manualGrid = false
     let key: String
     /// 4 octets par tranche (crête, basses, médiums, aigus), waveRate tranches par seconde
     let wave: [UInt8]
@@ -29,7 +33,16 @@ final class DeckTrack: @unchecked Sendable {
         self.left = left; self.right = right; self.count = count; self.sampleRate = sampleRate
         self.path = path; self.title = title; self.bpm = bpm; self.firstBeat = firstBeat; self.key = key; self.wave = wave
         self.oldFirstBeat = oldFirstBeat ?? firstBeat
+        autoBpm = bpm; autoFirst = firstBeat
     }
+
+    /// Pose un grid réglé à la main ; `first` est ramené dans la première mesure (toujours un temps 1).
+    func setGrid(bpm b: Double, first f: Double) {
+        guard b >= 40, b <= 250, f.isFinite else { return }
+        let bar = 240 / b, m = fmod(f, bar)
+        bpm = b; firstBeat = m < 0 ? m + bar : m; manualGrid = true
+    }
+    func resetGrid() { bpm = autoBpm; firstBeat = autoFirst; manualGrid = false }
     deinit { left.deallocate(); right.deallocate() }
 
     var lengthSec: Double { Double(count) / sampleRate }
@@ -551,6 +564,8 @@ final class DeckCore {
     var loopStart = -1.0, loopEnd = -1.0
     var loopBeatsActive = 0
     var playing = false, cuePreview = false, syncOn = false, jogHeld = false, alignRequest = false
+    /// La platine vient d'être lancée : le moteur regarde si l'autre joue en SYNC.
+    var launched = false
     /// KEY SYNC (comme les CDJ) : la platine prend la tonalité du MASTER, tempo gardé (Master Tempo).
     var keySync = false
     /// Réglés par le moteur à chaque bloc : demi-tons appliqués, rapport de hauteur du son (1 = rien),
@@ -579,15 +594,16 @@ final class DeckCore {
         track = t
         hot = [-1, -1, -1, -1]
         cuePos = 0; pendingSeek = 0
-        startIn = -1; alignRequest = false
+        startIn = -1; alignRequest = false; launched = false
+        syncOffset = 0; nudging = false          // le calage à l'oreille valait pour le morceau d'avant
         loading = false
     }
 
     func setPlaying(_ b: Bool) {
         guard track != nil else { return }
         cuePreview = false
-        if b && !playing && syncOn { alignRequest = true }   // départ en SYNC : calé sur le grid du MASTER
-        if !b { startIn = -1; alignRequest = false }
+        if b && !playing { launched = true; if syncOn { alignRequest = true } }   // départ en SYNC : calé sur le grid du MASTER
+        if !b { startIn = -1; alignRequest = false; launched = false }
         playing = b
     }
     func togglePlay() { setPlaying(!playing) }
@@ -625,6 +641,7 @@ final class DeckCore {
         let h = hot[i]
         if h < 0 { hot[i] = nearestBeat(t, nextPos); return }
         if loopStart >= 0 && (h < loopStart || h >= loopEnd) { loopStart = -1; loopEnd = -1; loopBeatsActive = 0 }
+        if !playing { launched = true }
         pendingSeek = h; cuePreview = false; playing = true
         if syncOn { alignRequest = true }   // HOT CUE en SYNC : part calé sur le grid du MASTER
     }
@@ -1016,6 +1033,13 @@ final class DecksEngine: @unchecked Sendable {
 
     /// SYNC (tempo + grid) et KEY SYNC, une fois par rendu, sous le verrou.
     private func runSync() {
+        // Une platine lancée pendant que l'autre joue avec SYNC allumé entre en SYNC toute seule, même si sa
+        // touche était éteinte : sinon elle partait n'importe où (la platine en SYNC est alors le MASTER).
+        for d in 0..<2 where decks[d].launched {
+            decks[d].launched = false
+            let o = decks[1 - d]
+            if !decks[d].syncOn && decks[d].playing && o.playing && o.syncOn { decks[d].syncOn = true; decks[d].alignRequest = true }
+        }
         updateMaster()
         let range = DecksEngine.pitchRange
         for d in 0..<2 {
@@ -1084,6 +1108,20 @@ final class DecksEngine: @unchecked Sendable {
         }
     }
 
+    // MARK: Grid à la main (touche GRID), sous le verrou
+
+    enum GridEdit { case shift(Double), oneHere, bpm(Double), reset }
+    func editGrid(_ d: Int, _ e: GridEdit) {
+        guard let t = decks[d].track, t.bpm > 0 else { return }
+        switch e {
+        case .shift(let s): t.setGrid(bpm: t.bpm, first: t.firstBeat + s)
+        case .oneHere: t.setGrid(bpm: t.bpm, first: decks[d].nextPos / t.sampleRate)
+        case .bpm(let b): t.setGrid(bpm: ((t.bpm + b) * 10000).rounded() / 10000, first: t.firstBeat)
+        case .reset: t.resetGrid()
+        }
+        for k in decks { k.syncOffset = 0; k.nudging = false }   // le nouveau grid fait foi
+    }
+
     private func render(_ outL: UnsafeMutablePointer<Float>, _ outR: UnsafeMutablePointer<Float>, _ total: Int) {
         os_unfair_lock_lock(lockPtr); defer { os_unfair_lock_unlock(lockPtr) }
         runSync()
@@ -1147,13 +1185,17 @@ final class DecksEngine: @unchecked Sendable {
         Task.detached(priority: .userInitiated) {
             do {
                 let t = try DeckTrack.decode(path: path, title: title, grid: grid)
-                DeckAnalysisCache.shared.store(path: path, bpm: t.bpm, key: t.key)
                 let saved = DeckAnalysisCache.shared.cues(for: path)
-                let cues = saved.map { t.movedCue($0) }
+                var cues = saved
+                // un grid réglé à la main prime sur tout, et ses HOT CUES ne bougent plus
+                if let g = DeckAnalysisCache.shared.entry(path)?.grid, g.count == 2 { t.setGrid(bpm: g[1], first: g[0]) }
+                else { cues = saved.map { t.movedCue($0) } }
+                DeckAnalysisCache.shared.store(path: path, bpm: t.bpm, key: t.key)
                 if cues != saved { DeckAnalysisCache.shared.storeCues(path: path, cues: cues) }
                 DecksEngine.shared.locked {
                     let deck = DecksEngine.shared.decks[d]
                     deck.setTrack(t)
+                    for k in DecksEngine.shared.decks { k.syncOffset = 0; k.nudging = false }
                     if t.bpm > 0 { deck.pendingSeek = 0 }
                     for i in 0..<4 where cues[i] >= 0 { deck.hot[i] = min(Double(t.count - 1), cues[i] * t.sampleRate) }
                 }
@@ -1169,6 +1211,17 @@ final class DecksEngine: @unchecked Sendable {
     func rememberCues(_ d: Int) {
         let (path, cues) = locked { (decks[d].track?.path, (0..<4).map { decks[d].hotCueSec($0) }) }
         if let path { DeckAnalysisCache.shared.storeCues(path: path, cues: cues) }
+    }
+
+    /// Garde le grid réglé à la main (ou l'oublie après RESET).
+    func rememberGrid(_ d: Int) {
+        var path: String?, grid: [Double]?, bpm = 0.0
+        locked {
+            guard let t = decks[d].track else { return }
+            path = t.path; bpm = t.bpm
+            if t.manualGrid { grid = [t.firstBeat, t.bpm] }
+        }
+        if let path { DeckAnalysisCache.shared.storeGrid(path: path, grid: grid, bpm: bpm) }
     }
 
     // MARK: Enregistrements
@@ -1214,7 +1267,7 @@ final class DecksEngine: @unchecked Sendable {
 /// Tempo, tonalité et HOT CUES de chaque morceau, gardés entre les sessions.
 final class DeckAnalysisCache: @unchecked Sendable {
     static let shared = DeckAnalysisCache()
-    struct Entry: Codable { var bpm: Double; var key: String; var cues: [Double]? }
+    struct Entry: Codable { var bpm: Double; var key: String; var cues: [Double]?; var grid: [Double]? }
     private var map: [String: Entry] = [:]
     private let lock = NSLock()
     private let url: URL = {
@@ -1232,6 +1285,10 @@ final class DeckAnalysisCache: @unchecked Sendable {
         save()
     }
     func cues(for path: String) -> [Double] { entry(path)?.cues ?? [-1, -1, -1, -1] }
+    func storeGrid(path: String, grid: [Double]?, bpm: Double) {
+        lock.lock(); var e = map[path] ?? Entry(bpm: 0, key: "", cues: nil); e.grid = grid; e.bpm = bpm; map[path] = e; lock.unlock()
+        save()
+    }
     func storeCues(path: String, cues: [Double]) {
         lock.lock(); var e = map[path] ?? Entry(bpm: 0, key: "", cues: nil); e.cues = cues; map[path] = e; lock.unlock()
         save()
