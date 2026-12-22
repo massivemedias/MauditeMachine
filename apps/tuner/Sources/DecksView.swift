@@ -1584,7 +1584,8 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         if big {
             g.tab("-" + clock(t.lengthSec - s.pos), x0, cy + 13, 12, 600, s.playing ? Col.yellow : Col.dim)
             if !t.key.isEmpty { g.tab(DecksEngine.shiftedKey(t.key, s.keySemis), x0 + 92, cy + 13, 12, 500, s.keySync ? Col.orange : Col.dim) }
-            if s.master { g.text("MASTER", x0 + 124, cy + 13, 10, 800, Col.orange, .left, 0.12) }
+            // au-dessus de la clé : à sa droite, l'onde le coupait
+            if s.master { g.text("MASTER", x0 + 92, cy - 9, 10, 800, Col.orange, .left, 0.12) }
         }
     }
 
@@ -2111,7 +2112,8 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
         }
         let lines = refreshRB(d)
         let i = rbScrollT[d] + Int((p.y - lb.minY) / RBG.tRowH)
-        guard i >= 0, i < lines.count, let path = lines[i].path else { return }
+        guard i >= 0, i < lines.count else { return }
+        guard let path = lines[i].path else { eng.say(d, "FILE NOT FOUND"); return }
         selected[d] = path
         let s = snaps[d]
         if s.track?.path == path { browsing[d] = false; return }

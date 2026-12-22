@@ -1120,11 +1120,18 @@ final class DecksEngine: @unchecked Sendable {
 
     // MARK: Chargement
 
+    /// Un message dans l'en-tête de la platine (fichier introuvable...).
+    func say(_ d: Int, _ message: String) { locked { decks[d].error = message } }
+
+    private var asked = [0, 0]
+    /// Le dernier morceau demandé gagne : un fichier lent à venir (Google Drive) n'écrase jamais celui choisi après lui.
     func load(_ d: Int, path: String, title: String, grid: BeatGrid? = nil) {
-        locked { decks[d].loading = true; decks[d].error = "" }
+        let turn = locked { () -> Int in decks[d].loading = true; decks[d].error = ""; asked[d] += 1; return asked[d] }
         Task.detached(priority: .userInitiated) {
+            let latest = { DecksEngine.shared.locked { DecksEngine.shared.asked[d] == turn } }
             do {
                 let t = try DeckTrack.decode(path: path, title: title, grid: grid)
+                guard latest() else { return }
                 let saved = DeckAnalysisCache.shared.cues(for: path)
                 var cues = saved
                 // un grid réglé à la main prime sur tout, et ses HOT CUES ne bougent plus
@@ -1135,6 +1142,7 @@ final class DecksEngine: @unchecked Sendable {
                 // l'ancien morceau (jusqu'à 100 Mo) est libéré après le verrou : l'autre platine ne saute pas
                 var old: DeckTrack?
                 DecksEngine.shared.locked {
+                    guard DecksEngine.shared.asked[d] == turn else { return }
                     let deck = DecksEngine.shared.decks[d]
                     old = deck.track
                     deck.setTrack(t)
@@ -1145,9 +1153,12 @@ final class DecksEngine: @unchecked Sendable {
                 withExtendedLifetime(old) {}
                 old = nil
             } catch {
+                guard latest() else { return }
+                let gone = !FileManager.default.fileExists(atPath: path)
+                NSLog("Tuner : Decks ne lit pas %@ (%@)", path, String(describing: error))
                 DecksEngine.shared.locked {
                     DecksEngine.shared.decks[d].loading = false
-                    DecksEngine.shared.decks[d].error = "FORMAT NOT SUPPORTED"
+                    DecksEngine.shared.decks[d].error = gone ? "FILE NOT FOUND" : "FORMAT NOT SUPPORTED"
                 }
             }
         }

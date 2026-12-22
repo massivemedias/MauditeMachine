@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      matrix: { n: [old, new] }
+      matrix: { n: [new] }
     env: { N: "${{ matrix.n }}" }
     steps:
       - uses: actions/checkout@v4
@@ -47,6 +47,14 @@ jobs:
           run 150 /tmp/out/$N.txt $N /tmp/out
           if [ $N = new ]; then
             run 70 /tmp/out/audio.txt new /tmp/out audio
+            run 260 /tmp/out/app.txt new /tmp/out app
+            D=~/Library/Application\ Support/Tuner; ls -la "$D"
+            python3 - "$D" <<'PY'
+          import json,sys
+          l=json.load(open(sys.argv[1]+"/library.json")); d=json.load(open(sys.argv[1]+"/decks.json"))
+          print("library.json",len(l["tracks"]),"morceaux",l.get("roots"),"decks.json",len(d))
+          PY
+            run 60 /tmp/out/app2.txt new /tmp/out app2
             sleep 8
           fi
           for f in ~/Library/Logs/DiagnosticReports/Tuner*; do [ -f "$f" ] && { echo "RAPPORT $f"; python3 - "$f" <<'PY'
@@ -66,6 +74,6 @@ jobs:
         run: |
           cd /tmp/out; for f in $N-*.png; do
             sips -s format jpeg -s formatOptions 82 "$f" --out "${f%.png}.jpg" >/dev/null 2>&1
-            case $f in *-layer.png) case $f in *lecture*|*petit*) ;; *) continue;; esac;; esac
+            case $f in *-layer.png) case $f in *lecture*) ;; *) continue;; esac;; esac
             base64 -b 3000 -i "${f%.png}.jpg" | sed "s/^/IMG ${f%.png} /"
           done

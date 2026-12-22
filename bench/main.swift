@@ -221,6 +221,118 @@ let W = 1600.0, H = 1000.0
 #endif
 }
 
+
+/// L'app entiere : import, lecture, Decks, gestes au hasard, fermeture. Volume a zero.
+#if NEWFACE
+func write(_ path: String, bpm: Double, seconds: Double) {
+    let sr = 44100.0, n = Int(seconds * sr)
+    let set: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sr, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16,
+                              AVLinearPCMIsBigEndianKey: true, AVLinearPCMIsFloatKey: false]
+    guard let f = try? AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: set, commonFormat: .pcmFormatFloat32, interleaved: false),
+          let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(n)) else { return }
+    b.frameLength = AVAudioFrameCount(n)
+    let beat = 60 / bpm
+    for i in 0..<n {
+        let t = Double(i) / sr, p = fmod(t, beat)
+        let v = Float(0.5 * exp(-p * 14) * sin(2 * .pi * 55 * p) + 0.05 * sin(2 * .pi * 220 * t))
+        b.floatChannelData![0][i] = v; b.floatChannelData![1][i] = v
+    }
+    try? f.write(from: b)
+}
+@MainActor func find<T: NSView>(_ v: NSView?, _ t: T.Type) -> T? {
+    guard let v else { return nil }
+    if let m = v as? T { return m }
+    for s in v.subviews { if let m = find(s, t) { return m } }
+    return nil
+}
+@MainActor func bigWindow() -> NSWindow? { NSApp.windows.filter { $0.isVisible && $0.contentView != nil && $0.frame.width > 700 }.first }
+@MainActor func pic(_ name: String) { if let w = bigWindow() { _ = shell("screencapture -x -o -l\(w.windowNumber) \(out)/new-\(name).png") } }
+@MainActor func appTest(_ second: Bool) async {
+    let lib = Library.shared, pl = Player.shared, eng = DecksEngine.shared
+    await wait(4)
+    win = bigWindow()
+    check(win != nil, "la fenetre s'ouvre"); guard win != nil else { exit(3) }
+    pl.setVolume(0); eng.locked { eng.params.master = 0 }
+    let dir = "/tmp/Musique/Été"
+    if second {
+        check(lib.tracks.count == 24 && lib.roots.count == 1, "relance : \(lib.tracks.count) morceaux, \(lib.roots.count) dossier retrouves")
+        check(lib.tracks.allSatisfy { $0.duration > 10 }, "relance : durees gardees")
+        check(DeckAnalysisCache.shared.entry(dir + "/Maudite Machine - Voodoo.aiff") != nil, "relance : tempo et cle gardes")
+        NSApp.terminate(nil); return
+    }
+    lib.importURLs([URL(fileURLWithPath: dir)], playFirst: false)
+    for _ in 0..<60 where lib.tracks.count < 24 || lib.importing > 0 { await wait(0.5) }
+    check(lib.tracks.count == 24, "import : \(lib.tracks.count) morceaux, reste \(lib.importing)")
+    check(lib.matching("VOODOO").count == 1, "recherche")
+    await wait(2); pic("app-liste")
+    guard let a = lib.tracks.first(where: { $0.path.contains("Voodoo") }), let b = lib.tracks.first(where: { $0.path.contains("Abyss") }) else { check(false, "morceaux"); exit(3) }
+    pl.play(tracks: lib.sortedAudioTracks, start: a); await wait(2)
+    let t0 = pl.time; await wait(2)
+    check(pl.isPlaying && pl.time > t0 + 1, String(format: "lecture : %.1f s -> %.1f s", t0, pl.time))
+    await measure("app, un morceau joue", 6)
+    pl.seek(to: 0.5); await wait(1); pl.next(); await wait(1.5)
+    check(pl.isPlaying, "morceau suivant"); pl.togglePlay(); await wait(0.5)
+    check(!pl.isPlaying, "pause")
+    await measure("app au repos", 6)
+    // Decks
+    AppMode.shared.decks = true; await wait(1.5)
+    eng.load(0, path: a.path, title: a.name); eng.load(0, path: b.path, title: b.name); await wait(4)
+    check(eng.locked { eng.decks[0].track?.path } == b.path, "deux clics rapides : le dernier morceau gagne")
+    eng.load(1, path: "/tmp/Musique/absent.aiff", title: "absent"); await wait(0.7)
+    check(eng.locked { eng.decks[1].error } == "FILE NOT FOUND", "fichier introuvable : " + eng.locked { eng.decks[1].error })
+    eng.load(1, path: a.path, title: a.name); await wait(3)
+    DecksUI.lastDeck = 0; DecksUI.spaceKey(); DecksUI.lastDeck = 1; DecksUI.spaceKey(); await wait(1)
+    let p0 = eng.locked { eng.decks[1].positionSec }; await wait(1); let p1 = eng.locked { eng.decks[1].positionSec }
+    check(p1 - p0 > 0.7, String(format: "platine B avance : %.2f s en 1 s", p1 - p0))
+    await measure("app, Decks, deux platines", 6); pic("app-decks")
+    // gestes au hasard, partout sauf l'ecran (le Finder et le selecteur de fichiers s'y ouvrent)
+    face = find(win.contentView, DecksFaceView.self); check(face != nil, "face trouvee")
+    if face != nil {
+        var s: UInt64 = 20261222
+        func r(_ k: Double) -> Double { s = s &* 6364136223846793005 &+ 1442695040888963407; return Double(s >> 40) / Double(1 << 24) * k }
+        func ev(_ t: NSEvent.EventType, _ p: NSPoint, _ m: NSEvent.ModifierFlags) {
+            guard let e = NSEvent.mouseEvent(with: t, location: face.convert(p, to: nil), modifierFlags: m, timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: r(1) < 0.15 ? 2 : 1, pressure: 1) else { return }
+            switch t { case .leftMouseDown: face.mouseDown(with: e); case .leftMouseDragged: face.mouseDragged(with: e); default: face.mouseUp(with: e) }
+        }
+        let t = CACurrentMediaTime()
+        for k in 0..<1500 {
+            let mixer = r(1) < 0.4
+            let x = mixer ? 604 + r(620) : (r(1) < 0.5 ? 16 : 1232) + r(580), y = mixer ? r(945) : 460 + r(480)
+            let q = pt(x, y), p = NSPoint(x: q.x, y: face.isFlipped ? face.bounds.height - q.y : q.y), m: NSEvent.ModifierFlags = r(1) < 0.1 ? .shift : []
+            ev(.leftMouseDown, p, m)
+            for _ in 0..<Int(r(5)) { ev(.leftMouseDragged, NSPoint(x: p.x + r(80) - 40, y: p.y + r(160) - 80), m) }
+            ev(.leftMouseUp, p, m)
+            if k % 100 == 0 { eng.load(Int(r(2)), path: r(1) < 0.5 ? a.path : b.path, title: "x") }
+            if k % 250 == 0 { AppMode.shared.decks = false; await wait(0.05); AppMode.shared.decks = true; await wait(0.3); face = find(win.contentView, DecksFaceView.self); if face == nil { check(false, "face perdue"); break } }
+            if k % 60 == 0 { win.setContentSize(NSSize(width: 1000 + r(700), height: 640 + r(360))) }
+            await wait(0.004)
+        }
+        print(String(format: "1500 gestes au hasard en %.1f s", CACurrentMediaTime() - t))
+        await wait(1); pic("app-gestes")
+        let bad = eng.locked { eng.masterMeters[0].isFinite && eng.masterMeters[1].isFinite }
+        check(bad, "son toujours propre")
+    }
+    AppMode.shared.decks = false; await wait(0.5); AppMode.shared.openEditor(); await wait(1.5); pic("app-editor"); AppMode.shared.editor = false
+    await wait(1); await measure("app au repos, Decks ferme", 6)
+    NSApp.terminate(nil)
+}
+if args.contains("app") || args.contains("app2") {
+    if args.contains("app") {
+        try? FileManager.default.createDirectory(atPath: "/tmp/Musique/Été", withIntermediateDirectories: true)
+        let real = (try? JSONSerialization.jsonObject(with: Data(contentsOf: Bundle.main.url(forResource: "mm-releases", withExtension: "json")!))) as? [String: Any]
+        let names = ((real?["tracks"] as? [[String: Any]]) ?? []).compactMap { $0["title"] as? String }.map { $0.replacingOccurrences(of: "/", with: "-") }
+        for (i, n) in Array(Set(names)).sorted().prefix(22).enumerated() where n != "Voodoo" && n != "Abyss" { write("/tmp/Musique/Été/Maudite Machine - \(n).aiff", bpm: 118 + Double(i), seconds: 40) }
+        write("/tmp/Musique/Été/Maudite Machine - Voodoo.aiff", bpm: 124, seconds: 90); write("/tmp/Musique/Été/Maudite Machine - Abyss.aiff", bpm: 121.5, seconds: 90)
+        var k = 0
+        while ((try? FileManager.default.contentsOfDirectory(atPath: "/tmp/Musique/Été").count) ?? 24) < 24 { k += 1; write("/tmp/Musique/Été/Maudite Machine - Essai \(k).aiff", bpm: 120, seconds: 30) }
+    }
+    let second = args.contains("app2")
+    Task { @MainActor in await appTest(second) }
+    TunerApp.main()
+}
+#endif
+
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 FA.register()
