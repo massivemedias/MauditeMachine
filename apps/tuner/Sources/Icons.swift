@@ -17,11 +17,13 @@ enum FA {
     }
 
     enum Glyph {
-        case music, radio, playlist, folder, spotify, youtube, soundcloud, bandcamp
+        case music, radio, editor, decks, playlist, folder, spotify, youtube, soundcloud, bandcamp
         var code: UInt32 {
             switch self {
             case .music: 0xf001
             case .radio: 0xf519        // tower-broadcast
+            case .editor: 0xf83e       // wave-square
+            case .decks: 0xf1de        // sliders
             case .playlist: 0xf03a     // list
             case .folder: 0xf8d9       // record-vinyl
             case .spotify: 0xf1bc

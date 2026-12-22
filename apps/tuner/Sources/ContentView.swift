@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 enum Pane: Hashable {
     case music, videos, radios
+    case editor, decks
     case web(WebService)
     case playlist(UUID)
     case folder(String)
@@ -59,7 +60,7 @@ struct ContentView: View {
             }
         }
         .onAppear { Covers.shared.startScan() }
-        .onChange(of: section) { s in if s != nil { mode.editor = false } }
+        .onChange(of: section) { s in if s != nil, s != .editor { mode.editor = false } }
         // clic sur un nom d'artiste (barre du bas ou liste) : sa page
         .onChange(of: nav.artist) { a in
             guard let a else { return }
@@ -68,8 +69,8 @@ struct ContentView: View {
         }
         // clic sur "Tuner" dans l'en-tête : la page principale
         .onChange(of: nav.home) { _ in section = .music }
-        // éditeur ouvert : aucune entrée sélectionnée à gauche, un clic sur n'importe laquelle ramène à Tuner
-        .onChange(of: mode.editor) { on in if on { section = nil } else if section == nil { section = .music } }
+        // éditeur ouvert : Editor est allumé à gauche, un clic sur une autre entrée ramène à Tuner
+        .onChange(of: mode.editor) { on in if on { section = .editor } else if section == .editor || section == nil { section = .music } }
         .sheet(isPresented: $usb.shown) { USBExportSheet().environmentObject(appearance) }
         .alert("Nouvelle playlist", isPresented: $askNewPlaylist) {
             TextField("Nom", text: $newPlaylistName)
@@ -82,11 +83,27 @@ struct ContentView: View {
         }
     }
 
+    /// Un clic à gauche. Decks prend toute la fenêtre : il n'est jamais « la liste choisie », on retrouve la même en revenant.
+    private var picked: Binding<Pane?> {
+        Binding(get: { section }, set: { p in
+            switch p {
+            case .editor: mode.openEditor(); section = .editor
+            case .decks: mode.editor = false; mode.decks = true
+            default: section = p
+            }
+        })
+    }
+
     private var sidebar: some View {
-        List(selection: $section) {
+        List(selection: picked) {
             SwiftUI.Section("Bibliothèque") {
                 SideLabel(title: "Musique locale", glyph: .music).tag(Pane.music)
                 SideLabel(title: "Radios", glyph: .radio).tag(Pane.radios)
+            }
+            // Editor et Decks directement dans la colonne (Mika, 22 déc.), plus dans le menu hamburger
+            SwiftUI.Section("Outils") {
+                SideLabel(title: "Editor", glyph: .editor).tag(Pane.editor)
+                SideLabel(title: "Decks", glyph: .decks).tag(Pane.decks)
             }
             SwiftUI.Section("Web") {
                 ForEach(WebService.allCases) { s in
@@ -136,7 +153,7 @@ struct ContentView: View {
 
     @ViewBuilder private var detail: some View {
         switch section ?? .music {
-        case .music:
+        case .music, .editor, .decks:
             LocalMusicView(search: $search)
         case .videos:
             VideosView(search: $search)

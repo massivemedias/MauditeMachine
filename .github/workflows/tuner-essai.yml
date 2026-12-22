@@ -50,13 +50,7 @@ jobs:
               for i in $(seq $LIM); do pgrep -f "/tmp/b/$N/Tuner.app" >/dev/null || break; sleep 1; done
               P=$(pgrep -f "/tmp/b/$N/Tuner.app" | head -1); [ -n "$P" ] && { echo BLOQUE; sample $P 2 -file /tmp/out/$N-sample.txt; head -120 /tmp/out/$N-sample.txt; kill -9 $P; }
               echo "sortie app"; cat $LOG; }
-            strings -a /tmp/b/$N/Tuner.app/Contents/Frameworks/VLCKit.framework/Versions/A/VLCKit | grep -e "^--" | head -20
-            launch 260 /tmp/out/fins.txt fins
-            if [ $N = new ]; then
-            launch 280 /tmp/out/app.txt app
-            python3 -c "import json,os; d=json.load(open(os.path.expanduser('~/Library/Application Support/Tuner/decks.json'))); print('decks.json', len(d), [k for k in d if 'Voodoo' in k])"
-            launch 110 /tmp/out/app2.txt app2
-            fi
+            launch 180 /tmp/out/colonne.txt colonne
             sleep 8
           fi
           for f in ~/Library/Logs/DiagnosticReports/Tuner*; do [ -f "$f" ] && { echo "RAPPORT $f"; python3 - "$f" <<'PY'

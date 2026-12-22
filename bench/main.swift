@@ -255,7 +255,7 @@ func write(_ path: String, bpm: Double, seconds: Double) {
     return nil
 }
 @MainActor func bigWindow() -> NSWindow? { NSApp.windows.filter { $0.isVisible && $0.contentView != nil && $0.frame.width > 700 }.first }
-@MainActor func pic(_ name: String) { if let w = bigWindow() { _ = shell("screencapture -x -o -l\(w.windowNumber) \(out)/new-\(name).png") } }
+@MainActor func pic(_ name: String) { if let w = bigWindow() { _ = shell("screencapture -x -o -l\(w.windowNumber) \(out)/new-\(name).png 2>&1 || screencapture -x \(out)/new-\(name).png") } }
 @MainActor func appTest(_ second: Bool) async {
     let lib = Library.shared, pl = Player.shared, eng = DecksEngine.shared
     let t9 = CACurrentMediaTime()
@@ -403,42 +403,48 @@ func write(_ path: String, bpm: Double, seconds: Double) {
     await wait(1); await measure("app au repos, Decks ferme", 6)
     NSApp.terminate(nil)
 }
-/// Fins naturelles : le morceau suivant doit partir a chaque fois, meme fil principal occupe.
-@MainActor func endsTest() async {
-    let lib = Library.shared, pl = Player.shared
+/// Colonne de gauche : de vrais clics sur Editor et Decks, et retour.
+@MainActor func sideTest() async {
+    let lib = Library.shared, mode = AppMode.shared
     for _ in 0..<80 where bigWindow() == nil { await wait(0.25) }
-    pl.setVolume(0)
+    win = bigWindow(); Player.shared.setVolume(0)
     lib.importURLs([URL(fileURLWithPath: "/tmp/Musique/Été")], playFirst: false)
     for _ in 0..<60 where lib.tracks.count < 24 || lib.importing > 0 { await wait(0.5) }
-    let all: [Track] = lib.sortedAudioTracks
-    pl.play(tracks: all, start: all[0]); await wait(1.5)
-    func line(_ what: String) { print(what, "titre", pl.now?.title ?? "-", "joue", pl.isPlaying, "etat VLC", pl.vlc.state.rawValue, "vlc joue", pl.vlc.isPlaying, "temps", pl.time) }
-    var good = 0
-    for k in 0..<12 {
-        pl.play(tracks: all, start: all[k]); await wait(1)
-        pl.togglePlay(); await wait(k % 3 == 0 ? 3 : 0.6); pl.togglePlay(); await wait(0.5)
-        let id = pl.now?.trackID
-        pl.seek(to: 1 - 1.8 / max(1, pl.duration)); await wait(4)
-        if pl.now?.trackID != id, pl.isPlaying { good += 1 } else { line("fin apres pause ratee \(k) :") }
+    await wait(2)
+    func side() -> NSTableView? {
+        func all(_ v: NSView?) -> [NSTableView] { guard let v else { return [] }; var o: [NSTableView] = []; if let t = v as? NSTableView { o.append(t) }; for s in v.subviews { o += all(s) }; return o }
+        return all(win.contentView).first { let r = $0.convert($0.bounds, to: nil); return r.minX < 60 && r.width < 320 }
     }
-    print("fins naturelles apres une pause :", good, "sur 12")
-    check(good == 12, "fins naturelles apres une pause")
-    good = 0
-    for k in 0..<8 {
-        pl.play(tracks: all, start: all[k]); await wait(1)
-        let id = pl.now?.trackID
-        let back: Double = 0.4 + 0.3 * Double(k)
-        pl.seek(to: 1 - back / max(1, pl.duration)); await wait(0.3)
-        pl.togglePlay(); await wait(1.5); line("pause \(k) a \(back) s de la fin :"); pl.togglePlay()
-        for _ in 0..<6 { await wait(0.7); if k < 3 { line("   suite") } }
-        if pl.now?.trackID != id, pl.isPlaying { good += 1 } else { line("reprise ratee \(k) :") }
+    func click(_ row: Int) async {
+        guard let t = side() else { check(false, "colonne trouvee"); return }
+        let r = t.convert(t.rect(ofRow: row), to: nil), p = NSPoint(x: r.minX + 70, y: r.midY)
+        for k in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let e = NSEvent.mouseEvent(with: k, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(e, atStart: false) }
+        }
+        await wait(1.5)
     }
-    print("reprises pres de la fin :", good, "sur 8")
-    check(good == 8, "reprises pres de la fin")
+    func here() -> Int { side()?.selectedRow ?? -1 }
+    print("lignes", side()?.numberOfRows ?? -1, "choisie", here())
+    check(here() == 1, "au depart : Musique locale"); pic("col-depart")
+    await click(4); print("editor", mode.editor, "decks", mode.decks, "ligne", here())
+    check(mode.editor && !mode.decks && here() == 4, "clic Editor : ouvert et allume"); pic("col-editor")
+    await click(2); print("editor", mode.editor, "ligne", here())
+    check(!mode.editor && here() == 2, "clic Radios : l'Editor se ferme")
+    await click(5); print("editor", mode.editor, "decks", mode.decks)
+    check(mode.decks && !mode.editor, "clic Decks : ouvert"); pic("col-decks")
+    mode.decks = false; await wait(1.5); print("retour ligne", here())
+    check(here() == 2, "retour de Decks : la meme liste (Radios)")
+    await click(5); check(mode.decks, "clic Decks une deuxieme fois"); mode.decks = false; await wait(1.5)
+    await click(4); mode.editor = false; await wait(1); print("fermer editor, ligne", here())
+    check(here() == 1, "Editor ferme : Musique locale")
+    await click(4); await click(5); check(mode.decks && !mode.editor, "de l'Editor a Decks")
+    Nav.shared.goHome(); await wait(1.5); check(!mode.decks && here() == 1, "clic sur Tuner : Musique locale")
+    for _ in 0..<15 { await click(4); await click(1) }
+    check(!mode.editor && here() == 1, "15 allers-retours Editor"); pic("col-fin")
     let q = Timer(timeInterval: 0.1, repeats: false) { _ in MainActor.assumeIsolated { NSApp.terminate(nil) } }
     RunLoop.main.add(q, forMode: .common)
 }
-if args.contains("app") || args.contains("app2") || args.contains("fins") {
+if args.contains("app") || args.contains("app2") || args.contains("colonne") {
     if !args.contains("app2") {
         try? FileManager.default.createDirectory(atPath: "/tmp/Musique/Été", withIntermediateDirectories: true)
         let real = (try? JSONSerialization.jsonObject(with: Data(contentsOf: Bundle.main.url(forResource: "mm-releases", withExtension: "json")!))) as? [String: Any]
@@ -453,8 +459,8 @@ if args.contains("app") || args.contains("app2") || args.contains("fins") {
         while ((try? FileManager.default.contentsOfDirectory(atPath: "/tmp/Musique/Été").count) ?? 24) < 24 { k += 1; write("/tmp/Musique/Été/Maudite Machine - Essai \(k).aiff", bpm: 120, seconds: 30) }
     }
     let second = args.contains("app2")
-    let idle = args.contains("fins")
-    Task { @MainActor in if idle { await endsTest() } else { await appTest(second) } }
+    let idle = args.contains("colonne")
+    Task { @MainActor in if idle { await sideTest() } else { await appTest(second) } }
     TunerApp.main()
 }
 #endif

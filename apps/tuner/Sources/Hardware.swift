@@ -346,7 +346,7 @@ extension Font {
     static func barlow(_ size: CGFloat, bold: Bool = true) -> Font { .custom(bold ? "BarlowSemiCondensed-SemiBold" : "BarlowSemiCondensed-Medium", size: size) }
 }
 
-/// Menu hamburger : fond encre, tout en Plus Jakarta Sans, lignes numérotées sobres,
+/// Menu hamburger (couleurs et dossiers) : fond encre, tout en Plus Jakarta Sans,
 /// survol = fond légèrement éclairci + texte dans la couleur de Tuner (jamais de barre sur un bord).
 struct SettingsMenu: View {
     @ObservedObject private var library = Library.shared
@@ -364,14 +364,6 @@ struct SettingsMenu: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                VStack(spacing: 2) {
-                    MenuRow(num: 1, title: AppMode.shared.editor ? "Retour à Tuner" : "Editor") { if AppMode.shared.editor { AppMode.shared.editor = false } else { AppMode.shared.openEditor() }; close() }
-                    MenuRow(num: 2, title: AppMode.shared.decks ? "Retour à Tuner" : "Decks") { AppMode.shared.editor = false; AppMode.shared.decks.toggle(); close() }
-                }
-                .padding(.horizontal, 8)
-
-                Rectangle().fill(Self.line).frame(height: 1).padding(.vertical, 14).padding(.horizontal, 20)
-
                 label("Couleurs")
                 HStack(spacing: 10) {
                     ForEach(Appearance.presets, id: \.name) { p in
@@ -423,38 +415,6 @@ struct SettingsMenu: View {
     private func label(_ t: String) -> some View {
         Text(t.uppercased()).font(Jakarta.bold(10)).tracking(1.6).foregroundStyle(Self.mute)
             .padding(.horizontal, 20)
-    }
-}
-
-/// Une ligne du menu : numéro discret, titre en Jakarta ; survol = fond éclairci + couleur de Tuner.
-private struct MenuRow: View {
-    let num: Int
-    let title: String
-    var shortcut: String? = nil
-    var enabled = true
-    let action: () -> Void
-    @State private var hover = false
-    var body: some View {
-        Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(String(format: "%02d", num)).font(Jakarta.semibold(11)).monospacedDigit()
-                    .foregroundStyle(hover && enabled ? Theme.red.opacity(0.8) : SettingsMenu.mute)
-                    .frame(width: 18, alignment: .leading)
-                Text(title).font(Jakarta.bold(16)).tracking(-0.2)
-                    .foregroundStyle(!enabled ? SettingsMenu.mute.opacity(0.55) : (hover ? Theme.red : SettingsMenu.bone))
-                Spacer(minLength: 0)
-                if let shortcut {
-                    Text(shortcut).font(Jakarta.medium(11)).foregroundStyle(SettingsMenu.mute.opacity(enabled ? 1 : 0.5))
-                }
-            }
-            .padding(.horizontal, 12).padding(.vertical, 11)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(hover && enabled ? 0.055 : 0)))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .onHover { hover = $0 }
-        .animation(.easeOut(duration: 0.12), value: hover)
     }
 }
 
