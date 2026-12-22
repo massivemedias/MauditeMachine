@@ -183,7 +183,8 @@ struct TrackListView: View {
     @Environment(\.openWindow) private var openWindow
 
     private var shown: [Track] {
-        search.isEmpty ? tracks : tracks.filter { $0.name.localizedCaseInsensitiveContains(search) }
+        let q = Library.folded(search.trimmingCharacters(in: .whitespaces))
+        return q.isEmpty ? tracks : tracks.filter { Library.folded($0.name).contains(q) }
     }
     /// En aléatoire, la liste montre l'ordre de lecture.
     private var displayed: [Track] { player.shuffled(shown) }

@@ -12,7 +12,7 @@ struct LocalMusicView: View {
     /// Morceaux dans l'ordre normal : c'est la liste donnée au lecteur, qui la mélange lui-même.
     private var shownTracks: [Track] {
         if !search.isEmpty {
-            return Array(library.audioTracks.filter { $0.name.localizedCaseInsensitiveContains(search) }.prefix(2000))
+            return Array(library.matching(search).prefix(2000))
         }
         return library.sortedAudioTracks
     }
@@ -68,31 +68,6 @@ struct LocalMusicView: View {
             Divider()
             Button("Retirer de Tuner", role: .destructive) { library.remove(Set(tids)) }
         }
-    }
-}
-
-extension Library {
-    /// Les dossiers de musique, montrés comme des playlists : si un seul dossier a été ajouté, ses sous-dossiers.
-    var folderPlaylists: [String] {
-        let tops: [String]
-        if roots.count == 1, let r = roots.first {
-            let prefix = r + "/"
-            var set = Set<String>()
-            for t in audioTracks where t.path.hasPrefix(prefix) {
-                let rest = t.path.dropFirst(prefix.count)
-                if let slash = rest.firstIndex(of: "/") { set.insert(prefix + rest[..<slash]) }
-            }
-            tops = Array(set)
-        } else {
-            tops = roots
-        }
-        return tops.sorted { ($0 as NSString).lastPathComponent.localizedStandardCompare(($1 as NSString).lastPathComponent) == .orderedAscending }
-    }
-
-    /// Tous les morceaux d'un dossier et de ses sous-dossiers, dans l'ordre du Finder.
-    func tracks(inFolder f: String) -> [Track] {
-        audioTracks.filter { $0.path.hasPrefix(f + "/") }
-            .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
     }
 }
 

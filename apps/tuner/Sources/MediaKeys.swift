@@ -25,6 +25,7 @@ enum MediaKeys {
             return .success
         }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in run { update() } }
+        timer?.tolerance = 0.3
         update()
     }
 
@@ -39,9 +40,19 @@ enum MediaKeys {
     }
 
     private static func update() {
-        let p = Player.shared
+        let p = Player.shared, playing = Self.playing
+        // Decks : le morceau de la platine qui joue, sans temps (il peut être calé, bouclé, poussé). Avant, le temps figé
+        // du lecteur faisait republier la même chose toutes les 2 secondes.
+        let deck = AppMode.shared.decks ? DecksEngine.shared.playingTitle : nil
+        let time = AppMode.shared.decks ? 0 : p.time, duration = AppMode.shared.decks ? 0 : p.duration
         var info: [String: Any] = [:]
-        if let n = p.now {
+        if let deck {
+            let cut = deck.range(of: " - ")
+            info[MPMediaItemPropertyTitle] = cut.map { String(deck[$0.upperBound...]) } ?? deck
+            info[MPMediaItemPropertyArtist] = cut.map { String(deck[..<$0.lowerBound]) } ?? "Decks"
+        } else if AppMode.shared.decks {
+            info[MPMediaItemPropertyTitle] = "Decks"
+        } else if let n = p.now {
             info[MPMediaItemPropertyTitle] = n.title
             info[MPMediaItemPropertyArtist] = n.subtitle
         } else if let w = p.web {
@@ -50,18 +61,18 @@ enum MediaKeys {
         } else {
             info[MPMediaItemPropertyTitle] = "Tuner"
         }
-        if p.duration > 0 {
-            info[MPMediaItemPropertyPlaybackDuration] = p.duration
-            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = p.time
+        if duration > 0 {
+            info[MPMediaItemPropertyPlaybackDuration] = duration
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = time
         }
         info[MPNowPlayingInfoPropertyPlaybackRate] = playing ? 1.0 : 0.0
         // macOS fait avancer le temps tout seul : on ne republie que si quelque chose change vraiment
         // (morceau, lecture/pause, saut dans le morceau), pas chaque seconde
-        let key = "\(info[MPMediaItemPropertyTitle] ?? "")|\(info[MPMediaItemPropertyArtist] ?? "")|\(p.duration)|\(playing)"
+        let key = "\(info[MPMediaItemPropertyTitle] ?? "")|\(info[MPMediaItemPropertyArtist] ?? "")|\(Int(duration))|\(playing)"
         let now = Date()
         let expected = lastTime + (lastPlaying ? now.timeIntervalSince(lastAt) : 0)
-        if key == lastKey, abs(expected - p.time) < 1.5 { return }
-        lastKey = key; lastTime = p.time; lastAt = now; lastPlaying = playing
+        if key == lastKey, AppMode.shared.decks || abs(expected - time) < 1.5 { return }
+        lastKey = key; lastTime = time; lastAt = now; lastPlaying = playing
         let center = MPNowPlayingInfoCenter.default()
         center.nowPlayingInfo = info
         center.playbackState = playing ? .playing : .paused

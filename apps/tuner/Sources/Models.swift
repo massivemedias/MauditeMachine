@@ -95,11 +95,12 @@ struct Track: Identifiable, Codable, Hashable {
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id); try c.encode(path, forKey: .path); try c.encode(title, forKey: .title)
-        try c.encode(artist, forKey: .artist); try c.encode(duration, forKey: .duration); try c.encode(kind, forKey: .kind)
+        // un seul nombre infini ou invalide ferait échouer la sauvegarde de toute la bibliothèque
+        try c.encode(artist, forKey: .artist); try c.encode(duration.isFinite ? duration : 0, forKey: .duration); try c.encode(kind, forKey: .kind)
         try c.encode(format, forKey: .format); try c.encode(analyzed, forKey: .analyzed)
-        if let p = peaks { try c.encode(Data(p.map { UInt8(max(0, min(255, $0 * 255))) }).base64EncodedString(), forKey: .peaks8) }
+        if let p = peaks { try c.encode(Data(p.map { UInt8(max(0, min(255, $0.isFinite ? $0 * 255 : 0))) }).base64EncodedString(), forKey: .peaks8) }
         if let r = rgb { try c.encode(Data(r).base64EncodedString(), forKey: .rgb9) }
-        if let g = grid { try c.encode(g, forKey: .grid) }
+        if let g = grid, g.allSatisfy(\.isFinite) { try c.encode(g, forKey: .grid) }
         if let k = key { try c.encode(k, forKey: .key) }
     }
 }
@@ -126,6 +127,11 @@ struct LibraryData: Codable {
 
 /// Mika ne veut jamais voir "(Original Mix)", "(Extended Mix)" et compagnie dans les titres.
 func cleanMix(_ s: String) -> String {
+    // appelée pour chaque morceau de chaque liste : la recherche complète ne se fait que s'il y a quelque chose à retirer
+    let low = s.lowercased()
+    guard low.contains("original") || low.contains("extended") else {
+        return s.contains("  ") ? s.split(separator: " ").joined(separator: " ") : s.trimmingCharacters(in: .whitespaces)
+    }
     guard s.contains("(") || s.contains("[") else { return s }
     var o = s
     for suffix in ["original mix", "extended mix", "original", "extended", "extended version", "original version"] {
@@ -147,19 +153,31 @@ func formatTime(_ s: Double) -> String {
 let audioExtensions: Set<String> = ["mp3","wav","aif","aiff","flac","m4a","aac","alac","ogg","oga","opus","wma","ape","wv","caf","mka","dsf","dff"]
 let videoExtensions: Set<String> = ["mp4","m4v","mov","mkv","avi","webm","wmv","flv","mpg","mpeg","ts","m2ts","3gp","ogv","vob","mxf"]
 
+/// Les sauvegardes passent par une seule file, dans l'ordre : jamais un ancien état écrit par-dessus un nouveau.
+enum Disk {
+    static let queue = DispatchQueue(label: "tuner.disk", qos: .utility)
+    static func save<T: Encodable>(_ value: T, to url: URL) {
+        do { try JSONEncoder().encode(value).write(to: url, options: .atomic) }
+        catch { NSLog("Tuner : sauvegarde de %@ impossible (%@)", url.lastPathComponent, String(describing: error)) }
+    }
+}
+
 @MainActor
 final class Library: ObservableObject {
     static let shared = Library()
 
-    @Published var tracks: [Track] = [] { didSet { audioCache = nil; sortedCache = nil; generation &+= 1 } }
+    @Published var tracks: [Track] = [] { didSet { audioCache = nil; sortedCache = nil; names = nil; folderCache = nil; insideCache = [:]; generation &+= 1 } }
     /// Change à chaque modification des morceaux : clé des caches de listes.
     private(set) var generation = 0
     private var audioCache: [Track]?
     private var sortedCache: [Track]?
+    /// Noms prêts pour la recherche (sans majuscules ni accents), dossiers et leurs morceaux : refaits quand la bibliothèque change.
+    private var names: [String]?
+    private var folderCache: [String]?, insideCache: [String: [Track]] = [:]
     private var byID: [UUID: Int] = [:]
     @Published var playlists: [Playlist] = []
     @Published var radios: [Radio] = []
-    @Published var roots: [String] = []      // dossiers ajoutés (vue dossiers façon Finder)
+    @Published var roots: [String] = [] { didSet { folderCache = nil } }      // dossiers ajoutés (vue dossiers façon Finder)
     /// Fichiers restant à analyser : compteur à part (LibraryProgress), il ne redessine pas les listes.
     var importing: Int {
         get { LibraryProgress.shared.importing }
@@ -186,6 +204,9 @@ final class Library: ObservableObject {
            let lib = try? JSONDecoder().decode(LibraryData.self, from: data) {
             tracks = lib.tracks; playlists = lib.playlists; radios = lib.radios; roots = lib.roots ?? []
         } else {
+            // une bibliothèque illisible est mise de côté, jamais écrasée par une vide
+            let kept = fileURL.deletingLastPathComponent().appendingPathComponent("library-illisible-\(Int(Date().timeIntervalSince1970)).json")
+            try? FileManager.default.copyItem(at: fileURL, to: kept)
             radios = [
                 Radio(name: "NTS 1", url: "https://stream-relay-geo.ntslive.net/stream", note: "Londres"),
                 Radio(name: "NTS 2", url: "https://stream-relay-geo.ntslive.net/stream2", note: "Londres"),
@@ -221,6 +242,7 @@ final class Library: ObservableObject {
         flushTimer = Timer.scheduledTimer(withTimeInterval: 6.0, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.flush() }
         }
+        flushTimer?.tolerance = 1.5
         pump()
     }
 
@@ -247,15 +269,12 @@ final class Library: ObservableObject {
     func saveIfPending() {
         guard saveTimer?.isValid == true else { return }
         saveTimer?.invalidate(); saveDue = .distantFuture
-        let lib = LibraryData(tracks: tracks, playlists: playlists, radios: radios, roots: roots)
-        if let data = try? JSONEncoder().encode(lib) { try? data.write(to: fileURL, options: .atomic) }
+        saveNow()
     }
     func saveNow() {
         let lib = LibraryData(tracks: tracks, playlists: playlists, radios: radios, roots: roots)
         let url = fileURL
-        DispatchQueue.global(qos: .utility).async {
-            if let data = try? JSONEncoder().encode(lib) { try? data.write(to: url, options: .atomic) }
-        }
+        Disk.queue.async { Disk.save(lib, to: url) }
     }
 
     /// Gardés en cache : la liste et le tri ne sont refaits que quand la bibliothèque change (fluidité).
@@ -270,6 +289,44 @@ final class Library: ObservableObject {
         let s = keyed.sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }.map(\.1)
         sortedCache = s; return s
     }
+    /// Les morceaux dont le nom contient ces mots, sans tenir compte des accents ni des majuscules.
+    func matching(_ text: String) -> [Track] {
+        let list = audioTracks
+        let q = Self.folded(text.trimmingCharacters(in: .whitespaces))
+        guard !q.isEmpty else { return list }
+        let n = names ?? list.map { Self.folded($0.name) }
+        names = n
+        return zip(list, n).compactMap { $1.contains(q) ? $0 : nil }
+    }
+    static func folded(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+
+    /// Les dossiers de musique, montrés comme des playlists : si un seul dossier a été ajouté, ses sous-dossiers.
+    var folderPlaylists: [String] {
+        if let c = folderCache { return c }
+        let tops: [String]
+        if roots.count == 1, let r = roots.first {
+            let prefix = r + "/"
+            var set = Set<String>()
+            for t in audioTracks where t.path.hasPrefix(prefix) {
+                let rest = t.path.dropFirst(prefix.count)
+                if let slash = rest.firstIndex(of: "/") { set.insert(prefix + rest[..<slash]) }
+            }
+            tops = Array(set)
+        } else {
+            tops = roots
+        }
+        let s = tops.sorted { ($0 as NSString).lastPathComponent.localizedStandardCompare(($1 as NSString).lastPathComponent) == .orderedAscending }
+        folderCache = s; return s
+    }
+
+    /// Tous les morceaux d'un dossier et de ses sous-dossiers, dans l'ordre du Finder.
+    func tracks(inFolder f: String) -> [Track] {
+        if let c = insideCache[f] { return c }
+        let s = audioTracks.filter { $0.path.hasPrefix(f + "/") }
+            .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        insideCache[f] = s; return s
+    }
+
     var videoTracks: [Track] { tracks.filter { $0.kind == .video } }
     func track(_ id: UUID) -> Track? {
         if let i = byID[id], i < tracks.count, tracks[i].id == id { return tracks[i] }
@@ -289,17 +346,29 @@ final class Library: ObservableObject {
         if p.runModal() == .OK { importURLs(p.urls, playFirst: false) }
     }
 
-    func importURLs(_ urls: [URL], playFirst: Bool) {
-        var files: [URL] = []
-        for u in urls {
-            var isDir: ObjCBool = false
-            if FileManager.default.fileExists(atPath: u.path, isDirectory: &isDir), isDir.boolValue,
-               !roots.contains(where: { u.path.hasPrefix($0 + "/") || u.path == $0 }) {
-                roots.removeAll { $0.hasPrefix(u.path + "/") }
-                roots.append(u.path)
-                roots.sort { ($0 as NSString).lastPathComponent.localizedStandardCompare(($1 as NSString).lastPathComponent) == .orderedAscending }
+    /// Un dossier peut être long à lire (Google Drive) : jamais sur le fil principal. `then` reçoit les fichiers trouvés,
+    /// une fois les morceaux ajoutés.
+    func importURLs(_ urls: [URL], playFirst: Bool, then: (@MainActor @Sendable ([URL]) -> Void)? = nil) {
+        Task.detached(priority: .userInitiated) {
+            var files: [URL] = [], folders: [String] = []
+            for u in urls {
+                var isDir: ObjCBool = false
+                if FileManager.default.fileExists(atPath: u.path, isDirectory: &isDir), isDir.boolValue { folders.append(u.path) }
+                files.append(contentsOf: Library.expand(u))
             }
-            files.append(contentsOf: expand(u))
+            let found = files, dirs = folders
+            await MainActor.run {
+                Library.shared.addFiles(found, folders: dirs, playFirst: playFirst)
+                then?(found)
+            }
+        }
+    }
+
+    private func addFiles(_ files: [URL], folders: [String], playFirst: Bool) {
+        for p in folders where !roots.contains(where: { p.hasPrefix($0 + "/") || p == $0 }) {
+            roots.removeAll { $0.hasPrefix(p + "/") }
+            roots.append(p)
+            roots.sort { ($0 as NSString).lastPathComponent.localizedStandardCompare(($1 as NSString).lastPathComponent) == .orderedAscending }
         }
         var firstID: UUID?
         var added: [Track] = []
@@ -329,7 +398,7 @@ final class Library: ObservableObject {
         }
     }
 
-    private func expand(_ url: URL) -> [URL] {
+    nonisolated private static func expand(_ url: URL) -> [URL] {
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return [] }
         if !isDir.boolValue { return isMedia(url) ? [url] : [] }
@@ -340,7 +409,7 @@ final class Library: ObservableObject {
         return out.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
     }
 
-    private func isMedia(_ u: URL) -> Bool {
+    nonisolated private static func isMedia(_ u: URL) -> Bool {
         let e = u.pathExtension.lowercased()
         return audioExtensions.contains(e) || videoExtensions.contains(e)
     }

@@ -16,7 +16,7 @@ final class Covers: ObservableObject {
     @Published var written = 0
 
     private var done: Set<String> = []
-    private var memory: [String: NSImage] = [:]
+    private let memory: NSCache<NSString, NSImage> = { let c = NSCache<NSString, NSImage>(); c.countLimit = 40; return c }()
 
     private static let dir: URL = {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -42,13 +42,13 @@ final class Covers: ObservableObject {
     func show(path: String?, artist: String, title: String) {
         currentPath = path
         guard let path else { current = nil; return }
-        if let im = memory[path] { current = im; return }
+        if let im = memory.object(forKey: path as NSString) { current = im; return }
         current = nil
         Task.detached(priority: .userInitiated) {
             let data = await Covers.find(path: path, artist: artist, title: title, online: true)
             await MainActor.run {
                 guard let data, let im = NSImage(data: data) else { return }
-                self.memory[path] = im
+                self.memory.setObject(im, forKey: path as NSString)
                 if self.currentPath == path { self.current = im }
             }
         }
@@ -96,9 +96,7 @@ final class Covers: ObservableObject {
 
     private func saveDone() {
         let list = Array(done), url = Self.doneURL
-        DispatchQueue.global(qos: .utility).async {
-            if let d = try? JSONEncoder().encode(list) { try? d.write(to: url, options: .atomic) }
-        }
+        Disk.queue.async { Disk.save(list, to: url) }
     }
 
     // MARK: Recherche
