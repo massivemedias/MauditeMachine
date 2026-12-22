@@ -3,7 +3,8 @@ import SwiftUI
 import AVFoundation
 
 // Banc de la face Decks : captures et mesure CPU (ancienne et nouvelle version, mêmes scènes)
-let args = CommandLine.arguments
+let mode = ProcessInfo.processInfo.environment["BENCH"] ?? ""
+let args: [String] = mode.isEmpty ? CommandLine.arguments : ["Tuner", "new", "/tmp/out", mode]
 let tag = args.count > 1 ? args[1] : "x"
 let out = args.count > 2 ? args[2] : "/tmp/bench"
 try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
