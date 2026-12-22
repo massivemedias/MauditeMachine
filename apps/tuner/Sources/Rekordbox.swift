@@ -341,7 +341,7 @@ final class RekordboxStore: ObservableObject {
         guard let pick = cands.count <= 1 ? cands.first : (cands.first { resolve($0.value) == path } ?? cands.first),
               let g = pick.value.grid, g.count >= 2, g[1] > 0 else { return nil }
         let beat = 60 / g[1], num = g.count > 2 ? Int(g[2]) : 1
-        return BeatGrid(bpm: g[1], first: g[0] + Double((5 - num) % 4) * beat)
+        return BeatGrid(bpm: g[1], first: g[0] + Double((5 - num) % 4) * beat, rekordbox: true)
     }
 
     // MARK: Retrouver les introuvables partout sur le Mac (Spotlight)

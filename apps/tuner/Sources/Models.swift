@@ -8,6 +8,8 @@ enum MediaKind: String, Codable { case audio, video }
 struct BeatGrid: Hashable, Sendable {
     var bpm: Double
     var first: Double
+    /// Vient de Rekordbox (exacte sur un fichier sans perte), pas de l'analyse de Tuner.
+    var rekordbox = false
     static let maxDuration = 1200.0          // au-delà (mixtapes), pas d'analyse de grille
     var beat: Double { 60 / bpm }
 

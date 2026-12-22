@@ -3,7 +3,7 @@ import Foundation
 // Banc du SYNC de MM-DECKS (façon CDJ) : MASTER, départ calé sur le grid, phase gardée, KEY SYNC.
 // Compilé avec DecksAudio.swift + BeatAnalysis.swift (BeatGrid et EditorError remplacés ici).
 
-struct BeatGrid { var bpm: Double; var first: Double }
+struct BeatGrid { var bpm: Double; var first: Double; var rekordbox = false }
 enum EditorError: Error { case read, write, tooLong }
 
 @main
@@ -154,15 +154,51 @@ struct SyncTest {
             check(hi - lo < 1.0, String(format: "écart gardé ensuite (variation %.3f ms)", hi - lo))
         }
 
-        // 5. Grid recalé sur l'attaque du kick (grid de Rekordbox / MP3 décalé de 25 ms)
+        // 5. Grid : Rekordbox + sans perte = intact ; MP3 décalé de 25 / 50 ms ou analyse en retard = sur le début du kick
         do {
-            let t = track(bpm: 124, first: 0.12, key: "6A")
-            var mono = [Float](repeating: 0, count: t.count)
-            for i in 0..<t.count { mono[i] = Float(t.left[i]) / 32768 }
-            let ref = DeckAnalysis.attack(stride(from: 0, to: mono.count - 3, by: 4).map { (mono[$0] + mono[$0 + 1] + mono[$0 + 2] + mono[$0 + 3]) / 4 }, sr: sr / 4, bpm: 124) ?? -1
-            let a = DeckTrack.onKick(mono, sampleRate: sr, bpm: 124, first: 0.12 + 0.025)
-            let b = DeckTrack.onKick(mono, sampleRate: sr, bpm: 124, first: 0.12 - 0.02)
-            check(abs(a - b) < 0.0005 && abs(a - ref) < 0.0005, String(format: "grid recalé : %.4f et %.4f (kick %.4f)", a, b, ref))
+            let bpm = 125.0, real = 0.483, n = Int(60 * sr)
+            var mono = [Float](repeating: 0, count: n)
+            var t = real
+            while t < 59 {                                       // clic du kick, puis son corps, plus fort, 50 ms après
+                let s = Int(t * sr)
+                for i in 0..<Int(0.22 * sr) {
+                    let tt = Double(i) / sr
+                    let body = min(1, 0.45 + max(0, tt - 0.045) * 60)
+                    mono[s + i] = Float(sin(2 * .pi * (50 + 90 * exp(-tt * 45)) * tt + 1.2) * body * exp(-tt * 9))
+                }
+                t += 60 / bpm
+            }
+            func g(_ first: Double, _ path: String, _ rb: Bool) -> Double {
+                DeckTrack.gridStart(mono, sampleRate: sr, bpm: bpm, first: first, path: path, rekordbox: rb)
+            }
+            check(g(real + 0.01, "/a/x.AIFF", true) == real + 0.01, "grid de Rekordbox intact sur un AIFF")
+            for off in [0.051, 0.025, 0.0, -0.025] {
+                let e = (g(real + off, "/a/x.mp3", true) - real) * 1000
+                check(abs(e) < 5, String(format: "MP3 décalé de %.0f ms : grid à %.1f ms du kick", off * 1000, e))
+            }
+            let e = (g(real + 0.04, "/a/x.wav", false) - real) * 1000
+            check(abs(e) < 5, String(format: "analyse 40 ms en retard : grid à %.1f ms du kick", e))
+        }
+
+        // 6. HOT CUE : toujours sur le temps du grid le plus proche de la tête de lecture ; anciens cues recalés
+        do {
+            let d = DeckCore(), t = track(bpm: 125, first: 0.003, key: "7B")
+            d.setTrack(t); d.pendingSeek = -1
+            var worst = 0.0
+            for (i, p) in [0.483, 1.17, 10.0, 20.31].enumerated() {
+                d.pos = p * sr; d.hotCuePress(i)
+                let k = (d.hotCueSec(i) - 0.003) / 0.48
+                worst = max(worst, abs(k - k.rounded()) * 480)
+                check(abs(d.hotCueSec(i) - p) <= 0.2401, String(format: "HOT CUE %d : tête %.3f s, posé à %.3f s", i + 1, p, d.hotCueSec(i)))
+            }
+            check(worst < 0.01, "HOT CUES pile sur le grid")
+            d.setTrack(track(bpm: 125, first: 0.3, key: "7B")); d.pendingSeek = -1
+            d.pos = 0; d.hotCuePress(0)
+            check(abs(d.hotCueSec(0) - 0.3) < 0.001, "HOT CUE avant le premier temps : sur le premier temps")
+            let m = DeckTrack(left: .allocate(capacity: 1), right: .allocate(capacity: 1), count: 1, sampleRate: sr, path: "", title: "",
+                              bpm: 125, firstBeat: 0.003, key: "", wave: [], oldFirstBeat: 0.0429)
+            check(abs(m.movedCue(0.5229) - 0.483) < 0.0005, "ancien HOT CUE 40 ms trop tard : recalé")
+            check(m.movedCue(m.movedCue(0.5229)) == m.movedCue(0.5229) && m.movedCue(0.7) == 0.7 && m.movedCue(-1) == -1, "recalé une seule fois, les autres intacts")
         }
 
         if failed { print("ÉCHEC"); exit(1) }

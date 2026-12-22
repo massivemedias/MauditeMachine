@@ -219,6 +219,50 @@ enum DeckAnalysis {
         return t
     }
 
+    /// Le début net du kick autour d'un premier temps approché : enveloppe pleine bande par ms, chaque temps ramené
+    /// à la même force, repliée sur le grid, puis la première montée franche (45 % de la plus forte) entre lo et hi
+    /// (ms). `attack` se laisse tirer 20 à 60 ms trop tard par le corps du kick ou la basse. Essai sur 102 morceaux
+    /// sans perte de Mika, en partant de `attack` : 82 % à moins de 5 ms du grid de Rekordbox (10 % sans).
+    static func kickStart(_ x: [Float], sr: Double, bpm: Double, near first: Double, lo: Int, hi: Int) -> Double? {
+        let h = sr / 1000, m = Int(Double(x.count) / h)
+        guard bpm > 0, hi > lo, m > 4000 else { return nil }
+        var env = [Double](repeating: 0, count: m), top = 0.0
+        x.withUnsafeBufferPointer { s in
+            for j in 0..<m {
+                let a = Int(Double(j) * h), b = min(s.count, max(a + 1, Int(Double(j + 1) * h)))
+                var e = 0.0
+                for i in a..<b { e += Double(s[i]) * Double(s[i]) }
+                env[j] = sqrt(e / Double(b - a)); top = max(top, env[j])
+            }
+        }
+        guard top > 0 else { return nil }
+        let pad = 10, from = lo - pad, w = hi - lo + 2 * pad + 1
+        var prof = [Double](repeating: 0, count: w)
+        var used = 0, at = first * 1000
+        while at < Double(m - hi - pad - 2) {
+            let b = Int(at.rounded()) + from
+            at += 60000 / bpm
+            if b < 0 { continue }
+            var mx = 0.0
+            for i in 0..<w { mx = max(mx, env[b + i]) }
+            if mx <= 0.05 * top { continue }                // passage sans rien : ne compte pas
+            for i in 0..<w { prof[i] += env[b + i] / mx }
+            used += 1
+        }
+        guard used > 8 else { return nil }
+        var rise = [Double](repeating: 0, count: w)
+        for j in pad..<(w - pad) {
+            rise[j] = (prof[j + 1] + prof[j + 2] + prof[j + 3] + prof[j + 4]
+                       - prof[j - 1] - prof[j - 2] - prof[j - 3] - prof[j - 4]) / Double(4 * used)
+        }
+        let best = rise.max() ?? 0
+        guard best > 0.03 else { return nil }                // pas de kick net : on ne touche à rien
+        for j in pad..<(w - pad) where rise[j] >= 0.45 * best && rise[j] >= rise[j - 1] && rise[j] >= rise[j + 1] {
+            return first + Double(from + j) / 1000
+        }
+        return nil
+    }
+
     /// Tonalités compatibles (même numéro, +/- 1, relative) : le filtre KEYS.
     static func compatible(_ a: String, _ b: String) -> Bool {
         guard a.count >= 2, b.count >= 2, let na = Int(a.dropLast()), let nb = Int(b.dropLast()) else { return false }

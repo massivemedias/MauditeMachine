@@ -21,11 +21,14 @@ final class DeckTrack: @unchecked Sendable {
     let key: String
     /// 4 octets par tranche (crête, basses, médiums, aigus), waveRate tranches par seconde
     let wave: [UInt8]
+    /// Le premier temps tel que posé jusqu'au build 92 (souvent 20 à 60 ms trop tard) : sert à recaler les HOT CUES gardés.
+    let oldFirstBeat: Double
 
     init(left: UnsafeMutablePointer<Int16>, right: UnsafeMutablePointer<Int16>, count: Int, sampleRate: Double,
-         path: String, title: String, bpm: Double, firstBeat: Double, key: String, wave: [UInt8]) {
+         path: String, title: String, bpm: Double, firstBeat: Double, key: String, wave: [UInt8], oldFirstBeat: Double? = nil) {
         self.left = left; self.right = right; self.count = count; self.sampleRate = sampleRate
         self.path = path; self.title = title; self.bpm = bpm; self.firstBeat = firstBeat; self.key = key; self.wave = wave
+        self.oldFirstBeat = oldFirstBeat ?? firstBeat
     }
     deinit { left.deallocate(); right.deallocate() }
 
@@ -71,16 +74,37 @@ final class DeckTrack: @unchecked Sendable {
         // la grille de Rekordbox (ou celle de l'analyse de Tuner) prime : le premier temps y est un temps 1
         let bpm = grid?.bpm ?? res.bpm
         var first = grid?.first ?? res.firstBeat
-        // grid posé pile sur l'attaque du kick, quelle que soit sa source (Rekordbox, MP3 décodé autrement que
-        // par Rekordbox, analyse) : deux platines calées sur le grid sonnent alors calées à l'oreille.
-        if grid != nil, bpm > 0 { first = DeckTrack.onKick(mono, sampleRate: fmt.sampleRate, bpm: bpm, first: first) }
+        // Le grid de Rekordbox est exact sur un fichier sans perte : on n'y touche pas. Un MP3 / M4A n'est pas décodé
+        // au même endroit par Rekordbox (25 ou 50 ms d'écart), et l'analyse de Tuner tombe un peu tard : là, le grid
+        // est posé sur le début net du kick.
+        var oldFirst = first
+        if bpm > 0 {
+            if grid != nil { oldFirst = DeckTrack.onKick(mono, sampleRate: fmt.sampleRate, bpm: bpm, first: first) }
+            first = DeckTrack.gridStart(mono, sampleRate: fmt.sampleRate, bpm: bpm, first: first, path: path, rekordbox: grid?.rekordbox ?? false)
+        }
         return DeckTrack(left: l, right: r, count: total, sampleRate: fmt.sampleRate, path: path, title: title,
-                         bpm: bpm, firstBeat: first, key: res.key, wave: wb.bytes())
+                         bpm: bpm, firstBeat: first, key: res.key, wave: wb.bytes(), oldFirstBeat: oldFirst)
     }
 }
 
 extension DeckTrack {
-    /// Décale le premier temps (de 60 ms au plus) sur l'attaque moyenne du kick, au tempo donné.
+    static func gridStart(_ mono: [Float], sampleRate: Double, bpm: Double, first: Double, path: String, rekordbox: Bool) -> Double {
+        let lossless = ["aiff", "aif", "wav", "flac"].contains((path as NSString).pathExtension.lowercased())
+        if rekordbox && lossless { return first }
+        let t = DeckAnalysis.kickStart(mono, sr: sampleRate, bpm: bpm, near: first, lo: rekordbox ? -65 : -80, hi: rekordbox ? 65 : 20)
+        return t ?? first
+    }
+
+    /// Un HOT CUE gardé (secondes) posé pile sur l'ancien grid passe sur le même temps du nouveau ; les autres ne bougent pas.
+    func movedCue(_ c: Double) -> Double {
+        let d = firstBeat - oldFirstBeat
+        guard c >= 0, bpm > 0, abs(d) > 0.006 else { return c }
+        let k = (c - oldFirstBeat) / beatSec
+        guard abs(k - k.rounded()) * beatSec < 0.002 else { return c }
+        return max(0, c + d)
+    }
+
+    /// L'ancien calage (jusqu'au build 92) : le premier temps décalé de 60 ms au plus sur la montée des graves.
     static func onKick(_ mono: [Float], sampleRate: Double, bpm: Double, first: Double) -> Double {
         let dec = max(1, Int((sampleRate / 11025).rounded()))
         let sr = sampleRate / Double(dec)
@@ -576,6 +600,16 @@ final class DeckCore {
         return abs(s - p) < beat * 0.25 && s >= 0 ? s : p
     }
 
+    /// Le temps du grid le plus proche, toujours (HOT CUE) ; sans tempo connu, la position telle quelle.
+    func nearestBeat(_ t: DeckTrack, _ p: Double) -> Double {
+        guard t.bpm > 0 else { return p }
+        let beat = t.beatSec * t.sampleRate, first = t.firstBeat * t.sampleRate
+        var s = first + ((p - first) / beat).rounded() * beat
+        if s < 0 { s += beat }
+        if s > Double(t.count - 1) { s -= beat }
+        return max(0, s)
+    }
+
     func cueDown() {
         guard let t = track else { return }
         if playing && !cuePreview { playing = false; startIn = -1; pendingSeek = cuePos; return }
@@ -589,7 +623,7 @@ final class DeckCore {
     func hotCuePress(_ i: Int) {
         guard let t = track, i >= 0, i < 4 else { return }
         let h = hot[i]
-        if h < 0 { hot[i] = snap(t, pos); return }
+        if h < 0 { hot[i] = nearestBeat(t, nextPos); return }
         if loopStart >= 0 && (h < loopStart || h >= loopEnd) { loopStart = -1; loopEnd = -1; loopBeatsActive = 0 }
         pendingSeek = h; cuePreview = false; playing = true
         if syncOn { alignRequest = true }   // HOT CUE en SYNC : part calé sur le grid du MASTER
@@ -1114,7 +1148,9 @@ final class DecksEngine: @unchecked Sendable {
             do {
                 let t = try DeckTrack.decode(path: path, title: title, grid: grid)
                 DeckAnalysisCache.shared.store(path: path, bpm: t.bpm, key: t.key)
-                let cues = DeckAnalysisCache.shared.cues(for: path)
+                let saved = DeckAnalysisCache.shared.cues(for: path)
+                let cues = saved.map { t.movedCue($0) }
+                if cues != saved { DeckAnalysisCache.shared.storeCues(path: path, cues: cues) }
                 DecksEngine.shared.locked {
                     let deck = DecksEngine.shared.decks[d]
                     deck.setTrack(t)
