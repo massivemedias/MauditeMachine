@@ -117,7 +117,12 @@ final class Player: ObservableObject {
     private var timer: Timer?
     private var tickEvery = 0.0, tickedAt = ProcessInfo.processInfo.systemUptime
     private var endedHandled = false
-    private var playedAt = -10.0        // dernier battement où VLC jouait vraiment
+    // Fin d'un morceau : VLC ne dit pas « terminé », il se met en pause tout seul sur la dernière seconde.
+    // On la reconnaît donc à une pause que personne n'a demandée.
+    private var held = false            // pause demandée (par Mika, un site, Decks, l'Editor)
+    private var orderedAt = 0.0         // dernier ordre de lecture donné à VLC
+    private var playedAt = -1.0         // dernier battement où VLC jouait vraiment
+    private var quietTicks = 0
     private var seekTarget: Double = 0
     private var seekHoldUntil = Date.distantPast
     private var lastSeek = Date.distantPast
@@ -183,7 +188,7 @@ final class Player: ObservableObject {
 
     /// La playlist MAUDITE MACHINE passe sur un site : le fichier local et les autres sons se taisent.
     func stopLocalForWeb() {
-        if vlc.isPlaying { vlc.pause() }
+        if vlc.isPlaying { hold() }
         isPlaying = false
         EditorModel.shared.stop()
         DecksEngine.shared.stopAll()
@@ -212,8 +217,21 @@ final class Player: ObservableObject {
         endedHandled = false
         time = 0
         vlc.media = VLCMedia(url: url)
-        vlc.play()
+        roll()
         isPlaying = true
+    }
+
+    /// Seuls endroits où VLC reçoit l'ordre de jouer ou de se taire (voir la fin de morceau dans tick).
+    private func roll() {
+        held = false
+        quietTicks = 0
+        orderedAt = ProcessInfo.processInfo.systemUptime
+        vlc.play()
+    }
+    private func hold() {
+        held = true
+        vlc.pause()
+        isPlaying = false
     }
 
     /// Appelé par l'onglet web chaque seconde.
@@ -236,7 +254,7 @@ final class Player: ObservableObject {
             guard w.playing else { return }
             WebStore.shared.pauseAll(except: w.service)
         }
-        if w.playing, vlc.isPlaying { vlc.pause(); isPlaying = false }
+        if w.playing, vlc.isPlaying { hold() }
         if started { EditorModel.shared.stop(); DecksEngine.shared.stopAll() }
         var key = w; key.time = 0; key.duration = 0
         if web != key { web = key }
@@ -305,10 +323,10 @@ final class Player: ObservableObject {
             if let first = shuffled(all).first { play(tracks: all, start: first) }
             return
         }
-        if vlc.isPlaying { vlc.pause(); isPlaying = false }
+        if vlc.isPlaying { hold() }
         else {
             if vlc.state == .ended || vlc.state == .stopped || vlc.state == .error, let n = now { start(n.url) }
-            else { EditorModel.shared.stop(); DecksEngine.shared.stopAll(); WebStore.shared.pauseAll(); vlc.play() }
+            else { EditorModel.shared.stop(); DecksEngine.shared.stopAll(); WebStore.shared.pauseAll(); roll() }
             isPlaying = true
         }
     }
@@ -320,7 +338,7 @@ final class Player: ObservableObject {
         if index + 1 < queue.count { index += 1 }
         else if repeatMode == .all { index = 0 }
         else if repeatMode == .auto, extendQueue() { index += 1 }
-        else { endedHandled = true; vlc.stop(); isPlaying = false; return }
+        else { held = true; vlc.stop(); isPlaying = false; return }
         load(queue[index])
     }
 
@@ -400,7 +418,7 @@ final class Player: ObservableObject {
 
     /// L'éditeur de wave prend la main : tout le reste se tait (un seul son à la fois).
     func pauseForEditor() {
-        if vlc.isPlaying { vlc.pause(); isPlaying = false }
+        if vlc.isPlaying { hold() }
         WebStore.shared.pauseAll()
         SpotifyApp.shared.pauseIfPlaying()
     }
@@ -509,11 +527,15 @@ final class Player: ObservableObject {
             let info = raw ?? ""
             if info != liveInfo { liveInfo = info }
         }
-        // fin du morceau : VLC passe à « ended », ou parfois directement à « stopped » tout près de la fin.
-        // Le son peut s'être tu un battement avant que VLC annonce « stopped » : on regarde s'il jouait juste avant,
-        // pas seulement au battement précédent (sinon le morceau suivant ne partait pas).
-        let reachedEnd = vlc.state == .ended
-            || (vlc.state == .stopped && at - playedAt < 3 && duration > 0 && time >= duration - 2)
+        // fin du morceau : silence que personne n'a demandé, après avoir vraiment joué depuis le dernier ordre
+        // (juste après un ordre, VLC annonce encore l'état d'avant). Loin de la fin affichée (durée mal estimée
+        // d'un MP3), on attend trois battements pour en être sûr.
+        let state = vlc.state
+        let quiet = !playing && !held && (state == .paused || state == .stopped || state == .ended)
+        quietTicks = quiet ? quietTicks + 1 : 0
+        let nearEnd = duration > 0 && time >= duration - 2
+        let reachedEnd = quiet && (playedAt > orderedAt ? nearEnd || state == .ended || quietTicks >= 3
+                                                        : state == .ended && at - orderedAt > 2)
         if reachedEnd && !endedHandled {
             endedHandled = true
             if now?.isLive == true { isPlaying = false }
