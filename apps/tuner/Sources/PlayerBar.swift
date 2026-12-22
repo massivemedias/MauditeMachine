@@ -47,19 +47,19 @@ struct PlayerBar: View {
 
                 Spacer(minLength: 8)
                 HStack(alignment: .center, spacing: 12) {
-                    LabeledKey(legend: "Aléatoire", led: player.shuffle, width: 44, height: 32, action: { player.toggleShuffle() }) {
+                    LabeledKey(legend: "Aléatoire", led: player.shuffle, width: 40, height: 40, round: true, action: { player.toggleShuffle() }) {
                         FAGlyph(code: FAI.shuffle)
                     }
-                    LabeledKey(legend: player.repeatMode.help + " (clic : mode suivant)", lit: player.repeatMode != .auto, width: 44, height: 32,
+                    LabeledKey(legend: player.repeatMode.help + " (clic : mode suivant)", lit: player.repeatMode != .auto, width: 40, height: 40, round: true,
                                action: { player.cycleRepeat() }) {
                         RepeatGlyph(mode: player.repeatMode)
                     }
-                    LabeledKey(legend: "Précédent", width: 44, height: 32, action: { player.previous() }) {
+                    LabeledKey(legend: "Précédent", width: 40, height: 40, round: true, action: { player.previous() }) {
                         FAGlyph(code: FAI.previous, size: 12)
                     }
                     PlayKey(playing: player.playingNow, action: { player.togglePlay() }, size: 60)
                         .padding(.vertical, -10).padding(.horizontal, 6)
-                    LabeledKey(legend: "Suivant", width: 44, height: 32, action: { player.next() }) {
+                    LabeledKey(legend: "Suivant", width: 40, height: 40, round: true, action: { player.next() }) {
                         FAGlyph(code: FAI.next, size: 12)
                     }
                 }
@@ -152,7 +152,7 @@ private struct BarTimeText: View, Equatable {
                     Text(formatTime(Double(duration))).monospacedDigit().foregroundStyle(Theme.muted)
                 }
             } else if live {
-                Text("EN DIRECT").font(.jak(11, .heavy)).tracking(1.5).foregroundStyle(accent)
+                Text("EN DIRECT").font(.jak(11, .heavy)).tracking(Jakarta.spacing).foregroundStyle(accent)
             } else {
                 Text(formatTime(Double(time))).monospacedDigit()
                 Text("/").foregroundStyle(Theme.muted.opacity(0.6))

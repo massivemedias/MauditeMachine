@@ -923,9 +923,9 @@ private struct StemKey: View {
             HStack(spacing: 6) {
                 FAGlyph(code: kind.glyph, size: 12).foregroundStyle(on ? color : Theme.muted)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(kind.title).font(.jak(9, .bold)).tracking(1)
+                    Text(kind.title).font(.jak(9, .bold)).tracking(Jakarta.spacing)
                     Text(share < 0.01 ? "peu présent" : "\(Int((share * 100).rounded())) %")
-                        .font(.jak(8, .semibold)).tracking(0).foregroundStyle(Theme.muted)
+                        .font(.jak(8, .semibold)).tracking(Jakarta.spacing).foregroundStyle(Theme.muted)
                 }
             }
             .opacity(on ? 1 : 0.45)
@@ -1129,10 +1129,10 @@ private struct MainWave: View {
                     if k % 4 == 0 { bars.addRect(CGRect(x: x, y: 0, width: 1, height: h)) }
                     else { beats.addRect(CGRect(x: x, y: top, width: 1, height: h - top)) }
                     if k % 4 == 0 && (bl * 4 / spp > 34 || k % 16 == 0) {
-                        ctx.draw(Text("\(k / 4 + 1)").font(.jak(9, .bold)).foregroundColor(Theme.muted),
+                        ctx.draw(Text("\(k / 4 + 1)").font(.jak(9, .bold)).tracking(Jakarta.spacing).foregroundColor(Theme.muted),
                                  at: CGPoint(x: x + 3, y: 8), anchor: .leading)
                     } else if k % 4 != 0 && bl / spp > 40 {
-                        ctx.draw(Text("\(k / 4 + 1).\(((k % 4) + 4) % 4 + 1)").font(.jak(8)).foregroundColor(Theme.muted.opacity(0.7)),
+                        ctx.draw(Text("\(k / 4 + 1).\(((k % 4) + 4) % 4 + 1)").font(.jak(8)).tracking(Jakarta.spacing).foregroundColor(Theme.muted.opacity(0.7)),
                                  at: CGPoint(x: x + 3, y: 8), anchor: .leading)
                     }
                 }
@@ -1149,7 +1149,7 @@ private struct MainWave: View {
             while t * c.sampleRate <= Double(m.viewEnd) {
                 let x = xOf(t * c.sampleRate, w)
                 if x >= 0 { lines.addRect(CGRect(x: x, y: 0, width: 1, height: h))
-                    ctx.draw(Text(st < 1 ? String(format: "%.3f s", t) : formatTime(t)).font(.jak(8)).foregroundColor(Theme.muted),
+                    ctx.draw(Text(st < 1 ? String(format: "%.3f s", t) : formatTime(t)).font(.jak(8)).tracking(Jakarta.spacing).foregroundColor(Theme.muted),
                              at: CGPoint(x: x + 3, y: 8), anchor: .leading) }
                 t += st
             }
@@ -1173,7 +1173,7 @@ private struct MainWave: View {
             func Y(_ v: Float) -> CGFloat { mid - max(-half, min(half, CGFloat(v) * half * gain)) }
             ctx.fill(Path(CGRect(x: 0, y: mid - 0.5, width: w, height: 1)), with: .color(Color.white.opacity(0.10)))
             if m.stereo {
-                ctx.draw(Text(lane.ch == 0 ? "L" : "R").font(.jak(8, .bold)).foregroundColor(Theme.muted),
+                ctx.draw(Text(lane.ch == 0 ? "L" : "R").font(.jak(8, .bold)).tracking(Jakarta.spacing).foregroundColor(Theme.muted),
                          at: CGPoint(x: 5, y: lane.rect.minY + 6), anchor: .leading)
             }
 
@@ -1281,7 +1281,7 @@ private struct MainWave: View {
         let secs = span / c.sampleRate
         let zoomText = secs >= 1 ? String(format: "%.1f s", secs) : secs >= 0.01 ? String(format: "%.0f ms", secs * 1000) : "\(Int(span)) éch."
         ctx.draw(Text(zoomText + (m.vzoom > 1.01 ? String(format: "  ·  ×%.1f", m.vzoom) : ""))
-                    .font(.jak(9, .semibold)).monospacedDigit().foregroundColor(Theme.muted),
+                    .font(.jak(9, .semibold)).tracking(Jakarta.spacing).monospacedDigit().foregroundColor(Theme.muted),
                  at: CGPoint(x: w - 6, y: 8), anchor: .trailing)
     }
 }

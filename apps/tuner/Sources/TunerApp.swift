@@ -64,7 +64,7 @@ struct TunerApp: App {
                 .environmentObject(player)
                 .environmentObject(appearance)
                 .preferredColorScheme(.dark)
-                .font(.jak(13))   // Plus Jakarta Sans partout (Mika, 21 déc.)
+                .font(.jak(13)).tracking(Jakarta.spacing)   // Plus Jakarta Sans partout (Mika, 21 déc.), lettres à -0,5 (22 déc.)
                 .frame(minWidth: 980, minHeight: 620)
         }
         .windowStyle(.hiddenTitleBar)
@@ -90,11 +90,11 @@ struct TunerApp: App {
             }
         }
         Window("Infos du morceau", id: "info") {
-            InfoWindow().environmentObject(player).preferredColorScheme(.dark).font(.jak(13))
+            InfoWindow().environmentObject(player).preferredColorScheme(.dark).font(.jak(13)).tracking(Jakarta.spacing)
         }
         .windowResizability(.contentSize)
         Settings {
-            ColorSettings().environmentObject(appearance).preferredColorScheme(.dark).font(.jak(13)).padding(24).frame(width: 460)
+            ColorSettings().environmentObject(appearance).preferredColorScheme(.dark).font(.jak(13)).tracking(Jakarta.spacing).padding(24).frame(width: 460)
         }
     }
 }

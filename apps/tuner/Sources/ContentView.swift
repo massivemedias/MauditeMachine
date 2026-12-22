@@ -54,7 +54,7 @@ struct ContentView: View {
         .overlay {
             if dropTargeted {
                 RoundedRectangle(cornerRadius: 14).fill(Theme.yellow.opacity(0.06))
-                    .overlay(Text("DÉPOSE POUR AJOUTER À TUNER").font(.jak(15, .bold)).tracking(3).foregroundStyle(Theme.yellow))
+                    .overlay(Text("DÉPOSE POUR AJOUTER À TUNER").font(.jak(15, .bold)).tracking(Jakarta.spacing).foregroundStyle(Theme.yellow))
                     .padding(8).allowsHitTesting(false)
             }
         }

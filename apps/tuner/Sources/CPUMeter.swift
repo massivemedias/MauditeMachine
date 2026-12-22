@@ -149,7 +149,7 @@ private struct CPUDetail: View {
     var body: some View {
         let r = meter.now
         VStack(alignment: .leading, spacing: 0) {
-            Text("PROCESSEUR").font(Jakarta.extrabold(12)).tracking(0.5).foregroundStyle(appearance.accent)
+            Text("PROCESSEUR").font(Jakarta.extrabold(12)).tracking(Jakarta.spacing).foregroundStyle(appearance.accent)
                 .padding(.bottom, 10)
             row("Tuner", "\(r.app) %")
             row("Pages web", "\(r.web) %")
@@ -164,7 +164,7 @@ private struct CPUDetail: View {
                 paused.toggle()
                 BackgroundWork.paused = paused
             } label: {
-                Text(paused ? "REPRENDRE L'ANALYSE" : "PAUSE DE L'ANALYSE").font(Jakarta.bold(11)).tracking(0.5)
+                Text(paused ? "REPRENDRE L'ANALYSE" : "PAUSE DE L'ANALYSE").font(Jakarta.bold(11)).tracking(Jakarta.spacing)
             }
             .buttonStyle(HardwareKeyStyle(lit: paused, width: 268, height: 30, corner: 6))
             .help(paused ? "Relancer l'analyse des morceaux et la recherche de pochettes"

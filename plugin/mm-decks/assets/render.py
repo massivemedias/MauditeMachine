@@ -154,10 +154,11 @@ def screw():
 
 # ----------------------------------------------------------------------------------------------------------------------
 # Pads en caoutchouc (eteint, orange, rouge), a la taille de chaque usage
-def pad(w, h, name, lit=None):
+def pad(w, h, name, lit=None, r=4):
+    # r = rayon des coins ; les touches rondes de Tuner (apps/tuner, padrd-*.png) = pad(40, 40, ..., r=20), lit=(1, 1, 1) teinte dans l'app
     m = 8 * S
     W, H = (w * S) + 2 * m, (h * S) + 2 * m
-    body, d = rounded_mask(w * S, h * S, 4 * S)
+    body, d = rounded_mask(w * S, h * S, r * S)
     pd = np.pad(d, m, constant_values=-50)
     pa = np.pad(body, m)
     # relief : un coussin bombe aux bords arrondis

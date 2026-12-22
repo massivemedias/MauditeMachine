@@ -272,7 +272,7 @@ struct TrackInfoView: View {
 
     @ViewBuilder private func group<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title.uppercased()).font(.jak(10, .bold)).tracking(1.5).foregroundStyle(Theme.muted)
+            Text(title.uppercased()).font(.jak(10, .bold)).tracking(Jakarta.spacing).foregroundStyle(Theme.muted)
             content()
         }
         .padding(12)

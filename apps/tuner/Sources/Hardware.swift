@@ -34,7 +34,7 @@ struct PageTitle: View {
     var size: CGFloat = 24
     init(_ text: String, size: CGFloat = 24) { self.text = text; self.size = size }
     var body: some View {
-        Text(text.uppercased()).font(.custom("PlusJakartaSans-ExtraBold", size: size)).tracking(0.5).lineLimit(1)
+        Text(text.uppercased()).font(.custom("PlusJakartaSans-ExtraBold", size: size)).tracking(Jakarta.spacing).lineLimit(1)
     }
 }
 
@@ -73,13 +73,15 @@ struct HardwareKeyStyle: ButtonStyle {
     var width: CGFloat = 64
     var height: CGFloat = 46
     var corner: CGFloat = 7
+    /// Touche ronde (barre du lecteur) : width = height = le diamètre.
+    var round = false
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
         let lit = self.lit || (led ?? false)
         let wide = width / height >= 1.6
-        let kind = wide ? "padmd" : "padsq"
-        let bw: CGFloat = wide ? 70 : 56, bh: CGFloat = 40
+        let kind = round ? "padrd" : wide ? "padmd" : "padsq"
+        let bw: CGFloat = round ? 40 : wide ? 70 : 56, bh: CGFloat = 40
         let w = width + 16 * width / bw, h = height + 16 * height / bh
         return ZStack {
             Asset.deck(kind + "-off").resizable().interpolation(.high).frame(width: w, height: h).allowsHitTesting(false)
@@ -88,13 +90,13 @@ struct HardwareKeyStyle: ButtonStyle {
             }
             configuration.label
                 .font(.jak(10, .bold))
-                .tracking(1.2)
+                .tracking(Jakarta.spacing)
                 .foregroundStyle(lit ? Color(red: 0.1, green: 0.06, blue: 0.03) : Color(red: 0.85, green: 0.82, blue: 0.78))
         }
         .frame(width: width, height: height)
         .brightness(pressed ? -0.07 : 0)
         .offset(y: pressed ? 1 : 0)
-        .contentShape(Rectangle())
+        .contentShape(RoundedRectangle(cornerRadius: round ? width / 2 : 0))
     }
 }
 
@@ -105,13 +107,14 @@ struct LabeledKey<Label: View>: View {
     var led: Bool? = nil
     var width: CGFloat = 64
     var height: CGFloat = 46
+    var round = false
     let action: () -> Void
     @ViewBuilder let label: () -> Label
 
     var body: some View {
         VStack(spacing: 6) {
             Button(action: action, label: label)
-                .buttonStyle(HardwareKeyStyle(lit: lit, led: led, width: width, height: height))
+                .buttonStyle(HardwareKeyStyle(lit: lit, led: led, width: width, height: height, round: round))
                 .accessibilityLabel(legend)
         }
         .help(legend)
@@ -288,6 +291,8 @@ struct ColorSettings: View {
 
 /// Police Plus Jakarta Sans (Medium, SemiBold, Bold, ExtraBold embarquées).
 enum Jakarta {
+    /// Espacement des lettres, partout dans Tuner (Mika, 22 déc.) : -0,5.
+    static let spacing: CGFloat = -0.5
     static func medium(_ s: CGFloat) -> Font { .custom("PlusJakartaSans-Medium", size: s) }
     static func semibold(_ s: CGFloat) -> Font { .custom("PlusJakartaSans-SemiBold", size: s) }
     static func bold(_ s: CGFloat) -> Font { .custom("PlusJakartaSans-Bold", size: s) }
@@ -388,7 +393,7 @@ struct SettingsMenu: View {
     }
 
     private func label(_ t: String) -> some View {
-        Text(t.uppercased()).font(Jakarta.bold(10)).tracking(1.6).foregroundStyle(Self.mute)
+        Text(t.uppercased()).font(Jakarta.bold(10)).tracking(Jakarta.spacing).foregroundStyle(Self.mute)
             .padding(.horizontal, 20)
     }
 }
@@ -407,7 +412,7 @@ private struct MenuRow: View {
                 Text(String(format: "%02d", num)).font(Jakarta.semibold(11)).monospacedDigit()
                     .foregroundStyle(hover && enabled ? Theme.red.opacity(0.8) : SettingsMenu.mute)
                     .frame(width: 18, alignment: .leading)
-                Text(title).font(Jakarta.bold(16)).tracking(-0.2)
+                Text(title).font(Jakarta.bold(16)).tracking(Jakarta.spacing)
                     .foregroundStyle(!enabled ? SettingsMenu.mute.opacity(0.55) : (hover ? Theme.red : SettingsMenu.bone))
                 Spacer(minLength: 0)
                 if let shortcut {
