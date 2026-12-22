@@ -60,7 +60,7 @@ struct FxTest {
         let sweep = filtered(sine(100, 2), reso: 0.5) { 0.5 - 0.2 * Float(0.5 - 0.5 * cos(2 * .pi * 2 * $0)) }
         var jump: Float = 0
         for i in 2..<sweep.count { jump = max(jump, abs(sweep[i] - 2 * sweep[i - 1] + sweep[i - 2])) }
-        check(jump < 0.0005, String(format: "bouton tourné vite : pas de cran (%.6f)", jump))
+        check(jump < 0.0001, String(format: "bouton tourné vite : pas de cran (%.6f)", jump))
         let wild = filtered(noise, reso: 1) { Float(0.5 + 0.5 * sin(2 * .pi * 9 * $0)) }
         check(peak(wild[...]) < 2.5 && wild.allSatisfy { $0.isFinite }, String(format: "résonance à fond, bouton secoué : stable (crête %.2f)", peak(wild[...])))
 

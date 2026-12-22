@@ -26,6 +26,9 @@ enum DJTune {
 struct DJFilter {
     private struct Stage {                                 // filtre d'état (TPT), stable quand la coupure bouge
         var a: (Float, Float) = (0, 0), b: (Float, Float) = (0, 0)
+        init() {}
+        /// Déjà en régime : un passe-bas ouvert part du son en cours, pas du silence (sinon un petit clic).
+        init(_ l: Float, _ r: Float) { b = (l, r) }
         @inline(__always) mutating func run(_ x: Float, _ ch: Int, _ a1: Float, _ a2: Float, _ a3: Float, _ k: Float, _ high: Bool) -> Float {
             let i1 = ch == 0 ? a.0 : a.1, i2 = ch == 0 ? b.0 : b.1
             let v3 = x - i2, v1 = a1 * i1 + a2 * v3, v2 = i2 + a2 * i1 + a3 * v3
@@ -62,13 +65,16 @@ struct DJFilter {
             let end = min(n, i + 4)
             let before = pos
             pos += slew * (target - pos); res += slew * (reso - res)
-            if (before < 0) != (pos < 0) { s1 = Stage(); s2 = Stage() }   // passage par le centre : le filtre y est transparent
+            if (before < 0) != (pos < 0) {                 // passage par le centre : on repart d'un filtre transparent
+                s1 = pos < 0 ? Stage(L[i], R[i]) : Stage(); s2 = s1; wet = 0
+            }
             let high = pos > 0, m = abs(pos)
             let g = tan(Float.pi * min(DJFilter.cutoff(pos), sr * 0.45) / sr)
             let k1 = 1 / DJTune.q1, k2 = 1 / (DJTune.q2 * pow(DJTune.resoRange, res * min(1, m / 0.15)))
             let a1 = 1 / (1 + g * (g + k1)), a2 = g * a1, a3 = g * a2
             let c1 = 1 / (1 + g * (g + k2)), c2 = g * c1, c3 = g * c2
-            let wT = min(1, m / 0.03), wStep = (wT - wet) / Float(end - i)
+            let wT = min(1, m / 0.03), wMax = 1 / (0.004 * sr)
+            let wStep = max(-wMax, min(wMax, (wT - wet) / Float(end - i)))
             while i < end {
                 wet += wStep
                 let l = s2.run(s1.run(L[i], 0, a1, a2, a3, k1, high), 0, c1, c2, c3, k2, high)
