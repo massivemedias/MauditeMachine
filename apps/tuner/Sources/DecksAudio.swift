@@ -830,8 +830,10 @@ final class DeckRecorder {
 // MARK: - Le moteur : les deux platines, la table, les effets, le LOOPER
 
 struct MixerParams {
-    var gain: [Float] = [0.5, 0.5], hi: [Float] = [0.5, 0.5], mid: [Float] = [0.5, 0.5], low: [Float] = [0.5, 0.5]
-    var filter: [Float] = [0.5, 0.5], fader: [Float] = [0.8, 0.8]
+    // table au démarrage, d'après la capture de Mika : GAIN vers 9 h 30 (-6,7 dB), faders en haut, EQ et FILTER au centre
+    static let gainStart: Float = 0.22, faderStart: Float = 1
+    var gain: [Float] = [MixerParams.gainStart, MixerParams.gainStart], hi: [Float] = [0.5, 0.5], mid: [Float] = [0.5, 0.5], low: [Float] = [0.5, 0.5]
+    var filter: [Float] = [0.5, 0.5], fader: [Float] = [MixerParams.faderStart, MixerParams.faderStart]
     var master: Float = 0.8
     var fx: [Float] = [0, 0, 0, 0, 0, 0, 0]
     var fxTime = 1          // 1/4, 1/2, 3/4, 1, 2, 4 temps

@@ -1264,7 +1264,9 @@ final class DecksFaceView: NSView, NSTextFieldDelegate {
     }
     private func defaultValue(_ p: Param) -> CGFloat {
         switch p {
-        case .fader, .master, .looperLevel: return 0.8
+        case .gain: return CGFloat(MixerParams.gainStart)
+        case .fader: return CGFloat(MixerParams.faderStart)
+        case .master, .looperLevel: return 0.8
         case .fx: return 0
         case .fxTo: return 1
         default: return 0.5
