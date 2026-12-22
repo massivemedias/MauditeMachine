@@ -234,7 +234,8 @@ func write(_ path: String, bpm: Double, seconds: Double) {
     let beat = 60 / bpm
     for i in 0..<n {
         let t = Double(i) / sr, p = fmod(t, beat)
-        let v = Float(0.5 * exp(-p * 14) * sin(2 * .pi * 55 * p) + 0.05 * sin(2 * .pi * 220 * t))
+        let kick: Double = exp(-p * 14) * sin(345.575 * p), tone: Double = sin(1382.3 * t)
+        let v = Float(0.5 * kick + 0.05 * tone)
         b.floatChannelData![0][i] = v; b.floatChannelData![1][i] = v
     }
     try? f.write(from: b)
@@ -289,7 +290,11 @@ func write(_ path: String, bpm: Double, seconds: Double) {
     face = find(win.contentView, DecksFaceView.self); check(face != nil, "face trouvee")
     if face != nil {
         var s: UInt64 = 20261222
-        func r(_ k: Double) -> Double { s = s &* 6364136223846793005 &+ 1442695040888963407; return Double(s >> 40) / Double(1 << 24) * k }
+        func r(_ k: Double) -> Double {
+            s = s &* 6364136223846793005 &+ 1442695040888963407
+            let u: Double = Double(s >> 40) / 16777216.0
+            return u * k
+        }
         func ev(_ t: NSEvent.EventType, _ p: NSPoint, _ m: NSEvent.ModifierFlags) {
             guard let e = NSEvent.mouseEvent(with: t, location: face.convert(p, to: nil), modifierFlags: m, timestamp: ProcessInfo.processInfo.systemUptime,
                                              windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: r(1) < 0.15 ? 2 : 1, pressure: 1) else { return }
@@ -298,14 +303,24 @@ func write(_ path: String, bpm: Double, seconds: Double) {
         let t = CACurrentMediaTime()
         for k in 0..<1500 {
             let mixer = r(1) < 0.4
-            let x = mixer ? 604 + r(620) : (r(1) < 0.5 ? 16 : 1232) + r(580), y = mixer ? r(945) : 460 + r(480)
-            let q = pt(x, y), p = NSPoint(x: q.x, y: face.isFlipped ? face.bounds.height - q.y : q.y), m: NSEvent.ModifierFlags = r(1) < 0.1 ? .shift : []
+            var x: Double = 604, y: Double = 0
+            if mixer { x += r(620); y = r(945) } else { x = r(1) < 0.5 ? 16.0 : 1232.0; x += r(580); y = 460; y += r(480) }
+            let q: NSPoint = pt(x, y)
+            var py: CGFloat = q.y
+            if face.isFlipped { py = face.bounds.height - q.y }
+            let p = NSPoint(x: q.x, y: py)
+            var m: NSEvent.ModifierFlags = []
+            if r(1) < 0.1 { m = .shift }
             ev(.leftMouseDown, p, m)
-            for _ in 0..<Int(r(5)) { ev(.leftMouseDragged, NSPoint(x: p.x + r(80) - 40, y: p.y + r(160) - 80), m) }
+            let moves = Int(r(5))
+            for _ in 0..<moves {
+                let dx: Double = r(80) - 40, dy: Double = r(160) - 80
+                ev(.leftMouseDragged, NSPoint(x: Double(p.x) + dx, y: Double(p.y) + dy), m)
+            }
             ev(.leftMouseUp, p, m)
             if k % 100 == 0 { eng.load(Int(r(2)), path: r(1) < 0.5 ? a.path : b.path, title: "x") }
             if k % 250 == 0 { AppMode.shared.decks = false; await wait(0.05); AppMode.shared.decks = true; await wait(0.3); face = find(win.contentView, DecksFaceView.self); if face == nil { check(false, "face perdue"); break } }
-            if k % 60 == 0 { win.setContentSize(NSSize(width: 1000 + r(700), height: 640 + r(360))) }
+            if k % 60 == 0 { let w: Double = 1000 + r(700), h: Double = 640 + r(360); win.setContentSize(NSSize(width: w, height: h)) }
             await wait(0.004)
         }
         print(String(format: "1500 gestes au hasard en %.1f s", CACurrentMediaTime() - t))
@@ -321,8 +336,12 @@ if args.contains("app") || args.contains("app2") {
     if args.contains("app") {
         try? FileManager.default.createDirectory(atPath: "/tmp/Musique/Été", withIntermediateDirectories: true)
         let real = (try? JSONSerialization.jsonObject(with: Data(contentsOf: Bundle.main.url(forResource: "mm-releases", withExtension: "json")!))) as? [String: Any]
-        let names = ((real?["tracks"] as? [[String: Any]]) ?? []).compactMap { $0["title"] as? String }.map { $0.replacingOccurrences(of: "/", with: "-") }
-        for (i, n) in Array(Set(names)).sorted().prefix(22).enumerated() where n != "Voodoo" && n != "Abyss" { write("/tmp/Musique/Été/Maudite Machine - \(n).aiff", bpm: 118 + Double(i), seconds: 40) }
+        let rows: [[String: Any]] = (real?["tracks"] as? [[String: Any]]) ?? []
+        var names: [String] = []
+        for row in rows { if let t = row["title"] as? String, t != "Voodoo", t != "Abyss", !names.contains(t) { names.append(t) } }
+        for (i, raw) in names.prefix(22).enumerated() {
+            let n = raw.replacingOccurrences(of: "/", with: "-")
+            write("/tmp/Musique/Été/Maudite Machine - \(n).aiff", bpm: 118 + Double(i), seconds: 40) }
         write("/tmp/Musique/Été/Maudite Machine - Voodoo.aiff", bpm: 124, seconds: 90); write("/tmp/Musique/Été/Maudite Machine - Abyss.aiff", bpm: 121.5, seconds: 90)
         var k = 0
         while ((try? FileManager.default.contentsOfDirectory(atPath: "/tmp/Musique/Été").count) ?? 24) < 24 { k += 1; write("/tmp/Musique/Été/Maudite Machine - Essai \(k).aiff", bpm: 120, seconds: 30) }

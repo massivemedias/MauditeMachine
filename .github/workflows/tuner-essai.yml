@@ -33,9 +33,9 @@ jobs:
           ditto apps/tuner/vendor/VLCKit.framework $A/Contents/Frameworks/VLCKit.framework
           cp -R $S/Resources/* $A/Contents/Resources/
           sed "s/BUILD_NUMBER/1/;s/com.mauditemachine.tuner</com.mauditemachine.tuner.$N</" $S/Resources/Info.plist > $A/Contents/Info.plist
-          swiftc -O $F -target x86_64-apple-macos13.0 -import-objc-header $S/Sources/Bridging.h -F apps/tuner/vendor -framework VLCKit \
+          swiftc -O $F -Xfrontend -warn-long-expression-type-checking=2000 -target x86_64-apple-macos13.0 -import-objc-header $S/Sources/Bridging.h -F apps/tuner/vendor -framework VLCKit \
             -Xlinker -rpath -Xlinker @executable_path/../Frameworks /tmp/b/$N/src/*.swift -o $A/Contents/MacOS/Tuner 2>/tmp/b/$N.log || { grep -E "error" /tmp/b/$N.log | sort -u | head -60; exit 1; }
-          codesign --force --deep --sign - $A
+          codesign --force --deep --sign - $A; grep -E 'took [0-9]+ms' /tmp/b/$N.log | head
       - name: Captures et mesures
         run: |
           set +e
