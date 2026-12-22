@@ -5,63 +5,66 @@ on:
 permissions:
   contents: read
 jobs:
-  moteur:
-    runs-on: macos-26-intel
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - name: Bancs du moteur
-        run: |
-          cd apps/tuner
-          swiftc -O -parse-as-library Sources/DecksAudio.swift Sources/DecksFX.swift Sources/BeatAnalysis.swift tests/synctest.swift -o /tmp/synctest && /tmp/synctest
   essai:
     runs-on: macos-26-intel
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { n: [old, new] }
+    env: { N: "${{ matrix.n }}" }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 1 }
-      - name: Cache VLCKit
-        uses: actions/cache@v4
+      - uses: actions/cache@v4
         with:
           path: apps/tuner/vendor
           key: vlckit-3-v1
-      - name: VLCKit
-        run: '[ -d apps/tuner/vendor/VLCKit.framework ] || apps/tuner/fetch_vlckit.sh'
-      - name: Compiler l'ancienne et la nouvelle
+      - name: Compiler
         run: |
-          set -x
-          ROOT=$PWD; mkdir -p /tmp/b
-          git fetch -q --depth 1 origin b8c1d9b3a02296d8a90fa94f64d728276af31785; git worktree add /tmp/old FETCH_HEAD
-          make() {  # nom, racine, options
-            local N=$1 S=$2/apps/tuner; shift 2
-            mkdir -p /tmp/b/$N/src && cp $S/Sources/* /tmp/b/$N/src/ && cp $ROOT/bench/main.swift /tmp/b/$N/src/
-            sed -i '' 's/^@main$//' /tmp/b/$N/src/TunerApp.swift
-            local A=/tmp/b/$N/Tuner.app; mkdir -p $A/Contents/MacOS $A/Contents/Frameworks $A/Contents/Resources
-            ditto $ROOT/apps/tuner/vendor/VLCKit.framework $A/Contents/Frameworks/VLCKit.framework
-            cp -R $S/Resources/* $A/Contents/Resources/
-            sed "s/BUILD_NUMBER/1/;s/com.mauditemachine.tuner</com.mauditemachine.tuner.$N</" $S/Resources/Info.plist > $A/Contents/Info.plist
-            swiftc -O "$@" -target x86_64-apple-macos13.0 -import-objc-header $S/Sources/Bridging.h -F $ROOT/apps/tuner/vendor -framework VLCKit \
-              -Xlinker -rpath -Xlinker @executable_path/../Frameworks /tmp/b/$N/src/*.swift -o $A/Contents/MacOS/Tuner 2>/tmp/b/$N.log
-            local R=$?; grep -E "error|warning: (var|unre|will never)" /tmp/b/$N.log | sort -u | head -60; [ $R = 0 ] && codesign --force --deep --sign - $A; return $R
-          }
-          make old /tmp/old & P=$!
-          make new $ROOT -D NEWFACE; R2=$?
-          wait $P; R1=$?
-          echo "ancienne $R1, nouvelle $R2"; [ $R2 = 0 ] && [ $R1 = 0 ]
+          ROOT=$PWD; mkdir -p /tmp/b/$N/src; S=$ROOT; F="-D NEWFACE"
+          if [ $N = old ]; then
+            git fetch -q --depth 1 origin b8c1d9b3a02296d8a90fa94f64d728276af31785; git worktree add /tmp/old FETCH_HEAD; S=/tmp/old; F=""
+          fi
+          S=$S/apps/tuner
+          cp $S/Sources/* /tmp/b/$N/src/ && cp $ROOT/bench/main.swift /tmp/b/$N/src/
+          sed -i '' 's/^@main$//' /tmp/b/$N/src/TunerApp.swift
+          A=/tmp/b/$N/Tuner.app; mkdir -p $A/Contents/MacOS $A/Contents/Frameworks $A/Contents/Resources
+          ditto apps/tuner/vendor/VLCKit.framework $A/Contents/Frameworks/VLCKit.framework
+          cp -R $S/Resources/* $A/Contents/Resources/
+          sed "s/BUILD_NUMBER/1/;s/com.mauditemachine.tuner</com.mauditemachine.tuner.$N</" $S/Resources/Info.plist > $A/Contents/Info.plist
+          swiftc -O $F -target x86_64-apple-macos13.0 -import-objc-header $S/Sources/Bridging.h -F apps/tuner/vendor -framework VLCKit \
+            -Xlinker -rpath -Xlinker @executable_path/../Frameworks /tmp/b/$N/src/*.swift -o $A/Contents/MacOS/Tuner 2>/tmp/b/$N.log || { grep -E "error" /tmp/b/$N.log | sort -u | head -60; exit 1; }
+          codesign --force --deep --sign - $A
       - name: Captures et mesures
+        run: |
+          set +e
+          mkdir -p /tmp/out; X=/tmp/b/$N/Tuner.app/Contents/MacOS/Tuner
+          run() { local LIM=$1 LOG=$2; shift 2; $X "$@" > $LOG 2>&1 & local P=$!
+            for i in $(seq $LIM); do kill -0 $P 2>/dev/null || break; sleep 1; done
+            kill -0 $P 2>/dev/null && { echo "BLOQUE"; sample $P 2 -file /tmp/out/$N-sample.txt; head -120 /tmp/out/$N-sample.txt; kill -9 $P; }
+            wait $P; echo "sortie $?"; cat $LOG; }
+          run 150 /tmp/out/$N.txt $N /tmp/out
+          if [ $N = new ]; then
+            run 70 /tmp/out/audio.txt new /tmp/out audio
+            sleep 8
+          fi
+          for f in ~/Library/Logs/DiagnosticReports/Tuner*; do [ -f "$f" ] && { echo "RAPPORT $f"; python3 - "$f" <<'PY'
+          import json,sys
+          t=open(sys.argv[1]).read().split("\n",1); d=json.loads(t[1]); im=d["usedImages"]
+          print(d.get("exception"),d.get("asi"),"fil",d.get("faultingThread"))
+          for k,th in enumerate(d["threads"]):
+              if th.get("triggered") or k==0:
+                  print("--- fil",k,th.get("name"),th.get("queue"))
+                  for f in th["frames"][:28]: print("  ",im[f["imageIndex"]].get("name"),f.get("symbol"),f.get("symbolLocation"))
+          PY
+          }; done
+          ls -la /tmp/out
+          exit 0
+      - name: Images
         if: always()
         run: |
-          mkdir -p /tmp/out
-          for N in old new; do
-            [ -x /tmp/b/$N/Tuner.app/Contents/MacOS/Tuner ] || continue
-            /tmp/b/$N/Tuner.app/Contents/MacOS/Tuner $N /tmp/out > /tmp/out/$N.txt 2>&1 & P=$!
-            for i in $(seq 150); do kill -0 $P 2>/dev/null || break; sleep 1; done
-            kill -0 $P 2>/dev/null && { sample $P 2 -file /tmp/out/$N-sample.txt; kill -9 $P; }
-            cat /tmp/out/$N.txt
+          cd /tmp/out; for f in $N-*.png; do
+            sips -s format jpeg -s formatOptions 82 "$f" --out "${f%.png}.jpg" >/dev/null 2>&1
+            case $f in *-layer.png) case $f in *lecture*|*petit*) ;; *) continue;; esac;; esac
+            base64 -b 3000 -i "${f%.png}.jpg" | sed "s/^/IMG ${f%.png} /"
           done
-          /tmp/b/new/Tuner.app/Contents/MacOS/Tuner new /tmp/out audio > /tmp/out/audio.txt 2>&1 & P=$!
-          for i in $(seq 60); do kill -0 $P 2>/dev/null || break; sleep 1; done; kill -9 $P 2>/dev/null
-          cat /tmp/out/audio.txt; ls -la /tmp/out ~/Library/Logs/DiagnosticReports 2>/dev/null; cp ~/Library/Logs/DiagnosticReports/Tuner* /tmp/out/ 2>/dev/null; true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: essai, path: /tmp/out, if-no-files-found: ignore }

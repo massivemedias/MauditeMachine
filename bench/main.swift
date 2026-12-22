@@ -78,11 +78,12 @@ func track(_ title: String, bpm: Double, first: Double, key: String, minutes: Do
     }
 }
 @MainActor func measure(_ name: String, _ sec: Double, _ each: (@MainActor () -> Void)? = nil) async {
+    // ps bloque le fil principal : il est lance hors de la mesure
+    let w0 = server(), c0 = cpu(), t0 = CACurrentMediaTime()
     let lag = Lag(); lag.start()
-    let c0 = cpu(), w0 = server(), t0 = CACurrentMediaTime()
     if let each { while CACurrentMediaTime() - t0 < sec { each(); await wait(0.008) } } else { await wait(sec) }
-    let dt = CACurrentMediaTime() - t0
-    print(String(format: "%@ | %@ : app %.1f %% d'un coeur, WindowServer %.1f %% | %@", tag, name, (cpu() - c0) / dt * 100, (server() - w0) / dt * 100, lag.stop()))
+    let dt = CACurrentMediaTime() - t0, wait = lag.stop(), c1 = cpu(), w1 = server()
+    print(String(format: "%@ | %@ : app %.1f %% d'un coeur, WindowServer %.1f %% | %@", tag, name, (c1 - c0) / dt * 100, (w1 - w0) / dt * 100, wait))
 }
 let W = 1600.0, H = 1000.0
 @MainActor func pt(_ x: Double, _ y: Double) -> NSPoint {
@@ -184,9 +185,12 @@ let W = 1600.0, H = 1000.0
 @MainActor func audio() async {
 #if NEWFACE
     let eng = DecksEngine.shared
-    let dev = AVAudioEngine().outputNode.outputFormat(forBus: 0)
+    let probe = AVAudioEngine()
+    let dev = probe.outputNode.outputFormat(forBus: 0)
+    withExtendedLifetime(probe) {}
     print("sortie de cette machine :", dev)
     eng.locked { eng.params.master = 0 }
+    print("fenetre")
     win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
     win.contentView = NSHostingView(rootView: AnyView(DecksWindowView()))
     win.makeKeyAndOrderFront(nil)
@@ -198,6 +202,7 @@ let W = 1600.0, H = 1000.0
         check(abs(b - a - 2) < 0.3, m + String(format: " : %.2f s en 2 s", b - a))
     }
     DecksUI.lastDeck = 0
+    print("espace")
     DecksUI.spaceKey(); await wait(0.6); await moves("espace lance la platine")
     DecksUI.spaceKey(); await wait(0.3)
     win.contentView = NSHostingView(rootView: AnyView(Color.black))      // Decks ferme : la sortie s'endort apres 3 s
