@@ -85,6 +85,28 @@ struct TrackLine: Identifiable, Hashable {
 
 // MARK: - Tableau
 
+/// Décide quand la liste repart d'un tableau neuf. SwiftUI applique un nouvel ordre ligne par ligne : mélanger, trier
+/// ou changer de dossier avec des milliers de morceaux figeait Tuner plus d'une minute (22 déc., 64 s mesurées).
+/// Un petit changement (morceau ajouté ou retiré) garde le tableau, donc la position de défilement.
+@MainActor
+final class TableEpoch {
+    private var ids: [String] = []
+    private var value = 0
+    static let limit = 60
+
+    func version(for rows: [TrackLine]) -> Int {
+        let old = ids, n = rows.count, m = min(old.count, n)
+        var a = 0
+        while a < m, old[a] == rows[a].id { a += 1 }
+        if a == n, a == old.count { return value }          // rien n'a bougé
+        var b = 0
+        while b < m - a, old[old.count - 1 - b] == rows[n - 1 - b].id { b += 1 }
+        if max(old.count, n) - a - b > Self.limit { value += 1 }
+        ids = rows.map(\.id)
+        return value
+    }
+}
+
 struct TrackTable<MenuContent: View>: View {
     let lines: [TrackLine]
     @Binding var selection: Set<String>
@@ -106,6 +128,7 @@ struct TrackTable<MenuContent: View>: View {
     @State private var sorted = false
 
     @State private var memo = LineMemo()
+    @State private var epoch = TableEpoch()
 
     private var resolved: [TrackLine] {
         guard let k = dataKey else { return compute() }
@@ -122,6 +145,7 @@ struct TrackTable<MenuContent: View>: View {
 
     var body: some View {
         let rows = resolved
+        let version = epoch.version(for: rows)
         let playing = player.now?.url.path
         let tone = appearance.key
         Table(rows, selection: $selection, sortOrder: $sortOrder) {
@@ -156,6 +180,9 @@ struct TrackTable<MenuContent: View>: View {
             TableColumn("Clé", value: \.keyOrder) { l in cell(l.key, l, playing) }
                 .width(44)
         }
+        // gros changement d'ordre ou de liste = tableau neuf. Posé avant les autres modificateurs :
+        // les onChange plus bas doivent survivre au changement de tableau
+        .id(version)
         .tableStyle(.bordered(alternatesRowBackgrounds: true))
         .font(.jak(13))
         .environment(\.defaultMinListRowHeight, 24)
