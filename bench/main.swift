@@ -250,9 +250,16 @@ func write(_ path: String, bpm: Double, seconds: Double) {
 @MainActor func pic(_ name: String) { if let w = bigWindow() { _ = shell("screencapture -x -o -l\(w.windowNumber) \(out)/new-\(name).png") } }
 @MainActor func appTest(_ second: Bool) async {
     let lib = Library.shared, pl = Player.shared, eng = DecksEngine.shared
-    await wait(4)
+    let t9 = CACurrentMediaTime()
+    for _ in 0..<80 where bigWindow() == nil { await wait(0.25) }
     win = bigWindow()
-    check(win != nil, "la fenetre s'ouvre"); guard win != nil else { exit(3) }
+    check(win != nil, String(format: "la fenetre s'ouvre en %.1f s", CACurrentMediaTime() - t9))
+    guard win != nil else {
+        print("active", NSApp.isActive, "politique", NSApp.activationPolicy().rawValue)
+        for w in NSApp.windows { print("fenetre", type(of: w), w.title, w.frame, "visible", w.isVisible) }
+        exit(3)
+    }
+    await wait(3)
     pl.setVolume(0); eng.locked { eng.params.master = 0 }
     let dir = "/tmp/Musique/Été"
     if second {

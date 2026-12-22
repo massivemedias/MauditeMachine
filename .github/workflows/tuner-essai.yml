@@ -5,6 +5,21 @@ on:
 permissions:
   contents: read
 jobs:
+  release:
+    runs-on: macos-26-intel
+    timeout-minutes: 10
+    steps:
+      - name: La version publiee s'ouvre
+        run: |
+          set +e
+          curl -fsSL https://github.com/massivemedias/MauditeMachine/releases/download/tuner-latest/Tuner.zip -o /tmp/T.zip && ditto -x -k /tmp/T.zip /tmp/T
+          defaults read /tmp/T/Tuner.app/Contents/Info.plist CFBundleVersion
+          open /tmp/T/Tuner.app; sleep 15
+          pgrep -lf Tuner.app; ps -o pid,etime,time,%cpu,rss -p $(pgrep -f T/Tuner.app | head -1)
+          screencapture -x /tmp/r1.png; sips -s format jpeg -s formatOptions 75 /tmp/r1.png --out /tmp/r1.jpg >/dev/null; base64 -b 3000 -i /tmp/r1.jpg | sed "s/^/IMG release /"
+          osascript -e 'quit app "Tuner"'; sleep 6; pgrep -lf T/Tuner.app && echo "ENCORE OUVERTE" || echo "fermee proprement"
+          ls ~/Library/Logs/DiagnosticReports ~/Library/Application\ Support/Tuner
+          exit 0
   essai:
     runs-on: macos-26-intel
     timeout-minutes: 40
@@ -47,14 +62,18 @@ jobs:
           run 150 /tmp/out/$N.txt $N /tmp/out
           if [ $N = new ]; then
             run 70 /tmp/out/audio.txt new /tmp/out audio
-            run 260 /tmp/out/app.txt new /tmp/out app
+            launch() { local LIM=$1 LOG=$2; shift 2; : > $LOG; open -n --stdout $LOG --stderr $LOG /tmp/b/$N/Tuner.app --args new /tmp/out "$@"; sleep 3
+              for i in $(seq $LIM); do pgrep -f "/tmp/b/$N/Tuner.app" >/dev/null || break; sleep 1; done
+              P=$(pgrep -f "/tmp/b/$N/Tuner.app" | head -1); [ -n "$P" ] && { echo BLOQUE; sample $P 2 -file /tmp/out/$N-sample.txt; head -120 /tmp/out/$N-sample.txt; kill -9 $P; }
+              echo "sortie app"; cat $LOG; }
+            launch 260 /tmp/out/app.txt app
             D=~/Library/Application\ Support/Tuner; ls -la "$D"
             python3 - "$D" <<'PY'
           import json,sys
           l=json.load(open(sys.argv[1]+"/library.json")); d=json.load(open(sys.argv[1]+"/decks.json"))
           print("library.json",len(l["tracks"]),"morceaux",l.get("roots"),"decks.json",len(d))
           PY
-            run 60 /tmp/out/app2.txt new /tmp/out app2
+            launch 60 /tmp/out/app2.txt app2
             sleep 8
           fi
           for f in ~/Library/Logs/DiagnosticReports/Tuner*; do [ -f "$f" ] && { echo "RAPPORT $f"; python3 - "$f" <<'PY'
