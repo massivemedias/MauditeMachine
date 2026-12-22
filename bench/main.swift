@@ -394,30 +394,39 @@ func write(_ path: String, bpm: Double, seconds: Double) {
     await wait(1); await measure("app au repos, Decks ferme", 6)
     NSApp.terminate(nil)
 }
-/// D'ou vient le CPU de l'app : prises d'echantillons pendant plusieurs etats de la fenetre principale.
-@MainActor func idleTest() async {
+/// Fins naturelles : le morceau suivant doit partir a chaque fois, meme fil principal occupe.
+@MainActor func endsTest() async {
     let lib = Library.shared, pl = Player.shared
     for _ in 0..<80 where bigWindow() == nil { await wait(0.25) }
     pl.setVolume(0)
-    func probe(_ n: String) async {
-        let pid = getpid()
-        async let s: String = Task.detached { shell("sleep 1; sample \(pid) 4 -file /tmp/out/s-\(n).txt >/dev/null 2>&1") }.value
-        await measure("etat \(n)", 5)
-        _ = await s
-    }
-    await wait(3); await probe("vide")
     lib.importURLs([URL(fileURLWithPath: "/tmp/Musique/Été")], playFirst: false)
     for _ in 0..<60 where lib.tracks.count < 24 || lib.importing > 0 { await wait(0.5) }
-    print("chemins", lib.tracks.first?.path ?? "-", lib.roots)
-    await wait(20); await probe("liste")
-    pl.play(tracks: lib.sortedAudioTracks, start: lib.sortedAudioTracks[0]); await wait(4); await probe("joue")
-    pl.togglePlay(); await wait(4); await probe("pause")
-    AppMode.shared.decks = true; await wait(4); await probe("decks-vide")
-    AppMode.shared.decks = false; await wait(6); await probe("retour")
-    NSApp.windows.forEach { $0.miniaturize(nil) }; await wait(4); await probe("reduite")
-    exit(0)
+    let all: [Track] = lib.sortedAudioTracks
+    pl.play(tracks: all, start: all[0]); await wait(1.5)
+    var good = 0
+    for k in 0..<36 {
+        let id = pl.now?.trackID
+        pl.seek(to: 0.96)
+        let t0 = CACurrentMediaTime()
+        var moved = false
+        while CACurrentMediaTime() - t0 < 6 {
+            if pl.now?.trackID != id { moved = true; break }
+            if k % 2 == 1 { usleep(45000) }
+            await wait(0.03)
+        }
+        await wait(0.8)
+        let playing: Bool = pl.isPlaying
+        if moved && playing { good += 1 } else {
+            print("fin ratee", k, "passe", moved, "joue", playing, "etat VLC", pl.vlc.state.rawValue, "vlc joue", pl.vlc.isPlaying, "temps", pl.time, "sur", pl.duration)
+            pl.play(tracks: all, start: all[k % all.count]); await wait(1)
+        }
+    }
+    print("fins naturelles :", good, "sur 36")
+    check(good == 36, "fins naturelles")
+    let q = Timer(timeInterval: 0.1, repeats: false) { _ in MainActor.assumeIsolated { NSApp.terminate(nil) } }
+    RunLoop.main.add(q, forMode: .common)
 }
-if args.contains("app") || args.contains("app2") || args.contains("idle") {
+if args.contains("app") || args.contains("app2") || args.contains("fins") {
     if !args.contains("app2") {
         try? FileManager.default.createDirectory(atPath: "/tmp/Musique/Été", withIntermediateDirectories: true)
         let real = (try? JSONSerialization.jsonObject(with: Data(contentsOf: Bundle.main.url(forResource: "mm-releases", withExtension: "json")!))) as? [String: Any]
@@ -432,8 +441,8 @@ if args.contains("app") || args.contains("app2") || args.contains("idle") {
         while ((try? FileManager.default.contentsOfDirectory(atPath: "/tmp/Musique/Été").count) ?? 24) < 24 { k += 1; write("/tmp/Musique/Été/Maudite Machine - Essai \(k).aiff", bpm: 120, seconds: 30) }
     }
     let second = args.contains("app2")
-    let idle = args.contains("idle")
-    Task { @MainActor in if idle { await idleTest() } else { await appTest(second) } }
+    let idle = args.contains("fins")
+    Task { @MainActor in if idle { await endsTest() } else { await appTest(second) } }
     TunerApp.main()
 }
 #endif

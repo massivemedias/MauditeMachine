@@ -117,6 +117,7 @@ final class Player: ObservableObject {
     private var timer: Timer?
     private var tickEvery = 0.0, tickedAt = ProcessInfo.processInfo.systemUptime
     private var endedHandled = false
+    private var playedAt = -10.0        // dernier battement où VLC jouait vraiment
     private var seekTarget: Double = 0
     private var seekHoldUntil = Date.distantPast
     private var lastSeek = Date.distantPast
@@ -319,7 +320,7 @@ final class Player: ObservableObject {
         if index + 1 < queue.count { index += 1 }
         else if repeatMode == .all { index = 0 }
         else if repeatMode == .auto, extendQueue() { index += 1 }
-        else { vlc.stop(); isPlaying = false; return }
+        else { endedHandled = true; vlc.stop(); isPlaying = false; return }
         load(queue[index])
     }
 
@@ -500,17 +501,19 @@ final class Player: ObservableObject {
         if let l = len, l.intValue > 0, duration != Double(l.intValue) / 1000 { duration = Double(l.intValue) / 1000 }
         let hv = vlc.hasVideoOut
         if hv != hasVideo { hasVideo = hv }
-        let wasPlaying = isPlaying
         let playing = vlc.isPlaying
+        if playing { playedAt = at }
         if playing != isPlaying && vlc.state != .opening && vlc.state != .buffering { isPlaying = playing }
         if now?.isLive == true, let media = cur {
             let raw: String? = media.metadata(forKey: VLCMetaInformationNowPlaying)
             let info = raw ?? ""
             if info != liveInfo { liveInfo = info }
         }
-        // fin du morceau : VLC passe à « ended », ou parfois directement à « stopped » tout près de la fin
+        // fin du morceau : VLC passe à « ended », ou parfois directement à « stopped » tout près de la fin.
+        // Le son peut s'être tu un battement avant que VLC annonce « stopped » : on regarde s'il jouait juste avant,
+        // pas seulement au battement précédent (sinon le morceau suivant ne partait pas).
         let reachedEnd = vlc.state == .ended
-            || (vlc.state == .stopped && wasPlaying && duration > 0 && time >= duration - 2)
+            || (vlc.state == .stopped && at - playedAt < 3 && duration > 0 && time >= duration - 2)
         if reachedEnd && !endedHandled {
             endedHandled = true
             if now?.isLive == true { isPlaying = false }
