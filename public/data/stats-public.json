@@ -23374,6 +23374,449 @@
           }
         ]
       }
+    },
+    {
+      "generatedAt": "2026-12-26T12:04:52.793Z",
+      "origin": "cron",
+      "youtube": {
+        "status": "ok",
+        "subscribers": 94,
+        "totalViews": 9525,
+        "videoCount": 40,
+        "videos": [
+          {
+            "id": "vzocog-D5Ts",
+            "title": "DJ fails FPV drone catch mid-set",
+            "publishedAt": "2026-08-05T02:55:09Z",
+            "thumbnail": "https://i.ytimg.com/vi/vzocog-D5Ts/mqdefault.jpg",
+            "views": 1266,
+            "likes": 5,
+            "comments": 0
+          },
+          {
+            "id": "4bmpR6F6FPc",
+            "title": "Mixtape 39 | Maudite Machine @ Groove & Bass 2026 (Groove Town stage)",
+            "publishedAt": "2026-08-05T02:53:19Z",
+            "thumbnail": "https://i.ytimg.com/vi/4bmpR6F6FPc/mqdefault.jpg",
+            "views": 57,
+            "likes": 1,
+            "comments": 0
+          },
+          {
+            "id": "xqEB33LxqEo",
+            "title": "Okami DjNee",
+            "publishedAt": "2026-06-15T09:31:22Z",
+            "thumbnail": "https://i.ytimg.com/vi/xqEB33LxqEo/mqdefault.jpg",
+            "views": 409,
+            "likes": 18,
+            "comments": 2
+          },
+          {
+            "id": "YMDnAc1Hptc",
+            "title": "Maudite Machine - Voodoo (Original Mix)",
+            "publishedAt": "2026-02-12T11:37:50Z",
+            "thumbnail": "https://i.ytimg.com/vi/YMDnAc1Hptc/mqdefault.jpg",
+            "views": 53,
+            "likes": 2,
+            "comments": 0
+          },
+          {
+            "id": "Zy2xK4BaSck",
+            "title": "Maudite Machine - Back On Track (Luminarium Mix)",
+            "publishedAt": "2025-03-07T01:06:06Z",
+            "thumbnail": "https://i.ytimg.com/vi/Zy2xK4BaSck/mqdefault.jpg",
+            "views": 304,
+            "likes": 13,
+            "comments": 2
+          },
+          {
+            "id": "9Dlmcd9oKHQ",
+            "title": "Maudite Machine - Nocturne (Original Mix)",
+            "publishedAt": "2025-02-13T19:14:23Z",
+            "thumbnail": "https://i.ytimg.com/vi/9Dlmcd9oKHQ/mqdefault.jpg",
+            "views": 334,
+            "likes": 22,
+            "comments": 2
+          },
+          {
+            "id": "CBe-InjbcoQ",
+            "title": "Maudite Machine - Coagule (Original Mix)",
+            "publishedAt": "2025-02-05T14:41:40Z",
+            "thumbnail": "https://i.ytimg.com/vi/CBe-InjbcoQ/mqdefault.jpg",
+            "views": 156,
+            "likes": 6,
+            "comments": 5
+          },
+          {
+            "id": "jmZjJhor8U0",
+            "title": "Maudite Machine - Richie (Original Mix)",
+            "publishedAt": "2025-01-11T20:39:06Z",
+            "thumbnail": "https://i.ytimg.com/vi/jmZjJhor8U0/mqdefault.jpg",
+            "views": 111,
+            "likes": 8,
+            "comments": 0
+          },
+          {
+            "id": "f8b801OX66A",
+            "title": "Maudite Machine - Crush on you (Original Mix)",
+            "publishedAt": "2024-12-28T17:18:21Z",
+            "thumbnail": "https://i.ytimg.com/vi/f8b801OX66A/mqdefault.jpg",
+            "views": 806,
+            "likes": 22,
+            "comments": 0
+          },
+          {
+            "id": "EcvU0r_K25o",
+            "title": "Maudite Machine - Tati Cardi (Original Mix)",
+            "publishedAt": "2024-12-28T17:10:14Z",
+            "thumbnail": "https://i.ytimg.com/vi/EcvU0r_K25o/mqdefault.jpg",
+            "views": 492,
+            "likes": 20,
+            "comments": 0
+          },
+          {
+            "id": "Od9B7NO4qAw",
+            "title": "Drama Queen - Indie Dance Track | Official Audio",
+            "publishedAt": "2024-12-28T17:06:07Z",
+            "thumbnail": "https://i.ytimg.com/vi/Od9B7NO4qAw/mqdefault.jpg",
+            "views": 104,
+            "likes": 4,
+            "comments": 2
+          },
+          {
+            "id": "_gZDvoBgdSE",
+            "title": "Discowriders - Indie Dance Track | Official Audio",
+            "publishedAt": "2024-12-28T15:56:45Z",
+            "thumbnail": "https://i.ytimg.com/vi/_gZDvoBgdSE/mqdefault.jpg",
+            "views": 205,
+            "likes": 3,
+            "comments": 0
+          },
+          {
+            "id": "4rnjtvzxKqw",
+            "title": "Maudite Machine - Coagule",
+            "publishedAt": "2024-05-17T07:29:11Z",
+            "thumbnail": "https://i.ytimg.com/vi/4rnjtvzxKqw/mqdefault.jpg",
+            "views": 41,
+            "likes": 2,
+            "comments": 0
+          },
+          {
+            "id": "h3cs9rFJWv0",
+            "title": "Maudite Machine - Contre-Coeur released soon",
+            "publishedAt": "2024-05-11T12:22:24Z",
+            "thumbnail": "https://i.ytimg.com/vi/h3cs9rFJWv0/mqdefault.jpg",
+            "views": 24,
+            "likes": 1,
+            "comments": 0
+          },
+          {
+            "id": "-U8ldhOLSKM",
+            "title": "Dj set from maudite Machine at La Shop bar in Montreal for the Techno Haute Couture evening",
+            "publishedAt": "2023-10-14T22:09:57Z",
+            "thumbnail": "https://i.ytimg.com/vi/-U8ldhOLSKM/mqdefault.jpg",
+            "views": 78,
+            "likes": 2,
+            "comments": 0
+          },
+          {
+            "id": "Ab8WbPmVQ3o",
+            "title": "Saint Jean Basstiste 2023",
+            "publishedAt": "2023-10-12T20:10:44Z",
+            "thumbnail": "https://i.ytimg.com/vi/Ab8WbPmVQ3o/mqdefault.jpg",
+            "views": 79,
+            "likes": 3,
+            "comments": 0
+          },
+          {
+            "id": "VCvHvXFLniM",
+            "title": "Khumeia 2023",
+            "publishedAt": "2023-10-12T20:09:49Z",
+            "thumbnail": "https://i.ytimg.com/vi/VCvHvXFLniM/mqdefault.jpg",
+            "views": 37,
+            "likes": 1,
+            "comments": 0
+          },
+          {
+            "id": "rJ0Pt5R1bCw",
+            "title": "Lumiere Noire 2023",
+            "publishedAt": "2023-10-12T20:09:18Z",
+            "thumbnail": "https://i.ytimg.com/vi/rJ0Pt5R1bCw/mqdefault.jpg",
+            "views": 76,
+            "likes": 2,
+            "comments": 0
+          },
+          {
+            "id": "oDlinhYCBHo",
+            "title": "Weekend with dimension 2023",
+            "publishedAt": "2023-10-12T20:08:54Z",
+            "thumbnail": "https://i.ytimg.com/vi/oDlinhYCBHo/mqdefault.jpg",
+            "views": 11,
+            "likes": 1,
+            "comments": 0
+          },
+          {
+            "id": "41nwUdmDR6U",
+            "title": "Salon Daome 2023",
+            "publishedAt": "2023-10-12T20:08:40Z",
+            "thumbnail": "https://i.ytimg.com/vi/41nwUdmDR6U/mqdefault.jpg",
+            "views": 51,
+            "likes": 1,
+            "comments": 0
+          },
+          {
+            "id": "pCglgdn2kM0",
+            "title": "Fête Forraine 2023",
+            "publishedAt": "2023-10-12T20:07:02Z",
+            "thumbnail": "https://i.ytimg.com/vi/pCglgdn2kM0/mqdefault.jpg",
+            "views": 17,
+            "likes": 0,
+            "comments": 0
+          },
+          {
+            "id": "egsMxyuAsRI",
+            "title": "Groove and Bass 2023 Fundraiser",
+            "publishedAt": "2023-10-12T20:06:36Z",
+            "thumbnail": "https://i.ytimg.com/vi/egsMxyuAsRI/mqdefault.jpg",
+            "views": 20,
+            "likes": 1,
+            "comments": 0
+          },
+          {
+            "id": "mpBRQtZJ4KA",
+            "title": "Foufounes Electric 2023",
+            "publishedAt": "2023-10-12T20:05:47Z",
+            "thumbnail": "https://i.ytimg.com/vi/mpBRQtZJ4KA/mqdefault.jpg",
+            "views": 20,
+            "likes": 0,
+            "comments": 0
+          },
+          {
+            "id": "W9U-lai_gDM",
+            "title": "Good Vibes Festival 2022",
+            "publishedAt": "2023-10-12T20:05:39Z",
+            "thumbnail": "https://i.ytimg.com/vi/W9U-lai_gDM/mqdefault.jpg",
+            "views": 30,
+            "likes": 1,
+            "comments": 0
+          },
+          {
+            "id": "LCCaC3-wHCY",
+            "title": "Illusion Festival 2022",
+            "publishedAt": "2023-10-12T20:05:37Z",
+            "thumbnail": "https://i.ytimg.com/vi/LCCaC3-wHCY/mqdefault.jpg",
+            "views": 25,
+            "likes": 1,
+            "comments": 0
+          },
+          {
+            "id": "VawDawhkP8g",
+            "title": "Village au pied du courant 2022",
+            "publishedAt": "2023-10-12T20:04:43Z",
+            "thumbnail": "https://i.ytimg.com/vi/VawDawhkP8g/mqdefault.jpg",
+            "views": 79,
+            "likes": 1,
+            "comments": 0
+          },
+          {
+            "id": "3sXuS_aWcY8",
+            "title": "Groove & Bass 2022",
+            "publishedAt": "2023-10-12T20:04:32Z",
+            "thumbnail": "https://i.ytimg.com/vi/3sXuS_aWcY8/mqdefault.jpg",
+            "views": 33,
+            "likes": 1,
+            "comments": 0
+          },
+          {
+            "id": "6ZkI7twrs80",
+            "title": "Couleurs 2022",
+            "publishedAt": "2023-10-12T20:03:03Z",
+            "thumbnail": "https://i.ytimg.com/vi/6ZkI7twrs80/mqdefault.jpg",
+            "views": 15,
+            "likes": 0,
+            "comments": 0
+          },
+          {
+            "id": "se7gc_ahMQE",
+            "title": "Power To The People 2018",
+            "publishedAt": "2023-10-12T20:01:23Z",
+            "thumbnail": "https://i.ytimg.com/vi/se7gc_ahMQE/mqdefault.jpg",
+            "views": 10,
+            "likes": 0,
+            "comments": 0
+          },
+          {
+            "id": "GlVDZLWjuv8",
+            "title": "Illusion Festival 2017",
+            "publishedAt": "2023-10-12T20:00:29Z",
+            "thumbnail": "https://i.ytimg.com/vi/GlVDZLWjuv8/mqdefault.jpg",
+            "views": 384,
+            "likes": 1,
+            "comments": 0
+          },
+          {
+            "id": "3iIM2XmolqY",
+            "title": "Illusion Festival 2018",
+            "publishedAt": "2023-10-12T19:59:46Z",
+            "thumbnail": "https://i.ytimg.com/vi/3iIM2XmolqY/mqdefault.jpg",
+            "views": 3074,
+            "likes": 6,
+            "comments": 0
+          },
+          {
+            "id": "swH-ujrcfOw",
+            "title": "Piknic Electronic 2016",
+            "publishedAt": "2023-10-12T19:57:46Z",
+            "thumbnail": "https://i.ytimg.com/vi/swH-ujrcfOw/mqdefault.jpg",
+            "views": 35,
+            "likes": 1,
+            "comments": 0
+          },
+          {
+            "id": "fr3FNvr15ds",
+            "title": "Techno Parade 2013",
+            "publishedAt": "2023-10-12T19:54:09Z",
+            "thumbnail": "https://i.ytimg.com/vi/fr3FNvr15ds/mqdefault.jpg",
+            "views": 31,
+            "likes": 0,
+            "comments": 0
+          },
+          {
+            "id": "hhe_9QR9rEo",
+            "title": "Jezabel St Jean Basstiste 2016",
+            "publishedAt": "2023-10-09T05:57:49Z",
+            "thumbnail": "https://i.ytimg.com/vi/hhe_9QR9rEo/mqdefault.jpg",
+            "views": 4,
+            "likes": 0,
+            "comments": 0
+          },
+          {
+            "id": "AZJSfT_XZUc",
+            "title": "Piknic Electronik 2010",
+            "publishedAt": "2023-10-09T05:55:52Z",
+            "thumbnail": "https://i.ytimg.com/vi/AZJSfT_XZUc/mqdefault.jpg",
+            "views": 17,
+            "likes": 0,
+            "comments": 3
+          },
+          {
+            "id": "3zPLjpHnbUU",
+            "title": "Just no lies (live) @ illusion festival - 2018",
+            "publishedAt": "2018-11-30T04:55:39Z",
+            "thumbnail": "https://i.ytimg.com/vi/3zPLjpHnbUU/mqdefault.jpg",
+            "views": 77,
+            "likes": 0,
+            "comments": 0
+          },
+          {
+            "id": "Dj8pM6uJzB4",
+            "title": "SinoniM Live @ Piknic Electronic 2016 09 25",
+            "publishedAt": "2016-09-27T16:06:50Z",
+            "thumbnail": "https://i.ytimg.com/vi/Dj8pM6uJzB4/mqdefault.jpg",
+            "views": 110,
+            "likes": 1,
+            "comments": 0
+          },
+          {
+            "id": "y9jOQniZIMc",
+            "title": "Maudite Machine   Mixtape #022",
+            "publishedAt": "2015-12-26T21:46:44Z",
+            "thumbnail": "https://i.ytimg.com/vi/y9jOQniZIMc/mqdefault.jpg",
+            "views": 66,
+            "likes": 1,
+            "comments": 0
+          },
+          {
+            "id": "OXc04PCl3f8",
+            "title": "Maudite Machine Live Neurotik Part En Live",
+            "publishedAt": "2010-05-16T16:54:51Z",
+            "thumbnail": "https://i.ytimg.com/vi/OXc04PCl3f8/mqdefault.jpg",
+            "views": 513,
+            "likes": 6,
+            "comments": 0
+          },
+          {
+            "id": "Lf08KQVaDdo",
+            "title": "Maudite Machine - Cold",
+            "publishedAt": "2010-04-18T19:42:54Z",
+            "thumbnail": "https://i.ytimg.com/vi/Lf08KQVaDdo/mqdefault.jpg",
+            "views": 271,
+            "likes": 7,
+            "comments": 1
+          }
+        ]
+      },
+      "youtubeGeo": {
+        "status": "unavailable",
+        "error": "OAuth non configure (voir scripts/youtube-oauth.mjs)"
+      },
+      "spotify": {
+        "status": "unavailable",
+        "error": "HTTP 403 {\"error\": {\"status\": 403, \"message\": \"Forbidden\" } }"
+      },
+      "instagram": {
+        "status": "unavailable",
+        "error": "META_ACCESS_TOKEN / IG_BUSINESS_ACCOUNT_ID manquants"
+      },
+      "facebook": {
+        "status": "unavailable",
+        "error": "META_ACCESS_TOKEN / FB_PAGE_ID manquants"
+      },
+      "soundcloud": {
+        "status": "ok",
+        "source": "page",
+        "followers": 4092,
+        "following": 591,
+        "trackCount": 74,
+        "playlistCount": 5,
+        "likesGiven": 386
+      },
+      "ga4": {
+        "status": "unavailable",
+        "error": "GA4 non configure (GA4_PROPERTY_ID + OAuth Google)"
+      },
+      "vst3": {
+        "status": "ok",
+        "total": 23,
+        "files": [
+          {
+            "plugin": "MM-RYTM",
+            "name": "MM-RYTM-Installer-Mac.pkg",
+            "os": "mac",
+            "downloads": 4
+          },
+          {
+            "plugin": "MM-RYTM",
+            "name": "MM-RYTM-Installer-Windows.exe",
+            "os": "windows",
+            "downloads": 4
+          },
+          {
+            "plugin": "MM-RYTM",
+            "name": "MM-RYTM-VST3.zip",
+            "os": "zip",
+            "downloads": 3
+          },
+          {
+            "plugin": "MM-ARP",
+            "name": "MM-ARP-Installer-Mac.pkg",
+            "os": "mac",
+            "downloads": 5
+          },
+          {
+            "plugin": "MM-ARP",
+            "name": "MM-ARP-Installer-Windows.exe",
+            "os": "windows",
+            "downloads": 5
+          },
+          {
+            "plugin": "MM-ARP",
+            "name": "MM-ARP-VST3.zip",
+            "os": "zip",
+            "downloads": 2
+          }
+        ]
+      }
     }
   ],
   "manual": {}
