@@ -31,11 +31,10 @@ const desktop = (): boolean => {
 };
 
 /** Les pages du site (le meme menu que pages/site/SiteShell.tsx SITE_NAV). */
-// STUDIO, sur ordi, c'est le plugin entier (2026-12-03, state/fullPlugins.ts) : le lien y va droit, sans repasser par la table
 const NAV: readonly [string, string][] = [
   ['Tracks', '/tracks/'],
   ['Mixtapes', '/mixtapes/'],
-  ['Studio', '/mm-rytm/play/'],
+  ['Studio', '/studio/'],
   ['Goodies', '/goodies/'],
   ['Shows', '/shows/'],
   ['Press', '/presskit/'],

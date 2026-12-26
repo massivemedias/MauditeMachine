@@ -437,10 +437,6 @@
           };
           b.addEventListener('click', function () { set(menu.hidden); });
           window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !menu.hidden) { set(false); b.focus(); } });
-          try {
-            var desk = !window.matchMedia('(max-width: 767px)').matches && !window.matchMedia('(hover: none) and (pointer: coarse)').matches;
-            if (desk) { document.getElementById('mms-studio').href = '/mm-rytm/play/'; document.getElementById('crumb-studio').href = '/mm-rytm/play/'; }
-          } catch (e) {}
         })();
 
         // 2026-12-06 (Mika : "que je puisse avoir la possibilite de download ARP") : les deux plugins toujours a

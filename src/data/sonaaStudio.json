@@ -1,0 +1,432 @@
+{
+  "_doc": "/studio/ (2026-12-26, Mika : \"dans mon site a la place du contenu qu'il y a dans Studio je voudrais que tu mettes toute les infos de Sonaa Studio, que c'est moi qui l'ai cree et que c'est disponible le 2 Janvier 2027\"). Lu par src/pages/studio/StudioPage.tsx et scripts/prerender-seo.mjs. Les faits, les textes des plugins et les captures viennent de la page Studio de sonaa.ca (depot massivemedias/sonaa) : quand elle change, reprendre ici. Aucun lien de telechargement tant que Mika n'a pas publie le logiciel.",
+  "name": "Sonaa Studio",
+  "by": "Created by Maudite Machine",
+  "releaseDate": "2027-01-02",
+  "date": "January 2, 2027",
+  "state": "Free beta for Mac and Windows",
+  "lead": "An electronic music studio in a single window, with 46 instruments and effects, clips for 257 styles and room for your own plugins.",
+  "about": [
+    "Sonaa Studio is the music software created by Maudite Machine, DJ and producer of dark disco and indie dance.",
+    "The instruments, the effects, the 301 sounds and the clips are all original. Your own plugins load beside them: VST3 and CLAP, plus Audio Units on a Mac."
+  ],
+  "views": [
+    {
+      "id": "live",
+      "name": "Live",
+      "text": "Launch clips and look for ideas, with the mixer right under them.",
+      "alt": "The Live view of Sonaa Studio: clips in columns, the mixer and the Bass plugin"
+    },
+    {
+      "id": "track",
+      "name": "Track",
+      "text": "Lay the tune out from intro to outro, with its automation and its takes.",
+      "alt": "The Track view of Sonaa Studio: an arrangement from intro to outro"
+    },
+    {
+      "id": "clips",
+      "name": "Clips",
+      "text": "257 styles, from drums to ambience, ready to drop into a track.",
+      "alt": "The clip library of Sonaa Studio, open on dark disco, with a clip in the note editor"
+    }
+  ],
+  "chapters": [
+    {
+      "id": "synths",
+      "name": "Synths",
+      "image": "wave",
+      "w": 2200,
+      "h": 1436,
+      "alt": "Wave, the wavetable synth of Sonaa Studio",
+      "text": "Eight of them, from a drone that evolves for ten minutes to a bass that is ready in one click. Wave, Tandem and Touch read MPE, so every finger has its own gesture."
+    },
+    {
+      "id": "drums",
+      "name": "Drums",
+      "image": "drum-box",
+      "w": 2200,
+      "h": 1305,
+      "alt": "Drum Box, the drum machine of Sonaa Studio",
+      "text": "Drum Box is the drum machine: sixteen tracks, 64 steps, eight effects. Cargo is your own kit, with whatever you want on every pad. Eight more pieces, from Kick to Perc, work without a single sample."
+    },
+    {
+      "id": "decks",
+      "name": "Decks",
+      "image": "decks",
+      "w": 2200,
+      "h": 1117,
+      "alt": "Decks, the two turntables and mixer of Sonaa Studio",
+      "text": "Two decks, a mixer and a looper inside a track, and whatever you mix is recorded into the tune. Editor takes a whole song, keeps the loop and pulls out its four stems."
+    },
+    {
+      "id": "effects",
+      "name": "Effects",
+      "image": "disto",
+      "w": 2200,
+      "h": 1144,
+      "alt": "Disto, the distortion of Sonaa Studio",
+      "text": "Twenty-three effects you drag with the mouse, and the curve on screen is the one you hear. Any setting can follow an LFO, an envelope or another track."
+    }
+  ],
+  "families": [
+    {
+      "name": "Synths",
+      "plugins": [
+        {
+          "slug": "limbo",
+          "name": "Limbo",
+          "text": "Pads and drones that keep changing for minutes.",
+          "w": 880
+        },
+        {
+          "slug": "wave",
+          "name": "Wave",
+          "text": "Wavetables, FM, samples and grains: four oscillators and 245 tables.",
+          "w": 820
+        },
+        {
+          "slug": "bass",
+          "name": "Bass",
+          "text": "Fourteen bass styles, from italo to dubstep. One click and the sound is ready.",
+          "w": 874
+        },
+        {
+          "slug": "touch",
+          "name": "Touch",
+          "text": "Every finger gets its own sound. Made for MPE keyboards, playable without one.",
+          "w": 880
+        },
+        {
+          "slug": "tandem",
+          "name": "Tandem",
+          "text": "The everyday synth: two oscillators, two filters, everything in view.",
+          "w": 880
+        },
+        {
+          "slug": "vintage",
+          "name": "Vintage",
+          "text": "Six synths from another era, each with its own waves and filters.",
+          "w": 377
+        },
+        {
+          "slug": "arp",
+          "name": "Arp",
+          "text": "Hold a chord and it turns it into a sequence, with its own synth and effects.",
+          "w": 880
+        },
+        {
+          "slug": "patch",
+          "name": "Patch",
+          "text": "Wire modules into your own instrument, with visuals that follow the sound.",
+          "w": 772
+        }
+      ]
+    },
+    {
+      "name": "Drums",
+      "plugins": [
+        {
+          "slug": "drum-box",
+          "name": "Drum Box",
+          "text": "Sixteen tracks, 64 steps, eight effects, and kits by style.",
+          "w": 1130
+        },
+        {
+          "slug": "cargo",
+          "name": "Cargo",
+          "text": "Sixty-four pads, each with its own instrument and effects.",
+          "w": 837
+        },
+        {
+          "slug": "kick",
+          "name": "Kick",
+          "text": "A synthesized kick: pitch, click, length.",
+          "w": 276
+        },
+        {
+          "slug": "snare",
+          "name": "Snare",
+          "text": "A synthesized snare, from a dry rim to a long noise.",
+          "w": 276
+        },
+        {
+          "slug": "hat",
+          "name": "Hat",
+          "text": "Hi-hats, white, pink or metallic.",
+          "w": 276
+        },
+        {
+          "slug": "clap",
+          "name": "Clap",
+          "text": "Hands more or less together, and the room around them.",
+          "w": 276
+        },
+        {
+          "slug": "tom",
+          "name": "Tom",
+          "text": "Falling toms, from skin to laser.",
+          "w": 276
+        },
+        {
+          "slug": "cymbal",
+          "name": "Cymbal",
+          "text": "Crash, ride and splash, metal that holds.",
+          "w": 276
+        },
+        {
+          "slug": "bell",
+          "name": "Bell",
+          "text": "Bells, claves and cowbells.",
+          "w": 276
+        },
+        {
+          "slug": "perc",
+          "name": "Perc",
+          "text": "FM percussion, from bongo to zap.",
+          "w": 276
+        }
+      ]
+    },
+    {
+      "name": "Decks",
+      "plugins": [
+        {
+          "slug": "decks",
+          "name": "Decks",
+          "text": "Two decks, a mixer and a looper inside a track.",
+          "w": 1387
+        },
+        {
+          "slug": "sampler",
+          "name": "Sampler",
+          "text": "One sound played on the keys, in one shot, or cut into slices.",
+          "w": 880
+        },
+        {
+          "slug": "editor",
+          "name": "Editor",
+          "text": "A whole track: its loop, its four stems, at the tempo of the session.",
+          "w": 740
+        },
+        {
+          "slug": "one-shot",
+          "name": "One Shot",
+          "text": "One sound, one hit, and nine effects in its playback.",
+          "w": 580
+        },
+        {
+          "slug": "tuner",
+          "name": "Tuner",
+          "text": "Your playlists, played inside a track.",
+          "w": 640
+        }
+      ]
+    },
+    {
+      "name": "Tone",
+      "plugins": [
+        {
+          "slug": "filter",
+          "name": "Filter",
+          "text": "An equalizer that moves: 24 filters, four LFOs and three phase modes.",
+          "w": 880
+        },
+        {
+          "slug": "disto",
+          "name": "Disto",
+          "text": "Three stages and 22 circuits, from a warm tube to a ruined signal.",
+          "w": 880
+        },
+        {
+          "slug": "hell",
+          "name": "Hell",
+          "text": "An echo that shifts pitch on every pass.",
+          "w": 704
+        },
+        {
+          "slug": "vocoder",
+          "name": "Vocoder",
+          "text": "The shape of a voice, laid over a chord.",
+          "w": 806
+        },
+        {
+          "slug": "resonator",
+          "name": "Resonator",
+          "text": "Your sound sets tuned strings, tubes or bells ringing.",
+          "w": 706
+        },
+        {
+          "slug": "autoshift",
+          "name": "Autoshift",
+          "text": "A voice in tune, transposed, or plainly robotic.",
+          "w": 776
+        }
+      ]
+    },
+    {
+      "name": "Space",
+      "plugins": [
+        {
+          "slug": "reverb",
+          "name": "Reverb",
+          "text": "From a small room to a cathedral, plus a gated reverb for snares.",
+          "w": 768
+        },
+        {
+          "slug": "delay",
+          "name": "Delay",
+          "text": "Tape echoes locked to the tempo, all the way to freeze.",
+          "w": 635
+        },
+        {
+          "slug": "chorus",
+          "name": "Chorus",
+          "text": "Six machines, from a discreet chorus to a spinning speaker.",
+          "w": 700
+        },
+        {
+          "slug": "phaser",
+          "name": "Phaser",
+          "text": "Phaser and flanger, and two modes that rise or fall forever.",
+          "w": 712
+        },
+        {
+          "slug": "autopan",
+          "name": "Autopan",
+          "text": "The sound travels left to right, locked to the tempo.",
+          "w": 716
+        },
+        {
+          "slug": "repeat",
+          "name": "Repeat",
+          "text": "It grabs a piece of the sound and replays it on the grid.",
+          "w": 712
+        }
+      ]
+    },
+    {
+      "name": "Dynamics",
+      "plugins": [
+        {
+          "slug": "comp",
+          "name": "Comp",
+          "text": "Four compressors in a row, each with its own character.",
+          "w": 812
+        },
+        {
+          "slug": "multiband",
+          "name": "Multiband",
+          "text": "Five bands, and a threshold to drag in each one.",
+          "w": 800
+        },
+        {
+          "slug": "punch",
+          "name": "Punch",
+          "text": "More attack, or less tail.",
+          "w": 846
+        },
+        {
+          "slug": "duck",
+          "name": "Duck",
+          "text": "The bass steps aside for the kick, along the curve you draw.",
+          "w": 612
+        },
+        {
+          "slug": "gate",
+          "name": "Gate",
+          "text": "A gate that opens on volume, or on notes.",
+          "w": 740
+        },
+        {
+          "slug": "clipper",
+          "name": "Clipper",
+          "text": "It cuts the peaks and touches nothing else.",
+          "w": 500
+        },
+        {
+          "slug": "limiter",
+          "name": "Limiter",
+          "text": "The last stage: nothing gets past the ceiling.",
+          "w": 630
+        }
+      ]
+    },
+    {
+      "name": "Tools",
+      "plugins": [
+        {
+          "slug": "notes",
+          "name": "Notes",
+          "text": "One note becomes a chord, a scale or an echo.",
+          "w": 820
+        },
+        {
+          "slug": "scope",
+          "name": "Scope",
+          "text": "The wave, circle, spectrum and relief of what you hear.",
+          "w": 610
+        },
+        {
+          "slug": "utility",
+          "name": "Utility",
+          "text": "Width, phase, gain, mono bass: what every track needs.",
+          "w": 512
+        },
+        {
+          "slug": "patch-fx",
+          "name": "Patch FX",
+          "text": "The same workshop as Patch, for building an effect.",
+          "w": 522
+        }
+      ]
+    }
+  ],
+  "box": [
+    [
+      "Computer",
+      "Apple or Intel Mac (macOS 11 and later), or a Windows PC."
+    ],
+    [
+      "Price",
+      "The beta is free. You will need a free account on sonaa.ca to download it."
+    ],
+    [
+      "Your plugins",
+      "VST3 and CLAP, plus Audio Units on a Mac."
+    ],
+    [
+      "Sounds",
+      "301 sounds and loops, all played by the instruments of Sonaa Studio."
+    ],
+    [
+      "Hardware",
+      "Your synths and drum machines play over MIDI, in time with the session."
+    ],
+    [
+      "Export",
+      "WAV, AIFF and FLAC, as one file or track by track."
+    ],
+    [
+      "Languages",
+      "English, French and Spanish."
+    ]
+  ],
+  "links": [
+    {
+      "label": "Sonaa Studio on sonaa.ca",
+      "text": "Every plugin in detail, in English and French.",
+      "href": "https://sonaa.ca/en/studio/"
+    },
+    {
+      "label": "MM-RYTM and MM-ARP",
+      "text": "The two machines of this site, free as VST3 plugins.",
+      "href": "/vst3/"
+    },
+    {
+      "label": "Interview or press request",
+      "text": "Write to Maudite Machine about Sonaa Studio.",
+      "href": "/contact/?topic=press"
+    }
+  ],
+  "legal": "VST is a registered trademark of Steinberg Media Technologies GmbH."
+}

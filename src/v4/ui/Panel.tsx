@@ -30,7 +30,6 @@ import { Mixtapes } from './sections/Mixtapes';
 import { PluginPage } from './sections/PluginPage';
 import { Press } from './sections/Press';
 import { Shows } from './sections/Shows';
-import { Studio } from './sections/Studio';
 import { Tracks } from './sections/Tracks';
 
 interface Props {
@@ -202,7 +201,6 @@ export const Panel: React.FC<Props> = ({ mobile, panelRef }) => {
         <PluginPage active={active === 'vst3'} focusable={s === 'vst3'} />
         <Goodies active={active === 'goodies'} focusable={s === 'goodies'} />
         <Merch active={active === 'merch'} focusable={s === 'merch'} />
-        <Studio active={active === 'studio'} focusable={s === 'studio'} />
       </div>
     </aside>
   );

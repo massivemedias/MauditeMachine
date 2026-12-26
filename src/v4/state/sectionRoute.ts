@@ -1,7 +1,7 @@
 /**
  * Adresses des sections (2026-10-02, referencement) : chaque page du site a
  * son URL, /tracks/, /mixtapes/, /shows/, /contact/, et les puces du PCB
- * /goodies/, /merch/, /studio/. Arriver par l'une ouvre la machine sur sa
+ * /goodies/, /merch/ (/studio/ est une page a part depuis le 2026-12-26). Arriver par l'une ouvre la machine sur sa
  * section ; ouvrir ou fermer une section met l'adresse a jour (pushState :
  * Google Analytics compte une page vue, le retour arriere ferme ou rouvre)
  * et le titre de l'onglet. PRESS garde l'accueil : /press/ est la page
@@ -20,7 +20,6 @@ export const SECTION_ROUTES: Readonly<Partial<Record<SectionId, string>>> = {
   mixtapes: '/mixtapes/',
   contact: '/contact/',
   merch: '/merch/',
-  studio: '/studio/',
   // La page des plugins (2026-12-01, Mika : "une seule page details pour les deux plugins") : MM-RYTM et MM-ARP
   vst3: '/vst3/',
 };
@@ -29,7 +28,7 @@ export const SECTION_ROUTES: Readonly<Partial<Record<SectionId, string>>> = {
 const OLD_ROUTES: Readonly<Record<string, SectionId>> = { '/mm-rytm/': 'vst3', '/mm-arp/': 'vst3' };
 
 /** Les sections que l'on ouvre en ouvrant d'abord la machine (puces du PCB). */
-export const HOOD_SECTIONS: readonly SectionId[] = ['goodies', 'merch', 'studio'];
+export const HOOD_SECTIONS: readonly SectionId[] = ['goodies', 'merch'];
 
 const META = (seoMeta as Record<string, Record<string, { title: string }>>).en;
 

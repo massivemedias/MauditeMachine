@@ -44,6 +44,8 @@ const GoodiesStandalone = React.lazy(() => import('./pages/goodies/GoodiesPage')
 const MusicStandalone = React.lazy(() => import('./pages/music/MusicPage'));
 // PRESS (2026-12-02, Mika : "une page pleine page pour la presse") : page a part, sans three
 const PressStandalone = React.lazy(() => import('./pages/press/PressPage'));
+// /studio/ (2026-12-26) : Sonaa Studio, une page a part hors de la machine
+const StudioStandalone = React.lazy(() => import('./pages/studio/StudioPage'));
 
 // Admin panels : lazy load (panels internes, ~1750 lignes hors du chunk principal)
 const Admin = React.lazy(() => import('./components/Admin'));
@@ -109,7 +111,7 @@ export default function App() {
           <Route path="/contact" element={lazyEl(<V4App />)} />
           <Route path="/goodies" element={lazyEl(<GoodiesStandalone />)} />
           <Route path="/merch" element={lazyEl(<V4App />)} />
-          <Route path="/studio" element={lazyEl(<V4App />)} />
+          <Route path="/studio" element={lazyEl(<StudioStandalone />)} />
           {/* 2026-11-25 : les pages des plugins (sections de la machine) et les plugins MM-RYTM et MM-ARP en entier dans le navigateur */}
           <Route path="/vst3" element={lazyEl(<V4App />)} />
           <Route path="/mm-rytm" element={lazyEl(<V4App />)} />

@@ -10,13 +10,9 @@
 import type { SectionId } from '../theme';
 
 /** Les sections devenues des pages a part, hors de la machine : leur adresse. */
+// STUDIO (2026-12-26, Mika : "a la place du contenu qu'il y a dans Studio ... toute les infos de Sonaa Studio", src/pages/studio/StudioPage.tsx)
 // PRESS aussi (2026-12-02, Mika : "faudrait avoir une page pleine page pour la presse", src/pages/press/PressPage.tsx)
-const STANDALONE: Partial<Record<SectionId, string>> = { shows: '/shows/', goodies: '/goodies/', tracks: '/tracks/', mixtapes: '/mixtapes/', press: '/presskit/' };
-
-/** Une section qui part vers une page sur cet ecran seulement (STUDIO -> le plugin entier sur ordi, state/fullPlugins.ts). */
-export function sendSectionTo(s: SectionId, page: string): void {
-  STANDALONE[s] = page;
-}
+const STANDALONE: Partial<Record<SectionId, string>> = { shows: '/shows/', goodies: '/goodies/', tracks: '/tracks/', mixtapes: '/mixtapes/', press: '/presskit/', studio: '/studio/' };
 
 let current: SectionId | null = null;
 /** changements depuis le chargement (revue) */

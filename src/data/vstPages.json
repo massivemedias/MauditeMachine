@@ -1,5 +1,6 @@
 {
   "_doc": "La page des plugins /vst3/ (2026-12-01, avant /mm-rytm/ et /mm-arp/ depuis le 2026-11-25) : MM-RYTM et MM-ARP sur la meme page. Lu par src/v4/ui/sections/PluginPage.tsx et scripts/prerender-seo.mjs. Les systemes et les zips : public/data/vst.json.",
+  "download": "/download/",
   "plugins": [
     {
       "plugin": "rytm",

@@ -77,7 +77,8 @@ const ROUTES = [
   // la page des plugins (2026-12-01, avant /mm-rytm/ et /mm-arp/) ; /mm-rytm/play/ et /mm-arp/play/ (noindex) n'y sont pas
   { path: '/vst3/', changefreq: 'monthly' },
   { path: '/merch/', changefreq: 'monthly' },
-  { path: '/studio/', changefreq: 'yearly' },
+  // Sonaa Studio (2026-12-26)
+  { path: '/studio/', changefreq: 'weekly', images: [`${SITE}/images/sonaa-studio/live.webp`, `${SITE}/images/sonaa-studio/track.webp`] },
   // la page Radar de la v2
   { path: '/radar/', changefreq: 'weekly' },
 ];
@@ -220,6 +221,7 @@ const upcomingEvents = (Array.isArray(readJson('public/events.json', [])) ? read
   .filter((e) => e && typeof e.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.date >= TODAY)
   .sort((a, b) => a.date.localeCompare(b.date));
 const patternEn = PATTERN_PAGES.filter((p) => p.lang === 'en' && p.path !== '/mm-studio/drum-patterns/');
+const SONAA = readJson('src/data/sonaaStudio.json');
 const llmsLines = [
   '# Maudite Machine',
   '',
@@ -227,6 +229,13 @@ const llmsLines = [
   '',
   ...BIO_LONG.en.flatMap((para) => [para, '']),
   'The home page of the website is MM-STUDIO, a 3D studio played in the browser; every section of the site also has a plain HTML page.',
+  '',
+  '## Sonaa Studio',
+  '',
+  `${SONAA.about[0]} ${SONAA.lead} ${SONAA.state} on ${SONAA.date}.`,
+  '',
+  '- [Sonaa Studio](https://mauditemachine.com/studio/): what it does, its 46 instruments and effects, the newsletter',
+  '- [Sonaa Studio on sonaa.ca](https://sonaa.ca/en/studio/): every plugin in detail',
   '',
   '## MM-STUDIO',
   '',

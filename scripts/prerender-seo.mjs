@@ -87,8 +87,16 @@ const OG_IMAGE = OG_DEFAULT.url;
 
 // Source unique partagee avec src/lib/seo.ts (pas de divergence possible)
 const SEO_META = readJson('src/data/seo-meta.json', {});
-// STUDIO (2026-11-28) : MM-RYTM, MM-ARP, MM-DECKS et les VST3 (le meme fichier que src/v4/ui/sections/Studio.tsx)
-const STUDIO_PAGE = readJson('src/data/studio.json', { lead: '', machines: [] });
+// STUDIO (2026-12-26) : la page de Sonaa Studio (le meme fichier que src/pages/studio/StudioPage.tsx)
+const SONAA_STUDIO = readJson('src/data/sonaaStudio.json');
+/** L'image d'apercu de /studio/ : celle de la page Studio de sonaa.ca (1200 x 630). */
+const OG_SONAA_STUDIO = {
+  url: `${SITE}/images/sonaa-studio/share.jpg`,
+  width: 1200,
+  height: 630,
+  type: 'image/jpeg',
+  alt: 'Sonaa Studio: free beta on January 2 for Mac and Windows, and the names of its 46 plugins',
+};
 
 // Le HTML statique est genere en anglais : c'est la langue de fallback du
 // site et celle des crawlers sociaux (qui n'envoient pas de Accept-Language
@@ -115,7 +123,7 @@ const ROUTES = ['/techrider/', '/presskit/', '/tracks/', '/mixtapes/', '/shows/'
  * rendu est le meme partout : leur texte reste a cote de #root.
  */
 /** Les pages du site hors de la machine (2026-11-27, src/pages/site/SiteShell.tsx) : #seo-static garde, sans coquille. */
-const SITE_PAGES = new Set(['/shows/', '/goodies/', '/tracks/', '/mixtapes/', '/presskit/']);
+const SITE_PAGES = new Set(['/shows/', '/goodies/', '/tracks/', '/mixtapes/', '/presskit/', '/studio/']);
 const REACT_PAGES = new Set(['/techrider/', '/radar/', '/plugins/', '/mm-rytm/play/', '/mm-arp/play/']);
 
 const indexPath = join(DIST, 'index.html');
@@ -318,11 +326,6 @@ const V4_DATA = readText('src/v4/data.ts');
 const tsString = (src, re) => src.match(re)?.[1] ?? null;
 const MERCH_TEXT = tsString(V4_DATA, /export const MERCH_TEXT = '([^'\\]*)'/);
 const MERCH_NOTE = tsString(V4_DATA, /export const MERCH_NOTE = '([^'\\]*)'/);
-const MASSIVE_HREF = tsString(V4_DATA, /MASSIVE_LINK = \{\s*href:\s*'(https:\/\/[^']+)'/);
-const STUDIO = (() => {
-  const block = V4_DATA.match(/export const STUDIO = \{([\s\S]*?)\} as const;/)?.[1] ?? '';
-  return { setup: tsString(block, /setup:\s*'([^'\\]*)'/), print: tsString(block, /print:\s*'([^'\\]*)'/) };
-})();
 
 /*
  * 2026-10-10 (brief de Mika, A1 a A3) : le positionnement et la base des
@@ -367,7 +370,7 @@ const NAV_LINKS = [
   ['Contact and booking', '/contact/'],
   ['Goodies', '/goodies/'],
   ['Merch', '/merch/'],
-  ['Studio', '/studio/'],
+  ['Sonaa Studio', '/studio/'],
   ['Radar', '/radar/'],
   ['Français', '/fr/'],
   ['Español', '/es/'],
@@ -791,7 +794,7 @@ const PAGE_NAMES = {
   '/contact/': 'Contact and booking',
   '/goodies/': 'Goodies',
   '/merch/': 'Merch',
-  '/studio/': 'Studio',
+  '/studio/': 'Sonaa Studio',
   '/radar/': 'Radar',
   '/vst3/': 'MM-RYTM and MM-ARP plugins',
   '/mm-rytm/play/': 'Play MM-RYTM',
@@ -812,6 +815,10 @@ function contentFor(route) {
           'This home page is MM-STUDIO by Maudite Machine, a 3D studio you play in the browser for free: the MM-RYTM drum machine and the MM-ARP synth, in time. Mika designed and built every machine, and MIDI controllers and the Roto-Control work with all of them. SHARE, in the header, turns your beat into a link that opens it for anyone.',
         ),
         ul(STUDIO_LINKS.en.map(([t, path]) => a(t, `${SITE}${path}`))),
+        // 2026-12-26 : le logiciel de Mika et sa page
+        h2(SONAA_STUDIO.name),
+        p(`${SONAA_STUDIO.about[0]} ${SONAA_STUDIO.state} on ${SONAA_STUDIO.date}.`),
+        `<p>${a('All about Sonaa Studio', `${SITE}/studio/`)}</p>`,
         h2('Upcoming shows'),
         upcomingList(),
         `<p>${a('All shows and tour dates', `${SITE}/shows/`)}</p>`,
@@ -896,7 +903,7 @@ function contentFor(route) {
     case '/vst3/': {
       return [
         h1('MM-RYTM and MM-ARP, free VST3 plugins by Maudite Machine'),
-        `<p>${a('Download the VST3 plugins (Mac and Windows, free)', `${SITE}${STUDIO_PAGE.download ?? '/download/'}`)}</p>`,
+        `<p>${a('Download the VST3 plugins (Mac and Windows, free)', `${SITE}/download/`)}</p>`,
         ...VST_PAGES.map((pg) => {
           const v = vstOf(pg.plugin);
           const os = asArray(v.platforms).length ? asArray(v.platforms) : ['macOS'];
@@ -941,15 +948,23 @@ function contentFor(route) {
         `<p>${a('Order through the contact form', `${SITE}/contact/`)}</p>`,
       ].join('');
     case '/studio/': {
+      const S = SONAA_STUDIO;
       return [
-        h1('Studio: MM-RYTM and MM-ARP by Maudite Machine'),
-        STUDIO_PAGE.download ? `<p>${a('Download the VST3 plugins (Mac and Windows, free)', `${SITE}${STUDIO_PAGE.download}`)}</p>` : '',
-        STUDIO_PAGE.lead ? p(STUDIO_PAGE.lead) : '',
-        ...asArray(STUDIO_PAGE.machines).map((m) => [h2(`${m.name}, ${m.kind}`), p(m.text)].join('')),
-        STUDIO_PAGE.details ? `<p>${a('MM-RYTM and MM-ARP plugin details', `${SITE}${STUDIO_PAGE.details}`)}</p>` : '',
-        `<p>${a('MM-STUDIO: play the machines in your browser', `${SITE}/mm-studio/`)}</p>`,
-        STUDIO.setup ? h2('The setup') + p(STUDIO.setup) : '',
-        STUDIO.print ? h2('Print and merch production') + p(STUDIO.print) + (MASSIVE_HREF ? `<p>${a('massivemedias.com', MASSIVE_HREF)}</p>` : '') : '',
+        h1(`${S.name}, ${S.by.toLowerCase().replace('maudite machine', 'Maudite Machine')}`),
+        p(`${S.date}. ${S.state}.`),
+        p(S.lead),
+        ...S.about.map(p),
+        `<p>${a('More on sonaa.ca', S.links[0].href)}</p>`,
+        ...S.views.map((v) => h2(v.name) + p(v.text)),
+        ...S.chapters.map((c) => h2(c.name) + p(c.text)),
+        h2('The line-up'),
+        ...S.families.map((f) => `<h3>${esc(f.name)}</h3>${ul(f.plugins.map((x) => `${esc(x.name)}: ${esc(x.text)}`))}`),
+        h2('In the box'),
+        ul(S.box.map(([k, v]) => `${esc(k)}: ${esc(v)}`)),
+        h2('Get the newsletter'),
+        `<p>${a('Leave your email address on this page', `${SITE}/studio/#newsletter`)}</p>`,
+        ul(S.links.slice(1).map((l) => `${a(l.label, `${SITE}${l.href}`)}: ${esc(l.text)}`)),
+        p(S.legal),
       ].join('');
     }
     case '/radar/': {
@@ -1209,7 +1224,7 @@ const T = {
     mix: 'Mixtape 39, en live à Groove & Bass 2026 (1 h 29)',
     bookingTitle: 'Booking',
     roles: { 'Booking · international': 'Booking · international', 'Booking · Canada and USA': 'Booking · Canada et États-Unis', Label: 'Label' },
-    links: [['Press kit 2027 (PDF)', `${SITE}/Presskit_Maudite_Machine_2027_generic.pdf`], ['Fiche technique', `${SITE}/techrider/`], ['Éléments presse', `${SITE}/press/`], ['MM-STUDIO', `${SITE}/fr/mm-studio/`]],
+    links: [['Press kit 2027 (PDF)', `${SITE}/Presskit_Maudite_Machine_2027_generic.pdf`], ['Fiche technique', `${SITE}/techrider/`], ['Éléments presse', `${SITE}/press/`], ['MM-STUDIO', `${SITE}/fr/mm-studio/`], ['Sonaa Studio', `${SITE}/studio/`]],
     cta: 'Entrer dans la machine',
     title: SEO_META.fr['/'].title,
     description: SEO_META.fr['/'].description,
@@ -1233,7 +1248,7 @@ const T = {
     mix: 'Mixtape 39, en directo en Groove & Bass 2026 (1 h 29)',
     bookingTitle: 'Booking',
     roles: { 'Booking · international': 'Booking · internacional', 'Booking · Canada and USA': 'Booking · Canadá y Estados Unidos', Label: 'Sello' },
-    links: [['Press kit 2027 (PDF)', `${SITE}/Presskit_Maudite_Machine_2027_generic.pdf`], ['Rider técnico', `${SITE}/techrider/`], ['Material de prensa', `${SITE}/press/`], ['MM-STUDIO', `${SITE}/es/mm-studio/`]],
+    links: [['Press kit 2027 (PDF)', `${SITE}/Presskit_Maudite_Machine_2027_generic.pdf`], ['Rider técnico', `${SITE}/techrider/`], ['Material de prensa', `${SITE}/press/`], ['MM-STUDIO', `${SITE}/es/mm-studio/`], ['Sonaa Studio', `${SITE}/studio/`]],
     cta: 'Entrar en la máquina',
     title: SEO_META.es['/'].title,
     description: SEO_META.es['/'].description,
@@ -1675,6 +1690,27 @@ function vstJsonLd(url) {
   }).join('');
 }
 
+/** Sonaa Studio (2026-12-26) : un SoftwareApplication gratuit, disponible a sa date de sortie. */
+const sonaaStudioJsonLd = (url) =>
+  ld({
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: SONAA_STUDIO.name,
+    applicationCategory: 'MultimediaApplication',
+    applicationSubCategory: 'Music production software',
+    operatingSystem: 'macOS 11 or later, Windows',
+    description: SONAA_STUDIO.lead,
+    url,
+    sameAs: SONAA_STUDIO.links[0].href,
+    image: OG_SONAA_STUDIO.url,
+    screenshot: `${SITE}/images/sonaa-studio/live.webp`,
+    inLanguage: ['en', 'fr', 'es'],
+    isAccessibleForFree: true,
+    datePublished: SONAA_STUDIO.releaseDate,
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'CAD', availabilityStarts: SONAA_STUDIO.releaseDate },
+    creator: { '@id': ARTIST_ID },
+  });
+
 for (const route of ROUTES) {
   const meta = SEO_META[STATIC_LANG][route] ?? SEO_META[STATIC_LANG][route.replace(/\/$/, '')];
   if (!meta) {
@@ -1686,7 +1722,7 @@ for (const route of ROUTES) {
   const description = describe(route, meta);
 
   // og:type website (2026-10-21, audit SEO F10 : music.musician n'est pas un type Open Graph) ; l'image : la photo de l'artiste
-  let html = pageHead(baseHtml, { title, description, url, ogType: 'website' });
+  let html = pageHead(baseHtml, { title, description, url, ogType: 'website', ...(route === '/studio/' ? { image: OG_SONAA_STUDIO } : {}) });
   // Page cachee (/plugins/) : servie en 200 mais non indexee par les moteurs ; le plugin dans le navigateur aussi (un outil)
   if (route === '/plugins/' || route === '/mm-rytm/play/' || route === '/mm-arp/play/') {
     html = upsertMeta(html, 'name', 'robots', 'noindex, nofollow');
@@ -1703,6 +1739,7 @@ for (const route of ROUTES) {
   if (route === '/contact/') html = toHead(html, contactJsonLd(url, title, description));
   if (route === '/radar/') html = toHead(html, radarJsonLd(url, title, description));
   if (route === '/vst3/') html = toHead(html, vstJsonLd(url));
+  if (route === '/studio/') html = toHead(html, sonaaStudioJsonLd(url));
 
   writePage(route.replace(/^\//, ''), html);
 }

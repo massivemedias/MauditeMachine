@@ -2,7 +2,7 @@
  * La page des plugins, /vst3/ (2026-12-01, Mika : "une seule page details pour les deux plugins" ; avant, /mm-rytm/ et
  * /mm-arp/ depuis le 2026-11-25, devenues des redirections vers celle-ci) : MM-RYTM et MM-ARP sur la meme page.
  *
- * En haut, le meme DOWNLOAD VST3 orange que STUDIO (/download/, les deux plugins, Ko-fi facultatif), qui reste visible
+ * En haut, un seul DOWNLOAD VST3 orange (/download/, les deux plugins, Ko-fi facultatif), qui reste visible
  * au defilement ; puis chaque plugin : son image, ce qu'il fait ; enfin le formulaire courriel (VstDownload).
  * Plus de "Play the full plugin" (2026-12-01, Mika : "par defaut en desktop ca doit jouer le full plugin donc on doit
  * meme pas voir le bouton!") : sur ordi, la machine du site est deja le full plugin (state/fullPlugins.ts).
@@ -15,7 +15,6 @@ import { track } from '../../state/analytics';
 import { DownloadMark, SectionFrame, tabOf, type SectionProps } from './common';
 import { VstDownload, loadConfig, type VstPlugin } from './VstDownload';
 import PAGES from '../../../data/vstPages.json';
-import STUDIO_DATA from '../../../data/studio.json';
 
 export interface VstPage {
   plugin: string;
@@ -50,7 +49,7 @@ export const PluginPage: React.FC<SectionProps> = ({ active, focusable }) => {
   return (
     <SectionFrame id="vst3" active={active}>
       <div className="v4-plug-actions v4-studio-top">
-        <a className="v4-plug-btn v4-plug-btn--main" href={STUDIO_DATA.download} tabIndex={tab} onClick={() => track('vst_studio_download', { plugin: 'all', place: 'details' })}>
+        <a className="v4-plug-btn v4-plug-btn--main" href={PAGES.download} tabIndex={tab} onClick={() => track('vst_studio_download', { plugin: 'all', place: 'details' })}>
           <DownloadMark />
           <span>&nbsp;Download VST3</span>
         </a>

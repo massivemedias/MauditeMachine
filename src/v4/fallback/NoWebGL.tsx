@@ -15,8 +15,8 @@ import { Merch } from '../ui/sections/Merch';
 import { Mixtapes } from '../ui/sections/Mixtapes';
 import { Press } from '../ui/sections/Press';
 import { Shows } from '../ui/sections/Shows';
-import { Studio } from '../ui/sections/Studio';
 import { Tracks } from '../ui/sections/Tracks';
+import { PluginPage } from '../ui/sections/PluginPage';
 import { StaticMachine } from './StaticMachine';
 
 const NoWebGL: React.FC = () => (
@@ -34,7 +34,7 @@ const NoWebGL: React.FC = () => (
       <Contact active focusable />
       <Goodies active focusable />
       <Merch active focusable />
-      <Studio active focusable />
+      <PluginPage active focusable />
     </div>
   </section>
 );

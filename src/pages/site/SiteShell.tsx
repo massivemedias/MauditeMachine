@@ -18,17 +18,6 @@ export const SITE_NAV: readonly [string, string][] = [
   ['Contact', '/contact/'],
 ];
 
-/** STUDIO sur ordi (souris, 768 px et plus) : le plugin entier, sans repasser par la table (2026-12-03, v4/state/fullPlugins.ts). */
-const studioHref = (href: string): string => {
-  if (href !== '/studio/' || typeof window === 'undefined') return href;
-  try {
-    const desk = !window.matchMedia('(max-width: 767px)').matches && !window.matchMedia('(hover: none) and (pointer: coarse)').matches;
-    return desk ? '/mm-rytm/play/' : href;
-  } catch {
-    return href;
-  }
-};
-
 /** Un lien sortant (nouvel onglet). */
 export const Ext: React.FC<{ href: string; className?: string; children: React.ReactNode }> = ({ href, className, children }) => (
   <a href={href} className={className} target="_blank" rel="noopener noreferrer">
@@ -98,7 +87,7 @@ export const SiteShell: React.FC<{ current: string; children: React.ReactNode }>
         <ol className="mms-menu-list">
           {SITE_NAV.map(([label, href], i) => (
             <li key={href}>
-              <a href={studioHref(href)} aria-current={href === current ? 'page' : undefined}>
+              <a href={href} aria-current={href === current ? 'page' : undefined}>
                 <span className="mms-menu-num" aria-hidden="true">
                   {String(i + 1).padStart(2, '0')}
                 </span>

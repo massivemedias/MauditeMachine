@@ -10,6 +10,13 @@ He runs VRSTL Records, an independent label with 21 EPs and 2 albums from artist
 
 The home page of the website is MM-STUDIO, a 3D studio played in the browser; every section of the site also has a plain HTML page.
 
+## Sonaa Studio
+
+Sonaa Studio is the music software created by Maudite Machine, DJ and producer of dark disco and indie dance. An electronic music studio in a single window, with 46 instruments and effects, clips for 257 styles and room for your own plugins. Free beta for Mac and Windows on January 2, 2027.
+
+- [Sonaa Studio](https://mauditemachine.com/studio/): what it does, its 46 instruments and effects, the newsletter
+- [Sonaa Studio on sonaa.ca](https://sonaa.ca/en/studio/): every plugin in detail
+
 ## MM-STUDIO
 
 MM-STUDIO by Maudite Machine is free in the browser, with no account and nothing to install. Mika designed and built every machine. The machines play in time with each other:
@@ -91,7 +98,8 @@ MM-STUDIO by Maudite Machine is free in the browser, with no account and nothing
 
 ## Upcoming shows
 
-- 2026-12-19: PRISM (Québec, QC)
+- 2026-12-31: Cirque de Boudoir · Carnavalesque NYE (Théâtre Paradoxe - Mtl)
+- 2027-01-16: Cosmovision · Late Year's Eve (Livart - Mtl)
 - 2027-02-27: LUMINARIUM 03 · Live set (Bain Mathieu - Mtl)
 
 ## Facts

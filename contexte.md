@@ -1,7 +1,7 @@
 # CONTEXTE : mauditemachine.com
 
 Fichier maitre de l'etat en ligne et des chantiers recents, lu au demarrage par **Claude Code** (`CLAUDE.md`) et **Antigravity / Gemini** (`AGENTS.md`).
-Derniere mise a jour : **12 decembre 2026** (MM-ARP : v56 dans `main`, VST3 a `VOLUME_K` 0.56 comme le site, section 6).
+Derniere mise a jour : **26 decembre 2026** (`/studio/` presente Sonaa Studio, section 1).
 
 Regle : quand un chantier modifie ce qui est decrit ici (machines, routes, SEO, dates, press kit), mettre ce fichier a jour dans la meme PR.
 
@@ -15,6 +15,11 @@ Regle : quand un chantier modifie ce qui est decrit ici (machines, routes, SEO, 
   - `MM-ARP` (`voy`) : **V.2.6** (33 fichiers) - bouton presets accessible et interface mobile epuree.
   - `MM-BASS` (`bass`) : **V.3.0** (24 fichiers) - accessible sous `?bass=1`.
   - `MM-DECKS` (`src/v4/dj/`) : controle du pitch / tempo actif y compris sur les morceaux personnalises (`FILES`) charges par l'utilisateur.
+- **STUDIO = Sonaa Studio (26 dec 2026, Mika : "a la place du contenu qu'il y a dans Studio je voudrais que tu mettes toute les infos de Sonaa Studio, que c'est moi qui l'ai cree et que c'est disponible le 2 Janvier 2027 ... rester dans le design Maudite Machine avec des liens biensur pour les infos et aussi pour s'abonne a l'infolettre")** ; remplace tout ce qui est dit plus bas de l'ancien `/studio/` :
+  - `/studio/` est une page a part sur toutes les tailles (`src/pages/studio/StudioPage.tsx`, `studio.css`, coquille `SiteShell`, sans three, prerendue dans `SITE_PAGES`) : logo Sonaa Studio, "Created by" et le logo Maudite Machine, la date, les vues Live / Track / Clips, quatre chapitres, les 46 plugins (un nom montre sa face, qui reste en haut pendant qu'on choisit, telephone compris), les faits, l'infolettre, les liens. Textes et listes dans `src/data/sonaaStudio.json`, lus par la page, `prerender-seo.mjs` et `generate-sitemap.mjs`. Images : captures du logiciel reprises du depot de sonaa.ca, `public/images/sonaa-studio/`.
+  - Infolettre : la liste de Sonaa Studio, la meme que sur sonaa.ca (admin de sonaa.ca, "Liste du Studio"), par la fonction publique `prevenir_studio` de son Supabase (`src/pages/studio/newsletter.ts`, cle publiable). Le texte d'accord a son numero, `2026-12-26-mauditemachine` : le changer si le texte change.
+  - Pas de lien de telechargement avant que Mika le dise. Le jour venu : `DATA.state`, `lead`, le bouton du haut et `offers` du JSON-LD. Jamais le nom d'un autre logiciel ; Drum Box, jamais Rytm, pour celui de Sonaa Studio.
+  - MM-RYTM et MM-ARP ne changent pas : `/vst3/` (bouton DOWNLOAD VST3 de l'en-tete, lien au bas de `/studio/`), `/download/`, `/mm-rytm/play/`, `/mm-arp/play/`. Sur ordi, Studio n'envoie plus vers le full plugin. `Studio.tsx`, `studio.json` et la section `studio` du panneau v4 sont supprimes.
 - **STUDIO et lecteur simple (28 nov 2026, Mika : "Track et mixtape doit lancer un lecteur et pas le deck" ; "faut reunir rytm arp et deckmix dans Studio ! et on doit pouvoir telecharger les full plugins quand on est dans studio et enlever le bouton jouer sur le site puisqu'on y est ! et le menu je veux toujours le hamburger meme en desktop !")** :
   - TRACKS et MIXTAPES ouvrent le lecteur simple avec pochettes (`PhonePlayer.tsx`) sur ordi aussi ; `actions/browser.ts` `playItem` ne charge plus MM-DECKS.
   - Menu : `TRACKS, MIXTAPES, STUDIO, GOODIES (FREE), SHOWS, PRESS, CONTACT` (`Header.tsx` `PAGE_LINKS`, `SiteShell.tsx` `SITE_NAV`). `/studio/` (`Studio.tsx`, texte `src/data/studio.json`, prerendu) : une carte MM-RYTM, MM-ARP (DOWNLOAD VST3 vers `/download/?p=...` avec Ko-fi facultatif, PLAY THE FULL PLUGIN en desktop, DETAILS vers `/mm-rytm/` et `/mm-arp/`) puis setup, cours, impression. MM-DECKS n'est pas dans Studio (28 nov, Mika : "JE VEUX PAS MMDECK dans studio !").

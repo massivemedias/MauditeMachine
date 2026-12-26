@@ -166,8 +166,8 @@ export const GoodiesButton: React.FC<{ compact?: boolean; onPick?: () => void }>
 
 /**
  * VST3 dans l'en-tete (2026-11-28, Mika : "mettre dans le header pour le telecharger" ; "en mobile ... la possibilite
- * d'avoir la page pour voir c'est quoi les full plugin a telecharger en vst3") : ouvre STUDIO, les deux full plugins et
- * leur DOWNLOAD VST3. Au telephone (compact) : le mot VST3 seul.
+ * d'avoir la page pour voir c'est quoi les full plugin a telecharger en vst3") : ouvre /vst3/, les deux full plugins et
+ * leur DOWNLOAD VST3 (STUDIO jusqu'au 2026-12-26, devenu la page de Sonaa Studio). Au telephone (compact) : le mot VST3 seul.
  */
 export const VstButton: React.FC<{ compact?: boolean; onPick?: () => void }> = ({ compact = false, onPick }) => {
   const opened = useSyncExternalStore(section.subscribe, section.get, section.get);
@@ -175,12 +175,12 @@ export const VstButton: React.FC<{ compact?: boolean; onPick?: () => void }> = (
     <button
       type="button"
       className={compact ? 'v4-vst-btn v4-vst-btn--compact' : 'v4-vst-btn'}
-      data-active={opened === 'studio' ? '1' : '0'}
+      data-active={opened === 'vst3' ? '1' : '0'}
       aria-label="The full plugins MM-RYTM and MM-ARP: download the VST3, free"
       data-press-button=""
       onClick={() => {
         onPick?.();
-        openSection('studio');
+        openSection('vst3');
       }}
     >
       {!compact && <FaIcon name="fa-solid fa-download" className="v4-vst-ico" />}
