@@ -14,8 +14,8 @@
     {
       "id": "live",
       "name": "Live",
-      "text": "Launch clips and look for ideas, with the mixer right under them.",
-      "alt": "The Live view of Sonaa Studio: clips in columns, the mixer and the Bass plugin"
+      "text": "Launch clips and look for ideas, with the mixer and the plugin you are playing right under them.",
+      "alt": "The Live view of Sonaa Studio: clips in columns, the mixer and Drum Box, the drum machine"
     },
     {
       "id": "track",
@@ -45,7 +45,7 @@
       "name": "Drums",
       "image": "drum-box",
       "w": 2200,
-      "h": 1305,
+      "h": 1296,
       "alt": "Drum Box, the drum machine of Sonaa Studio",
       "text": "Drum Box is the drum machine: sixteen tracks, 64 steps, eight effects. Cargo is your own kit, with whatever you want on every pad. Eight more pieces, from Kick to Perc, work without a single sample."
     },
@@ -54,7 +54,7 @@
       "name": "Decks",
       "image": "decks",
       "w": 2200,
-      "h": 1117,
+      "h": 1101,
       "alt": "Decks, the two turntables and mixer of Sonaa Studio",
       "text": "Two decks, a mixer and a looper inside a track, and whatever you mix is recorded into the tune. Editor takes a whole song, keeps the loop and pulls out its four stems."
     },
@@ -94,7 +94,7 @@
           "slug": "touch",
           "name": "Touch",
           "text": "Every finger gets its own sound. Made for MPE keyboards, playable without one.",
-          "w": 880
+          "w": 860
         },
         {
           "slug": "tandem",
@@ -106,7 +106,7 @@
           "slug": "vintage",
           "name": "Vintage",
           "text": "Six synths from another era, each with its own waves and filters.",
-          "w": 377
+          "w": 819
         },
         {
           "slug": "arp",
@@ -118,7 +118,7 @@
           "slug": "patch",
           "name": "Patch",
           "text": "Wire modules into your own instrument, with visuals that follow the sound.",
-          "w": 772
+          "w": 702
         }
       ]
     },
@@ -129,61 +129,61 @@
           "slug": "drum-box",
           "name": "Drum Box",
           "text": "Sixteen tracks, 64 steps, eight effects, and kits by style.",
-          "w": 1130
+          "w": 1110
         },
         {
           "slug": "cargo",
           "name": "Cargo",
           "text": "Sixty-four pads, each with its own instrument and effects.",
-          "w": 837
+          "w": 861
         },
         {
           "slug": "kick",
           "name": "Kick",
           "text": "A synthesized kick: pitch, click, length.",
-          "w": 276
+          "w": 755
         },
         {
           "slug": "snare",
           "name": "Snare",
           "text": "A synthesized snare, from a dry rim to a long noise.",
-          "w": 276
+          "w": 755
         },
         {
           "slug": "hat",
           "name": "Hat",
           "text": "Hi-hats, white, pink or metallic.",
-          "w": 276
+          "w": 755
         },
         {
           "slug": "clap",
           "name": "Clap",
           "text": "Hands more or less together, and the room around them.",
-          "w": 276
+          "w": 755
         },
         {
           "slug": "tom",
           "name": "Tom",
           "text": "Falling toms, from skin to laser.",
-          "w": 276
+          "w": 755
         },
         {
           "slug": "cymbal",
           "name": "Cymbal",
           "text": "Crash, ride and splash, metal that holds.",
-          "w": 276
+          "w": 755
         },
         {
           "slug": "bell",
           "name": "Bell",
           "text": "Bells, claves and cowbells.",
-          "w": 276
+          "w": 755
         },
         {
           "slug": "perc",
           "name": "Perc",
           "text": "FM percussion, from bongo to zap.",
-          "w": 276
+          "w": 755
         }
       ]
     },
@@ -194,7 +194,7 @@
           "slug": "decks",
           "name": "Decks",
           "text": "Two decks, a mixer and a looper inside a track.",
-          "w": 1387
+          "w": 1100
         },
         {
           "slug": "sampler",
@@ -212,13 +212,13 @@
           "slug": "one-shot",
           "name": "One Shot",
           "text": "One sound, one hit, and nine effects in its playback.",
-          "w": 580
+          "w": 604
         },
         {
           "slug": "tuner",
           "name": "Tuner",
           "text": "Your playlists, played inside a track.",
-          "w": 640
+          "w": 664
         }
       ]
     },
@@ -329,7 +329,7 @@
           "slug": "duck",
           "name": "Duck",
           "text": "The bass steps aside for the kick, along the curve you draw.",
-          "w": 612
+          "w": 636
         },
         {
           "slug": "gate",
@@ -341,13 +341,13 @@
           "slug": "clipper",
           "name": "Clipper",
           "text": "It cuts the peaks and touches nothing else.",
-          "w": 500
+          "w": 524
         },
         {
           "slug": "limiter",
           "name": "Limiter",
           "text": "The last stage: nothing gets past the ceiling.",
-          "w": 630
+          "w": 654
         }
       ]
     },
@@ -364,19 +364,19 @@
           "slug": "scope",
           "name": "Scope",
           "text": "The wave, circle, spectrum and relief of what you hear.",
-          "w": 610
+          "w": 634
         },
         {
           "slug": "utility",
           "name": "Utility",
           "text": "Width, phase, gain, mono bass: what every track needs.",
-          "w": 512
+          "w": 536
         },
         {
           "slug": "patch-fx",
           "name": "Patch FX",
           "text": "The same workshop as Patch, for building an effect.",
-          "w": 522
+          "w": 546
         }
       ]
     }

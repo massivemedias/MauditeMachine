@@ -33,7 +33,7 @@
 .mst-views img { display: block; width: 100%; height: auto; border-radius: 8px; background: #251a13; }
 .mst-views ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; margin: 22px 0 0; padding: 0; list-style: none; }
 .mst-views button { display: block; width: 100%; padding: 6px 0; border: 0; background: none; color: var(--mute); font: inherit; text-align: left; cursor: pointer; transition: color 0.15s; }
-.mst-view-name { display: block; margin-bottom: 8px; font-family: 'MMS Radicals', 'Robot Radicals', 'MMS SF', sans-serif; font-size: 34px; line-height: 1; }
+.mst-view-name { display: block; margin-bottom: 4px; font-size: 24px; font-weight: 500; line-height: 1.25; }
 .mst-view-text { display: block; max-width: 34ch; font-size: 16px; line-height: 1.45; }
 .mst-views button:hover { color: var(--bone); }
 .mst-views button[aria-pressed='true'] { color: var(--bone); }
@@ -58,21 +58,23 @@
 .mst-face { position: sticky; top: 0; z-index: 5; padding: 22px 0 24px; background: var(--ink); }
 .mst-face p { margin: 0 0 14px; font-size: 18px; line-height: 1.45; color: #c9c4b9; }
 .mst-face strong { margin-right: 10px; font-weight: 700; color: var(--bone); }
-.mst-face img { display: block; width: auto; max-width: 100%; height: 234px; object-fit: contain; object-position: left top; border-radius: 6px; }
+.mst-face img { display: block; width: auto; max-width: 100%; height: 281px; object-fit: contain; object-position: left top; border-radius: 6px; }
 .mst-names { margin: 10px 0 0; }
 .mst-names > div { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: baseline; margin-top: 18px; }
-/* La police des noms pose ses lettres haut : le mot d'a cote remonte d'autant */
-.mst-names dt { position: relative; top: -0.5em; font-size: 16px; color: var(--mute); }
+.mst-names dt { font-size: 16px; color: var(--mute); }
 .mst-names dd { margin: 0; }
-.mst-names ul { display: flex; flex-wrap: wrap; gap: 4px 30px; margin: 0; padding: 0; list-style: none; }
+.mst-names ul { display: flex; flex-wrap: wrap; gap: 2px 28px; margin: 0; padding: 0; list-style: none; }
+/* Ce qu'on choisit (vues, noms) est dans la police de lecture du site, Robot Radicals pour les titres seulement :
+   quarante-six noms ne s'y lisaient pas (Mika, 2026-12-27) */
 .mst-names button {
-  padding: 4px 0;
+  padding: 6px 0;
   border: 0;
   background: none;
   color: var(--bone);
-  font-family: 'MMS Radicals', 'Robot Radicals', 'MMS SF', sans-serif;
-  font-size: clamp(30px, 3.5vw, 48px);
-  line-height: 1;
+  font: inherit;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.25;
   cursor: pointer;
 }
 .mst-names button:hover, .mst-names button[aria-pressed='true'] { color: var(--yellow); }
@@ -119,6 +121,8 @@
 .mst-links li a:hover strong { color: var(--yellow); }
 .mst-links > p { margin: 48px 0 0; font-size: 14px; color: var(--mute); }
 
+/* Un ecran bas garde de la place pour les noms sous la face */
+@media (max-height: 780px) and (min-width: 641px) { .mst-face img { height: 224px; } }
 @media (max-width: 1024px) {
   .mst-top { gap: 32px 48px; }
   .mst-chap, .mst-chap:nth-of-type(odd), .mst-box { grid-template-columns: minmax(0, 1fr); margin-top: 90px; }
@@ -130,7 +134,6 @@
 @media (max-width: 800px) {
   .mst-top { grid-template-columns: minmax(0, 1fr); }
   .mst-names > div { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  .mst-names dt { top: 0; }
 }
 @media (max-width: 640px) {
   .mst-top { margin-bottom: 32px; }
@@ -142,7 +145,7 @@
   .mst-go { display: grid; gap: 8px; margin-top: 22px; }
   .mst-more { justify-self: center; }
   .mst-views ul { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .mst-view-name { font-size: 30px; margin-bottom: 4px; }
+  .mst-view-name { font-size: 22px; margin-bottom: 2px; }
   .mst-about, .mst-chap, .mst-chap:nth-of-type(odd), .mst-box { margin-top: 72px; }
   /* Une face entiere serait illisible a cette largeur : son cote gauche, plus grand */
   .mst-shot { height: 300px; }
@@ -156,7 +159,7 @@
      un nom. clip coupe pareil, sans faire de chaque boite une zone qui defile. */
   body:has(.mst-line), body:has(.mst-line) #root { overflow-x: clip !important; overflow-y: visible !important; }
   .mst-names ul { gap: 2px 22px; }
-  .mst-names button { font-size: 32px; padding: 6px 0; }
+  .mst-names button { font-size: 22px; padding: 8px 0; }
   .mst-box dl > div { grid-template-columns: minmax(0, 1fr); }
   .mst-news { padding: 52px 0; }
   .mst-news-text { font-size: 18px; }

@@ -92,7 +92,7 @@ const LineUp: React.FC = () => {
         <p>
           <strong>{p.name}</strong> {p.text}
         </p>
-        <img key={p.slug} src={`${IMG}/plugins/${p.slug}.webp`} alt={`${p.name}, in Sonaa Studio`} width={p.w} height={234} loading="lazy" decoding="async" />
+        <img key={p.slug} src={`${IMG}/plugins/${p.slug}.webp`} alt={`${p.name}, in Sonaa Studio`} width={p.w} height={281} loading="lazy" decoding="async" />
       </div>
       <dl className="mst-names">
         {DATA.families.map((f) => (
